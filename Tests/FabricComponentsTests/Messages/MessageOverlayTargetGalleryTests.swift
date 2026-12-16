@@ -58,7 +58,7 @@ struct MessageOverlayTargetGalleryTests {
             host.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
         }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        try MessageGalleryPictures.save(bitmap, as: "message-overlay-targets-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "message-overlay-targets-\(appearance)")
 
         // Assert
         #expect(unlinked === date && !unlinkedAccessible)

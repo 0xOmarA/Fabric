@@ -1,8 +1,6 @@
 import AppKit
-import Foundation
-import Testing
 
-/// Writes the gallery's offscreen figures when the converter supplies an output folder.
+/// Backgrounds for the transcript gallery.
 @MainActor
 enum MessageGalleryPictures {
     /// An opaque transcript surface or a sample of its quieter glass backdrop.
@@ -14,13 +12,5 @@ enum MessageGalleryPictures {
         box.borderWidth = edge ? 1 : 0
         box.borderColor = .separatorColor
         return box
-    }
-
-    /// Saves one named state in the converter's gallery folder.
-    static func save(_ image: NSBitmapImageRep, as name: String) throws {
-        guard let directory = ProcessInfo.processInfo.environment["FABRIC_MESSAGE_GALLERY"] else { return }
-        let path = URL(fileURLWithPath: directory, isDirectory: true).appendingPathComponent(name + ".png")
-        let png = try #require(image.representation(using: .png, properties: [:]))
-        try png.write(to: path)
     }
 }

@@ -72,7 +72,7 @@ struct ReactionPillMotionGalleryTests {
         })
 
         // Assert
-        try MessageGalleryPictures.save(bitmap, as: "reaction-motion-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "reaction-motion-\(appearance)")
         #expect(abs(arrival.frame.height - 21.6) < 0.01)
         #expect(settled.frame.height == 24 && fading.frame.height == 24)
         #expect(count.frame.minY == 4 && fading.alphaValue == 0.45)

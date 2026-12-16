@@ -66,8 +66,8 @@ struct MemberPressTableGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(plate, size: size, appearance: appearance)
         })
-        try DetailsGalleryPictures.write(hover, named: "details-member-hover", appearance: appearance)
-        try DetailsGalleryPictures.write(bitmap, named: "details-member-pressed", appearance: appearance)
+        try GalleryOutput.details.save(hover, as: "details-member-hover-\(appearance)")
+        try GalleryOutput.details.save(bitmap, as: "details-member-pressed-\(appearance)")
         table.mouseDragged(with: drag)
         let onDrag = held
         table.mouseUp(with: up)

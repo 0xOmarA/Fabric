@@ -57,11 +57,7 @@ struct HistoryGapWeatherGalleryTests {
         retry.frame = geometry.retry
         for view in [card, warning, reason, retry] { host.addSubview(view) }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        if let output = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"] {
-            let data = try #require(bitmap.representation(using: .png, properties: [:]))
-            let filename = "history-gap-retry-\(appearance.appearance.rawValue).png"
-            try data.write(to: URL(fileURLWithPath: output).appendingPathComponent(filename))
-        }
+        try GalleryOutput.design.save(bitmap, as: "history-gap-retry-\(appearance.appearance.rawValue)")
 
         // Assert
         #expect(bitmap.pixelsWide == 600)

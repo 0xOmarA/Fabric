@@ -80,7 +80,7 @@ struct DeliveryFeedbackGalleryTests {
             }
             return host
         })
-        try FrameGalleryPicture.write(bitmap, named: "delivery-\(example)-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "delivery-\(example)-\(appearance)")
 
         // Assert
         #expect(bitmap.pixelsHigh == Int(height * 2) && bitmap.pixelsWide == Int(example.width * 2))

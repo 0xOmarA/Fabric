@@ -20,7 +20,7 @@ struct SheetReviewFitGalleryTests {
         let short = brief.sizeThatFits(in: proposed)
         let long = lengthy.sizeThatFits(in: proposed)
         let draw = try #require(ComponentGallery.bitmap(size: long, appearance: appearance) { _ in lengthy.view })
-        try FrameGalleryPicture.write(draw, named: "settings-review-\(appearance)-overflow")
+        try GalleryOutput.frames.save(draw, as: "settings-review-\(appearance)-overflow")
 
         // Assert
         #expect(short.width == 520 && long.width == 520)

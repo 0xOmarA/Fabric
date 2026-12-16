@@ -35,7 +35,7 @@ struct PopoverFormsGalleryTests {
             paper.contentView = list
             return paper
         })
-        try FrameGalleryPicture.write(bitmap, named: "grouped-list-\(appearance)-\(count)")
+        try GalleryOutput.frames.save(bitmap, as: "grouped-list-\(appearance)-\(count)")
 
         // Assert
         #expect(bitmap.pixelsWide == 600)
@@ -139,7 +139,7 @@ struct PopoverFormsGalleryTests {
             FormGalleryBackdrop.show(behind: list, appearance: appearance)
             return list
         })
-        try FrameGalleryPicture.write(bitmap, named: "poll-feedback-\(appearance)-\(state)")
+        try GalleryOutput.frames.save(bitmap, as: "poll-feedback-\(appearance)-\(state)")
 
         // Assert
         #expect(list.frame.size == CGSize(width: 300, height: 36 + height))
@@ -191,7 +191,7 @@ struct PopoverFormsGalleryTests {
             view.addSubview(band)
             view.addSubview(menu)
             let bitmap = try #require(ComponentGallery.bitmap(size: host.size, appearance: appearance) { _ in view })
-            try FrameGalleryPicture.write(bitmap, named: "menu-growth-\(appearance)-\(menu.frames.count)")
+            try GalleryOutput.frames.save(bitmap, as: "menu-growth-\(appearance)-\(menu.frames.count)")
             return menu.frame
         }
 

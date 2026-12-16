@@ -81,7 +81,7 @@ struct WindowRailGalleryTests {
 
         // Act
         let top = try #require(ComponentGallery.bitmap(size: frame, appearance: appearance) { _ in field })
-        try FrameGalleryPicture.write(top, named: "window-rail-top-\(appearance)")
+        try GalleryOutput.frames.save(top, as: "window-rail-top-\(appearance)")
         let background = top.colorAt(x: 4, y: 4)?.usingColorSpace(.sRGB)
         let topFlags = (viewport.topFade.isHidden, viewport.bottomFade.isHidden)
         scroll.step(scrollingDeltaY: -1)
@@ -91,7 +91,7 @@ struct WindowRailGalleryTests {
         scroll.reflectScrolledClipView(scroll.contentView)
         let live = scroll.contentView.bounds.minY
         let dragged = try #require(ComponentGallery.bitmap(size: frame, appearance: appearance) { _ in field })
-        try FrameGalleryPicture.write(dragged, named: "window-rail-live-\(appearance)")
+        try GalleryOutput.frames.save(dragged, as: "window-rail-live-\(appearance)")
         let middleFlags = (viewport.topFade.isHidden, viewport.bottomFade.isHidden)
         scroll.isLiveScrolling = false
         scroll.contentView.scroll(to: CGPoint(x: 0, y: document.bounds.height))

@@ -71,7 +71,7 @@ struct StatusFooterGalleryTests {
             }
             return footer
         })
-        try FrameGalleryPicture.write(pixels, named: "health-footer-\(example)-\(appearance)")
+        try GalleryOutput.frames.save(pixels, as: "health-footer-\(example)-\(appearance)")
         let measured = footer.contentHeight
         let hidden = accessory.isHidden
         let lastBottom = rows.last?.frame.maxY
@@ -137,7 +137,7 @@ struct StatusFooterGalleryTests {
             row.setHovered(true)
             return footer
         })
-        try FrameGalleryPicture.write(image, named: "health-footer-forward-\(recoverable ? "retry" : "dismiss")-\(appearance)")
+        try GalleryOutput.frames.save(image, as: "health-footer-forward-\(recoverable ? "retry" : "dismiss")-\(appearance)")
         retry?.performClick(nil)
         close.performClick(nil)
 

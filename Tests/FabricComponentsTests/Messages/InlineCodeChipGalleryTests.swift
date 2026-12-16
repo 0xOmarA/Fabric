@@ -31,7 +31,7 @@ struct InlineCodeChipGalleryTests {
         }
 
         // Assert
-        try MessageGalleryPictures.save(bitmap, as: "inline-code-chips-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "inline-code-chips-\(appearance)")
         for fragment in [upper, lower] {
             let y = image.height - Int(fragment.midY * 2)
             let left = Int(fragment.minX * 2)

@@ -71,10 +71,7 @@ struct SettingsNavigationCellGalleryTests {
             }
             return root
         })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"],
-           let png = bitmap.representation(using: .png, properties: [:]) {
-            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("settings-navigation-\(appearance).png"))
-        }
+        try GalleryOutput.settings.save(bitmap, as: "settings-navigation-\(appearance)")
         let pixels = try GalleryPixels(bitmap)
         let red: (Int, Int) -> CGFloat = { x, y in pixels.colour(x: x, y: y).redComponent }
         let quietSymbol = (48..<81).contains { x in

@@ -33,7 +33,7 @@ struct FormSheetBridgeGalleryTests {
         controller.view.layoutSubtreeIfNeeded()
         controller.nameSheet("Export Logs")
         let bitmap = try #require(ComponentGallery.bitmap(size: fitted, appearance: appearance) { _ in controller.view })
-        try FrameGalleryPicture.write(bitmap, named: "log-export-\(appearance)-\(state)")
+        try GalleryOutput.frames.save(bitmap, as: "log-export-\(appearance)-\(state)")
 
         let bodyFrame = body.convert(body.bounds, to: controller.view)
 

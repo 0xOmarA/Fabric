@@ -42,7 +42,7 @@ struct UnreadBannerClearanceGalleryTests {
             return host
         })
 
-        try MessageGalleryPictures.save(image, as: "unread-\(atLiveEnd ? "short-tail" : "landing")-\(appearance)")
+        try GalleryOutput.messages.save(image, as: "unread-\(atLiveEnd ? "short-tail" : "landing")-\(appearance)")
 
         // Assert
         #expect(band == CGRect(x: 16, y: 8, width: 424, height: 28))

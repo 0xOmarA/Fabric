@@ -35,7 +35,7 @@ struct InvitationDeclineRowGalleryTests {
         identifier.frame = CGRect(x: 111, y: 6, width: trailing.leading + trailing.available - 111, height: 16)
         for part in [title, identifier, mark, dot] as [NSView] { root.addSubview(part) }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
-        try FrameGalleryPicture.write(bitmap, named: "invitation-decline-row-\(refused)-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "invitation-decline-row-\(refused)-\(appearance)")
 
         // Assert
         #expect(identifier.frame.maxX + 4 == mark.frame.minX)

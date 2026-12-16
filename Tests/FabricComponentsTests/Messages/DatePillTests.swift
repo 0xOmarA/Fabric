@@ -66,7 +66,7 @@ struct DatePillTests {
                 panel.addSubview(view)
                 return panel
             })
-            try MessageGalleryPictures.save(bitmap, as: "date-menu-\(name)-\(appearance)-\(Int(width))")
+            try GalleryOutput.messages.save(bitmap, as: "date-menu-\(name)-\(appearance)-\(Int(width))")
             host.addSubview(view)
         }
         opens.continuation.finish()
@@ -143,7 +143,7 @@ struct DatePillTests {
         steps.continuation.finish()
 
         // Assert
-        try MessageGalleryPictures.save(bitmap, as: "floating-date-motion-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "floating-date-motion-\(appearance)")
         #expect(initialTarget == layout.frame && layout.frame.height == 24)
         #expect(glass.frame == layout.frame)
         #expect(entry?.duration == 0.15 && fill?.duration == 0.15)
@@ -181,7 +181,7 @@ struct DatePillTests {
         let instant = await phases.next()
 
         // Assert
-        try MessageGalleryPictures.save(bitmap, as: "floating-date-opaque-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "floating-date-opaque-\(appearance)")
         #expect(usedOpaquePlate && entry == nil)
         #expect(instant == true && pill.isHidden)
     }

@@ -53,7 +53,7 @@ struct SearchFilterChipGalleryTests {
             face.draw(in: chip, words: fullName, end: .disclosure, images: (nil, mark), rightToLeft: false, ink: .white, fill: .blue, edge: nil)
         }
         NSGraphicsContext.restoreGraphicsState()
-        try FrameGalleryPicture.write(bitmap, named: "long-room-filter-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "long-room-filter-\(appearance)")
         let markSample = bitmap.colorAt(x: 243, y: 22)?.usingColorSpace(.sRGB)
         let labelSamples = (38..<225).flatMap { x in (14..<30).compactMap { bitmap.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB) } }
 

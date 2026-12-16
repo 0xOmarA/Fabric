@@ -78,10 +78,7 @@ struct ConversationHeaderGalleryTests {
             }
             return headerView
         })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_SEARCH_PARTS_GALLERY"] {
-            let url = URL(fileURLWithPath: directory).appendingPathComponent("conversation-header-\(appearance).png")
-            try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
-        }
+        try GalleryOutput.search.save(bitmap, as: "conversation-header-\(appearance)")
 
         // Assert
         #expect(card.slots.controller(in: .header) === header)

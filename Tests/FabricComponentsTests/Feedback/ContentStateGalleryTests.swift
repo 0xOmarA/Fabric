@@ -227,7 +227,7 @@ struct ContentStateGalleryTests {
             }
             return host
         })
-        try FrameGalleryPicture.write(picture, named: "store-\(newerCopy ? "newer" : "unreadable")-\(appearance)")
+        try GalleryOutput.frames.save(picture, as: "store-\(newerCopy ? "newer" : "unreadable")-\(appearance)")
         let drawing = (previous.isHiddenOrHasHiddenAncestor, state.frame, heading.frame, detail.frame, button.frame)
         slot.dismiss(state)
 

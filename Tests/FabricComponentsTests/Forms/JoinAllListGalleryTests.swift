@@ -16,7 +16,7 @@ struct JoinAllListGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 424, height: 200), appearance: appearance) { _ in holder })
-        try FrameGalleryPicture.write(bitmap, named: "fabric-join-all-list-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "fabric-join-all-list-\(appearance)")
         let clip = list.contentView
         let eighth = names[7].convert(names[7].bounds, to: clip)
 

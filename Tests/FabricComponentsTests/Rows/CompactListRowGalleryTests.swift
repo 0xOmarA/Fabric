@@ -121,7 +121,7 @@ struct CompactListRowGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
-        try RowsGalleryArtifact.write(bitmap, named: "recipient-suggestions", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "recipient-suggestions-\(appearance)")
 
         // Assert
         #expect(bitmap.pixelsWide >= 496)
@@ -175,7 +175,7 @@ struct CompactListRowGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
-        try RowsGalleryArtifact.write(bitmap, named: "receipt-times", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "receipt-times-\(appearance)")
 
         // Assert
         for row in rows {

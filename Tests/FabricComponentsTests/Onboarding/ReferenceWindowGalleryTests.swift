@@ -26,7 +26,7 @@ struct ReferenceWindowGalleryTests {
             identity.wantsLayer = true
             identity.layer?.backgroundColor = (dark ? NSColor(white: 0.12, alpha: 1) : .white).cgColor
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in identity })
-            try SetupGalleryPNG.write(bitmap, name: "about-\(state)-\(appearance)")
+            try GalleryOutput.signIn.save(bitmap, as: "about-\(state)-\(appearance)")
             let labels = identity.subviews.compactMap { $0 as? NSTextField }
             let artwork = try #require(identity.subviews.first as? NSImageView)
 
@@ -57,7 +57,7 @@ struct ReferenceWindowGalleryTests {
         // Act
         let shown = try #require(view.documentView as? NSTextView)
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
-        try SetupGalleryPNG.write(image, name: "reference-source-\(appearance)")
+        try GalleryOutput.signIn.save(image, as: "reference-source-\(appearance)")
 
         // Assert
         #expect(shown.string.replacingOccurrences(of: "\u{200B}", with: "") == original && shown.isSelectable && !shown.isEditable)
@@ -87,7 +87,7 @@ struct ReferenceWindowGalleryTests {
             view.frame = paper.bounds
             paper.addSubview(view)
             let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in paper })
-            try SetupGalleryPNG.write(image, name: "reference-source-\(state)-\(appearance)")
+            try GalleryOutput.signIn.save(image, as: "reference-source-\(state)-\(appearance)")
         }
         let retry = try #require(failed.subviews.compactMap { $0 as? InlineNoticeView }.first?.retry)
         retry.performClick(nil)

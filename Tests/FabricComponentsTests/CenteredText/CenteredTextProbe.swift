@@ -131,7 +131,7 @@ enum CenteredTextProbe {
         }
         let (rows, columns) = try difference(shown, blank)
         if let name {
-            try keep(shown, named: name)
+            try GalleryOutput.centeredText.save(shown, as: name)
         }
         return Reading(box: boxRect, ink: rows, inkColumns: columns, cursor: cursor)
     }
@@ -158,14 +158,6 @@ enum CenteredTextProbe {
         return span(strengths, scale: scale)
     }
 
-    /// Writes a drawing as `<name>.png` into `$FABRIC_CENTERED_TEXT_DIR` when that is set, for a person's eye.
-    static func keep(_ bitmap: NSBitmapImageRep, named name: String) throws {
-        guard let location = ProcessInfo.processInfo.environment["FABRIC_CENTERED_TEXT_DIR"] else { return }
-        let directory = URL(filePath: location, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        try png.write(to: directory.appending(path: "\(name).png"), options: .atomic)
-    }
 
     /// Puts `field`'s insertion point after what it holds, with nothing selected, as typing leaves it: taking the
     /// keyboard selects all of a field's text, and a selection draws its text in the system's selected-text colour,

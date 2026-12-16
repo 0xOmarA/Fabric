@@ -24,7 +24,7 @@ struct AppKitFormSurfacesGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: card.frame.size, appearance: appearance) { _ in card })
-        try FrameGalleryPicture.write(bitmap, named: "appkit-form-card-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "appkit-form-card-\(appearance)")
 
         // Assert
         #expect(card.rowViews == [byline, value])
@@ -52,7 +52,7 @@ struct AppKitFormSurfacesGalleryTests {
             FormGalleryBackdrop.show(behind: tabs, appearance: appearance)
             return tabs
         })
-        try FrameGalleryPicture.write(bitmap, named: "appkit-sheet-tabs-\(appearance)-\(key)")
+        try GalleryOutput.frames.save(bitmap, as: "appkit-sheet-tabs-\(appearance)-\(key)")
 
         // Assert
         let capturedLine = tabs.layer?.sublayers?.first { $0.frame.height == 2 }
@@ -84,7 +84,7 @@ struct AppKitFormSurfacesGalleryTests {
             FormGalleryBackdrop.show(behind: board, appearance: appearance)
             return board
         })
-        try FrameGalleryPicture.write(bitmap, named: "appkit-toast-\(appearance)-\(opaque)")
+        try GalleryOutput.frames.save(bitmap, as: "appkit-toast-\(appearance)-\(opaque)")
 
         // Assert
         #expect(toast.label.stringValue == "Link copied" && toast.frame.height == 28)

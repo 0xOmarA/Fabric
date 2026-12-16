@@ -44,10 +44,7 @@ struct TranscriptOverlaysGalleryTests {
             surface.addSubview(cover)
             return surface
         })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_SEARCH_PARTS_GALLERY"] {
-            let url = URL(fileURLWithPath: directory).appendingPathComponent("transcript-overlays-\(appearance).png")
-            try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
-        }
+        try GalleryOutput.search.save(bitmap, as: "transcript-overlays-\(appearance)")
         let ink = down.title.frame.insetBy(dx: 2, dy: 0).union(down.arrow.frame)
 
         // Assert

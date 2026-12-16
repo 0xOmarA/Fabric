@@ -29,7 +29,7 @@ struct SplitDividerFocusStopGalleryTests {
             pane.addSubview(stop)
             return pane
         })
-        try FrameGalleryPicture.write(bitmap, named: "split-divider-stop-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "split-divider-stop-\(appearance)")
         let shownTakesKeyboard = stop.acceptsFirstResponder
         stop.isHidden = true
         let hiddenTakesKeyboard = stop.acceptsFirstResponder

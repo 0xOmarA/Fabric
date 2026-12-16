@@ -15,7 +15,7 @@ struct SetupNoticeGalleryTests {
 
         // Act
         let pixels = try #require(render(row, appearance: appearance))
-        try SetupGalleryPNG.write(pixels, name: "setup-waiting-\(waiting)-\(appearance)")
+        try GalleryOutput.signIn.save(pixels, as: "setup-waiting-\(waiting)-\(appearance)")
         let left = spinner?.frame.minX ?? label.frame.minX
 
         // Assert
@@ -41,7 +41,7 @@ struct SetupNoticeGalleryTests {
 
         // Act
         let pixels = try #require(render(row, appearance: appearance))
-        try SetupGalleryPNG.write(pixels, name: "setup-weather-\(weather)-\(appearance)")
+        try GalleryOutput.signIn.save(pixels, as: "setup-weather-\(weather)-\(appearance)")
         let triangle = try #require(row.views.first as? NSImageView)
 
         // Assert
@@ -75,7 +75,7 @@ struct SetupNoticeGalleryTests {
 
         // Act
         let pixels = try #require(render(row, appearance: appearance))
-        try SetupGalleryPNG.write(pixels, name: "setup-callout-\(appearance)")
+        try GalleryOutput.signIn.save(pixels, as: "setup-callout-\(appearance)")
         let plate = try #require(row.views.first as? SetupCalloutPlate)
 
         // Assert

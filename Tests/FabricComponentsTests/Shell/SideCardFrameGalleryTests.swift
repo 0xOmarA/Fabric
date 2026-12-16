@@ -35,7 +35,7 @@ struct SideCardFrameGalleryTests {
 
         // Act
         let plain = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try FrameGalleryPicture.write(plain, named: "right-card-default-\(appearance)")
+        try GalleryOutput.frames.save(plain, as: "right-card-default-\(appearance)")
         let plainBody = body.frame
         let headerPart = try #require(header.subviews.first)
         let title = headerPart.frame
@@ -44,7 +44,7 @@ struct SideCardFrameGalleryTests {
         card.showHeader(customHeader)
         card.showFooter(composer)
         let thread = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try FrameGalleryPicture.write(thread, named: "right-card-thread-\(appearance)")
+        try GalleryOutput.frames.save(thread, as: "right-card-thread-\(appearance)")
         let mounted = (customHeader.frame, body.frame, composer.frame, header.isHidden)
         card.showHeader(nil)
         card.showFooter(nil)

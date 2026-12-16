@@ -46,7 +46,7 @@ struct AvatarFaceGalleryTests {
             surface.addSubview(group)
         }
         let bitmap = try #require(ComponentGallery.bitmap(size: surface.frame.size, appearance: appearance) { _ in surface })
-        try MessageGalleryPictures.save(bitmap, as: "avatar-marks-and-groups-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "avatar-marks-and-groups-\(appearance)")
 
         // Assert
         #expect(online.picture.artworkIdentity === artwork)

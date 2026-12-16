@@ -24,7 +24,7 @@ struct HelpReferenceGalleryTests {
         // Act
         let document = try #require(content.documentView as? NSTextView)
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in content })
-        try writeComponentGallery(image, named: "help-reference-\(appearance)")
+        try GalleryOutput.composer.save(image, as: "help-reference-\(appearance)")
 
         // Assert
         #expect(document.isSelectable && !document.isEditable)

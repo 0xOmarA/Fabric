@@ -25,7 +25,7 @@ struct SetupDecorativeRowGalleryTests {
             host.layoutRows()
             return host
         })
-        try SetupGalleryPNG.write(pixels, name: "setup-divider-\(appearance)")
+        try GalleryOutput.signIn.save(pixels, as: "setup-divider-\(appearance)")
         let rules = divider.views.filter { $0 !== word }.map(\.frame).sorted { $0.minX < $1.minX }
 
         // Assert

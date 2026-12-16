@@ -42,7 +42,7 @@ struct HealthDetailGalleryTests {
         // Act
         surface.mount(in: window, over: host, beside: anchor)
         let bitmap = try #require(ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in surface })
-        try FrameGalleryPicture.write(bitmap, named: "health-detail-\(variant)-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "health-detail-\(variant)-\(appearance)")
         let placed = surface.card.frame
         let ownsFocus = window.firstResponder === surface
         let outside = surface.hitTest(CGPoint(x: 8, y: 8))

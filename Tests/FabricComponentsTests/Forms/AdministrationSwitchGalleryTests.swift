@@ -57,7 +57,7 @@ struct AdministrationSwitchGalleryTests {
         AppKitChoiceRows.installSwitch(in: row, symbol: nil, title: label, help: help, toggle: accessory)
         let width = ServerAdministrationLayout.width(in: variant.width)
         let picture = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 88), appearance: appearance) { _ in surface })
-        try FrameGalleryPicture.write(picture, named: "administration-switch-\(appearance)-\(variant)")
+        try GalleryOutput.frames.save(picture, as: "administration-switch-\(appearance)-\(variant)")
 
         // Assert
         #expect(accessory.frame.size == FormSwitchControl.size)

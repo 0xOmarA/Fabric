@@ -9,8 +9,6 @@ struct SpaceBrowserGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func browserFitsItsDisclosureAndQuestion(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let folder = URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/space-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let size = CGSize(width: 820, height: 640)
         let native = try #require(NSAppearance(named: appearance.appearance))
 
@@ -20,8 +18,7 @@ struct SpaceBrowserGalleryTests {
         for state in State.allCases {
             let sample = Sample(state: state, appearance: native)
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in sample.page })
-            let data = try #require(bitmap.representation(using: .png, properties: [:]))
-            try data.write(to: folder.appending(path: "\(state)-\(appearance).png"))
+            try GalleryOutput.spaces.save(bitmap, as: "\(state)-\(appearance)")
             if let list = sample.names { measuredList = list.frame.height }
             measuredGroup = sample.group.frame.height
         }
@@ -57,7 +54,7 @@ struct SpaceBrowserGalleryTests {
         let held = group.layer?.backgroundColor
         if !dragOut {
             let bitmap = try #require(ComponentGallery.bitmap(size: group.frame.size, appearance: .light) { _ in group })
-            try MessageGalleryPictures.save(bitmap, as: "space-group-pressed")
+            try GalleryOutput.messages.save(bitmap, as: "space-group-pressed")
         }
         if dragOut {
             group.mouseDragged(with: leave)

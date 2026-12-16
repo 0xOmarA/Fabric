@@ -30,7 +30,7 @@ struct SearchFileLeadGalleryTests {
             }
             return panel
         })
-        try FrameGalleryPicture.write(bitmap, named: "file-lead-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "file-lead-\(appearance)")
 
         // Assert
         #expect(!document.showsPicture && photo.showsPicture && !returned.showsPicture)

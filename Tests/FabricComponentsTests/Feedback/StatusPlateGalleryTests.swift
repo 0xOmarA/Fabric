@@ -28,7 +28,7 @@ struct StatusPlateGalleryTests {
         button.highlight(true)
         let pressed = button.layer?.backgroundColor?.alpha
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 80, height: 24), appearance: appearance) { _ in button })
-        try FrameGalleryPicture.write(bitmap, named: "health-plate-\(label)-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "health-plate-\(label)-\(appearance)")
         button.highlight(false)
         Self.hover(button, false)
 

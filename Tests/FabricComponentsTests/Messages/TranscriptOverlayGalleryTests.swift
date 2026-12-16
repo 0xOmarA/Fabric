@@ -30,9 +30,9 @@ struct TranscriptOverlayGalleryTests {
         #expect(narrowText == "Mara W… is typing…")
         #expect(typing.words.stringValue == full)
         #expect(typing.accessibilityValue() as? String == String(full.dropLast()))
-        try Self.write(banner, name: "unread", appearance: appearance)
-        try Self.write(narrow, name: "typing-compact", appearance: appearance)
-        try Self.write(wide, name: "typing", appearance: appearance)
+        try GalleryOutput.messages.save(banner, as: "unread-\(appearance)")
+        try GalleryOutput.messages.save(narrow, as: "typing-compact-\(appearance)")
+        try GalleryOutput.messages.save(wide, as: "typing-\(appearance)")
     }
 
     /// The unread banner is solid inside its edge (V2N-21: it lay across the sender line of the row under it, which
@@ -115,7 +115,7 @@ struct TranscriptOverlayGalleryTests {
         let hoverPixel = hover.colorAt(x: edge.x, y: edge.y)?.usingColorSpace(.deviceRGB)
 
         // Assert
-        try Self.write(hover, name: "unread-mark-read-hover", appearance: appearance)
+        try GalleryOutput.messages.save(hover, as: "unread-mark-read-hover-\(appearance)")
         #expect(face == restFrame)
         #expect(face.maxX - 8 == size.width - UnreadSinceBar.padding)
         #expect(face.minY >= 3 && face.maxY <= size.height - 3)
@@ -152,7 +152,7 @@ struct TranscriptOverlayGalleryTests {
             } else {
                 #expect(label.midY == size.height / 2)
             }
-            try Self.write(image, name: "jump-\(status)", appearance: appearance)
+            try GalleryOutput.messages.save(image, as: "jump-\(status)-\(appearance)")
         }
     }
 
@@ -179,7 +179,7 @@ struct TranscriptOverlayGalleryTests {
         #expect(examples[0].1.pixelsHigh < examples[1].1.pixelsHigh)
         #expect(examples[1].1.pixelsHigh == examples[2].1.pixelsHigh)
         #expect(examples[2].1.pixelsHigh < examples[3].1.pixelsHigh)
-        try examples.forEach { try Self.write($0.1, name: "explanation-\($0.0)", appearance: appearance) }
+        try examples.forEach { try GalleryOutput.messages.save($0.1, as: "explanation-\($0.0)-\(appearance)") }
     }
 
     /// A short transcript stays against the bottom edge while its rows are being measured.
@@ -202,15 +202,6 @@ struct TranscriptOverlayGalleryTests {
         // Assert
         #expect(constrained.minY == -156)
         #expect(constrained.maxY == 24)
-        try Self.write(bitmap, name: "short-transcript", appearance: appearance)
-    }
-
-    /// Saves offscreen pictures when the local gallery requests an output directory.
-    static func write(_ image: NSBitmapImageRep, name: String, appearance: ComponentGalleryAppearance) throws {
-        guard let path = ProcessInfo.processInfo.environment["FABRIC_MESSAGE_GALLERY"] else { return }
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let png = try #require(image.representation(using: .png, properties: [:]))
-        try png.write(to: directory.appendingPathComponent("\(name)-\(appearance).png"))
+        try GalleryOutput.messages.save(bitmap, as: "short-transcript-\(appearance)")
     }
 }

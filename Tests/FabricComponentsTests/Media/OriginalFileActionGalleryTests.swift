@@ -38,11 +38,7 @@ struct OriginalFileActionGalleryTests {
         state.apply(to: button, title: button.title)
         menu.forEach { state.apply(to: $0) }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            let name = "file-action-\(pending ? "pending" : "ready")-\(appearance.appearance.rawValue).png"
-            try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: name))
-        }
+        try GalleryOutput.calls.save(bitmap, as: "file-action-\(pending ? "pending" : "ready")-\(appearance.appearance.rawValue)")
 
         // Assert
         #expect(button.isEnabled == !pending)

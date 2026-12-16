@@ -35,7 +35,7 @@ struct DesignGalleryLayoutTests {
         sheet.add(specimen, caption: "Semibold", font: .systemFont(ofSize: 12), ink: .labelColor,
                   background: otherBackdrop, in: CGRect(x: 156, y: 12, width: 132, height: 92))
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in sheet })
-        try MessageGalleryPictures.save(bitmap, as: "gallery-cells-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "gallery-cells-\(appearance)")
 
         // Assert
         #expect(sheet.isFlipped && sheet.subviews.count == 6)

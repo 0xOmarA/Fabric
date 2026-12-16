@@ -31,14 +31,14 @@ struct SetupButtonFaceGalleryTests {
             button.addSubview(spinner)
         }
         let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
-        try SetupGalleryPNG.write(pixels, name: "primary-\(activity)-\(appearance)")
+        try GalleryOutput.signIn.save(pixels, as: "primary-\(activity)-\(appearance)")
         let titleWasHidden = button.attributedTitle.string.isEmpty
         if activity == .running, let spinner = button.subviews.first(where: { $0 is ProgressArcView }) {
             spinner.removeFromSuperview()
             let retry = SetupButtonFace.title("Continue", attributes: [.font: font, .foregroundColor: NSColor.white])
             SetupButtonFace.show(button, radius: SetupButtonMetrics.corner, fill: normal, title: retry)
             let restored = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
-            try SetupGalleryPNG.write(restored, name: "primary-retry-\(appearance)")
+            try GalleryOutput.signIn.save(restored, as: "primary-retry-\(appearance)")
         }
 
         // Assert
@@ -102,7 +102,7 @@ struct SetupButtonFaceGalleryTests {
         for (state, fill) in fills {
             plate.fill = fill
             let pixels = try #require(ComponentGallery.bitmap(size: paper, appearance: appearance) { _ in root })
-            try SetupGalleryPNG.write(pixels, name: "quiet-\(state)-\(appearance)")
+            try GalleryOutput.signIn.save(pixels, as: "quiet-\(state)-\(appearance)")
         }
 
         // Assert

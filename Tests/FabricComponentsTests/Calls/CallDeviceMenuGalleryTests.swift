@@ -39,11 +39,7 @@ struct CallDeviceMenuGalleryTests {
 
         // Act
         let image = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
-            let png = try #require(image.representation(using: .png, properties: [:]))
-            let file = "call-menu-\(status.rawValue.replacingOccurrences(of: " ", with: "-"))-\(appearance.appearance.rawValue).png"
-            try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: file))
-        }
+        try GalleryOutput.calls.save(image, as: "call-menu-\(status.rawValue.replacingOccurrences(of: " ", with: "-"))-\(appearance.appearance.rawValue)")
         let textContrast = Self.peakContrast(in: image, x: 60..<111, background: shade)
         let checkContrast = Self.peakContrast(in: image, x: 24..<48, background: shade)
         let trailingContrast = Self.peakContrast(in: image, x: (image.pixelsWide - 16)..<image.pixelsWide, background: shade)

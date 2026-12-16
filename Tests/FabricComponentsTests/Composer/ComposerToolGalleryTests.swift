@@ -46,7 +46,7 @@ struct ComposerToolGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: band.frame.width, height: 80), appearance: appearance) { _ in host })
-        try writeComponentGallery(bitmap, named: "toolbar-\(appearance)")
+        try GalleryOutput.composer.save(bitmap, as: "toolbar-\(appearance)")
 
         // Assert
         #expect(host.isFlipped && band.isFlipped)
@@ -56,14 +56,4 @@ struct ComposerToolGalleryTests {
         #expect(!idle.isAccessibilityEnabled() && ready.isAccessibilityEnabled())
         #expect(!ready.acceptsFirstMouse(for: nil))
     }
-}
-
-/// Writes an offscreen capture outside the test runner's temporary directory when requested.
-@MainActor
-func writeComponentGallery(_ pixels: NSBitmapImageRep, named name: String) throws {
-    guard let folder = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY"] else { return }
-    let directory = URL(fileURLWithPath: folder, isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let png = try #require(pixels.representation(using: .png, properties: [:]))
-    try png.write(to: directory.appendingPathComponent(name).appendingPathExtension("png"))
 }

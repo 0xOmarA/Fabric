@@ -43,7 +43,7 @@ struct AdministrationViewportGalleryTests {
         notice.frame = CGRect(x: 24, y: 50, width: width, height: 17)
         done.frame = CGRect(x: 362, y: 14, width: 94, height: 30)
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try FrameGalleryPicture.write(picture, named: "administration-sessions-\(appearance)-\(count)")
+        try GalleryOutput.frames.save(picture, as: "administration-sessions-\(appearance)-\(count)")
         let document = try #require(body.documentView)
         body.contentView.scroll(to: CGPoint(x: 0, y: max(0, document.frame.height - openedHeight)))
         body.reflectScrolledClipView(body.contentView)
@@ -86,7 +86,7 @@ struct AdministrationViewportGalleryTests {
         // Act
         NSLayoutConstraint.activate(rows.map { $0.widthAnchor.constraint(equalTo: column.widthAnchor) })
         let picture = try #require(ComponentGallery.bitmap(size: CGSize(width: 246, height: 148), appearance: appearance) { _ in card })
-        try FrameGalleryPicture.write(picture, named: "administration-session-metadata-\(appearance)")
+        try GalleryOutput.frames.save(picture, as: "administration-session-metadata-\(appearance)")
 
         // Assert
         #expect(full.heading.lineBreakMode == .byTruncatingMiddle && full.detail?.lineBreakMode == .byTruncatingMiddle)

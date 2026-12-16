@@ -65,7 +65,7 @@ struct InlineNoticeGalleryTests {
         let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(notice, size: size, appearance: appearance)
         })
-        try DetailsGalleryPictures.write(pixels, named: "inline-notice-\(sample)", appearance: appearance)
+        try GalleryOutput.details.save(pixels, as: "inline-notice-\(sample)-\(appearance)")
         if let retry = notice.retry, let action = retry.action {
             _ = retry.sendAction(action, to: retry.target)
         }

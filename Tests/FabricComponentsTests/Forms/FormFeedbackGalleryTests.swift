@@ -56,11 +56,7 @@ struct FormFeedbackGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in controller.view })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"],
-           let png = bitmap.representation(using: .png, properties: [:]) {
-            let url = URL(fileURLWithPath: directory).appendingPathComponent("verification-refusal-\(appearance)-\(width).png")
-            try png.write(to: url)
-        }
+        try GalleryOutput.settings.save(bitmap, as: "verification-refusal-\(appearance)-\(width)")
 
         // Assert
         #expect(bitmap.pixelsWide == width * 2)

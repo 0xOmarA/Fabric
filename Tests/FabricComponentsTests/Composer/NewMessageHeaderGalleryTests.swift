@@ -44,7 +44,7 @@ struct NewMessageHeaderGalleryTests {
             }
             return overlay
         })
-        try FrameGalleryPicture.write(image, named: "new-message-recipient-baseline-\(appearance)")
+        try GalleryOutput.frames.save(image, as: "new-message-recipient-baseline-\(appearance)")
         let labelBaseline = label.alignmentRect(forFrame: label.frame).minY + label.firstBaselineOffsetFromTop
         let inputBaseline = input.alignmentRect(forFrame: input.frame).minY + input.firstBaselineOffsetFromTop
 

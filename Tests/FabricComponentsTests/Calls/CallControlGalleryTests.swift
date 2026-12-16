@@ -44,10 +44,8 @@ struct CallControlGalleryTests {
                 .withSymbolConfiguration(.init(pointSize: shape.glyphSize, weight: .medium))
             plate.showFace(isOn: state == .on, enabled: state != .disabled, image: camera)
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in plate })
-            if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"], state == .on || state == .disabled {
-                let png = try #require(bitmap.representation(using: .png, properties: [:]))
-                let name = "call-camera-\(state)-\(shape)-\(appearance.appearance.rawValue).png"
-                try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: name))
+            if state == .on || state == .disabled {
+                try GalleryOutput.calls.save(bitmap, as: "call-camera-\(state)-\(shape)-\(appearance.appearance.rawValue)")
             }
             return (shape, size, main.frame, chevron.frame)
         }

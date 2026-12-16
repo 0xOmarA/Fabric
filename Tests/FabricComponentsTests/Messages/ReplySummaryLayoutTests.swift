@@ -86,7 +86,7 @@ struct ReplySummaryGalleryTests {
                 host.addSubview(view)
                 return host
             })
-            try MessageGalleryPictures.save(rendered, as: stem + (hovered ? "-hover" : "-rest"))
+            try GalleryOutput.messages.save(rendered, as: stem + (hovered ? "-hover" : "-rest"))
         }
 
         // Assert

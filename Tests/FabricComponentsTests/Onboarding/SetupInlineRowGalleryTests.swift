@@ -16,7 +16,7 @@ struct SetupInlineRowGalleryTests {
 
         // Act
         let pixels = try #require(render(row, width: width, appearance: appearance))
-        try SetupGalleryPNG.write(pixels, name: "registration-stacked-\(stacked)-\(appearance)")
+        try GalleryOutput.signIn.save(pixels, as: "registration-stacked-\(stacked)-\(appearance)")
 
         // Assert
         #expect(row.views.first === lead && row.views.last === button)
@@ -40,7 +40,7 @@ struct SetupInlineRowGalleryTests {
 
         // Act
         let pixels = try #require(render(row, width: 400, appearance: appearance))
-        try SetupGalleryPNG.write(pixels, name: "agreement-selected-\(agreed)-\(appearance)")
+        try GalleryOutput.signIn.save(pixels, as: "agreement-selected-\(agreed)-\(appearance)")
 
         // Assert
         #expect(row.views.first === checkbox && row.views.last === link)

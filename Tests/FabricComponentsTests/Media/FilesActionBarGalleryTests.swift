@@ -43,11 +43,7 @@ struct FilesActionBarGalleryTests {
             first.setHovered(hovered, animated: false)
             first.isHighlighted = pressed
             let bitmap = try #require(ComponentGallery.bitmap(size: host.bounds.size, appearance: appearance) { _ in host })
-            if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
-                let png = try #require(bitmap.representation(using: .png, properties: [:]))
-                let file = "files-actions-\(commands.count)-\(name)-\(appearance.appearance.rawValue).png"
-                try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: file))
-            }
+            try GalleryOutput.calls.save(bitmap, as: "files-actions-\(commands.count)-\(name)-\(appearance.appearance.rawValue)")
             plateSizes.append(try #require(first.layer).bounds.size)
         }
 

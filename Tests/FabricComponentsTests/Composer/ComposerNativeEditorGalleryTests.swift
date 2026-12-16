@@ -56,11 +56,7 @@ struct ComposerNativeEditorGalleryTests {
 
         // Act
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in editor })
-        if let output = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"] {
-            let png = try #require(image.representation(using: .png, properties: [:]))
-            let name = "native-marks-\(appearance.appearance.rawValue).png"
-            try png.write(to: URL(fileURLWithPath: output).appendingPathComponent(name))
-        }
+        try GalleryOutput.design.save(image, as: "native-marks-\(appearance.appearance.rawValue)")
         let quote = try #require(image.colorAt(x: 13, y: 40))
         let code = try #require(image.colorAt(x: 65, y: 40))
         let inline = try #require(image.colorAt(x: 135, y: 40))

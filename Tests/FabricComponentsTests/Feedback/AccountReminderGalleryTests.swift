@@ -40,7 +40,7 @@ struct AccountReminderGalleryTests {
         // Act
         let frames = try widths.map { width in
             let bitmap = try #require(ComponentGallery.bitmap(size: NSSize(width: width, height: 48), appearance: appearance) { _ in banner })
-            try FrameGalleryPicture.write(bitmap, named: "account-reminder-\(reminder)-\(Int(width))-\(appearance)")
+            try GalleryOutput.frames.save(bitmap, as: "account-reminder-\(reminder)-\(Int(width))-\(appearance)")
             let image = try #require(bitmap.cgImage)
             let bytes = try #require(image.dataProvider?.data as Data?)
             try #require(image.bitsPerPixel == 32 && image.alphaInfo == .premultipliedLast)

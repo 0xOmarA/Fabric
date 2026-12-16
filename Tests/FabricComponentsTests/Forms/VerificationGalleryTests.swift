@@ -10,8 +10,6 @@ struct VerificationGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func verificationFitsItsMeasuredContent(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let folder = URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/verification-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let native = try #require(NSAppearance(named: appearance.appearance))
 
         // Act
@@ -21,8 +19,7 @@ struct VerificationGalleryTests {
             host.view.appearance = native
             let size = host.sizeThatFits(in: CGSize(width: 560, height: 600))
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host.view })
-            let data = try #require(bitmap.representation(using: .png, properties: [:]))
-            try data.write(to: folder.appending(path: "\(phase)-\(appearance).png"))
+            try GalleryOutput.verification.save(bitmap, as: "\(phase)-\(appearance)")
             heights[phase] = size.height
             #expect(size.width == 560)
         }
@@ -52,9 +49,7 @@ struct VerificationGalleryTests {
         #expect(size.width == 424)
         #expect(size.height > 3 * 64)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host.view })
-        let folder = URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/verification-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try #require(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "long-french-\(appearance).png"))
+        try GalleryOutput.verification.save(bitmap, as: "long-french-\(appearance)")
     }
 
     /// The phase samples cover the comparison picker and both camera directions.

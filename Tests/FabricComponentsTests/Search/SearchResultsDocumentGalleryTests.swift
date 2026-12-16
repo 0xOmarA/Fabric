@@ -40,7 +40,7 @@ struct SearchResultsDocumentGalleryTests {
         let dark = appearance == .dark || appearance == .increasedDark
         document.layer?.backgroundColor = (dark ? NSColor(srgbRed: 0.14, green: 0.15, blue: 0.17, alpha: 1) : .white).cgColor
         let bitmap = try #require(ComponentGallery.bitmap(size: document.bounds.size, appearance: appearance) { _ in document })
-        try FrameGalleryPicture.write(bitmap, named: "result-document-progress-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "result-document-progress-\(appearance)")
         let range = try #require(coverage.links.first?.range)
 
         // Assert

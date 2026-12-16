@@ -10,9 +10,6 @@ struct SheetEdgeGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func theRimRunsAlongTheEdge(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let folder = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"].map { URL(filePath: $0, directoryHint: .isDirectory) }
-            ?? URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/settings-sheet-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let sheet = SheetShell("Block Someone", size: .standard, surface: Color(red: 0.1, green: 0.11, blue: 0.13)) {
             Text("Block Someone").font(.title2.bold())
         } close: {
@@ -28,8 +25,7 @@ struct SheetEdgeGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        try png.write(to: folder.appending(path: "sheet-edge-\(appearance).png"))
+        try GalleryOutput.sheets.save(bitmap, as: "sheet-edge-\(appearance)")
         let scale = CGFloat(bitmap.pixelsWide) / size.width
         let middle = Int(size.height * scale / 2)
         let rim = try #require(bitmap.colorAt(x: 0, y: middle)?.usingColorSpace(.sRGB))

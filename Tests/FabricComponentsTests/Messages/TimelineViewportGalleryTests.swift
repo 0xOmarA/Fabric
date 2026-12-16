@@ -54,7 +54,7 @@ struct TimelineViewportGalleryTests {
             }
             return host
         })
-        try FrameGalleryPicture.write(bitmap, named: "transcript-viewport-\(shortTranscript ? "short" : "long")-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "transcript-viewport-\(shortTranscript ? "short" : "long")-\(appearance)")
 
         // Assert
         #expect(table.selectionHighlightStyle == .none)

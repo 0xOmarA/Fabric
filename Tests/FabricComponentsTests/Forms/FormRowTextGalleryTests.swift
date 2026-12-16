@@ -30,7 +30,7 @@ struct FormRowTextGalleryTests {
 
         // Act
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
-        try FrameGalleryPicture.write(picture, named: "form-status-\(appearance)-\(sample)")
+        try GalleryOutput.frames.save(picture, as: "form-status-\(appearance)-\(sample)")
         let label = status.convert(status.bounds, to: root)
         let button = action.convert(action.bounds, to: root)
 

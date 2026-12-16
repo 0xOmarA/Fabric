@@ -30,7 +30,7 @@ struct SidebarVerdictGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
-        try RowsGalleryArtifact.write(bitmap, named: mayBrowse ? "empty-scope-browse" : "empty-scope", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "\(mayBrowse ? "empty-scope-browse" : "empty-scope")-\(appearance)")
         let label = try #require(status.subviews.compactMap { $0 as? NSTextField }.first)
 
         // Assert
@@ -63,7 +63,7 @@ struct SidebarVerdictGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
-        try RowsGalleryArtifact.write(bitmap, named: "list-read-failed", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "list-read-failed-\(appearance)")
         let label = try #require(status.subviews.compactMap { $0 as? NSTextField }.first)
         let button = try #require(status.button)
         button.performClick(nil)

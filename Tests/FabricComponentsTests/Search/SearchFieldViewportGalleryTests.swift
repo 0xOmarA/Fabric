@@ -27,7 +27,7 @@ struct SearchFieldViewportGalleryTests {
             }
         }
         NSGraphicsContext.restoreGraphicsState()
-        try FrameGalleryPicture.write(bitmap, named: "idle-search-viewport-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "idle-search-viewport-\(appearance)")
 
         // Assert
         #expect(container.size.width == 41)

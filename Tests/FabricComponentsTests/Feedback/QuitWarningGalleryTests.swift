@@ -32,7 +32,7 @@ struct QuitWarningGalleryTests {
                                       body: group, titleGap: 24, notice: nil, leading: nil, actions: [remedy, cancel, quit])
         let size = surface.fittingSize
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in surface })
-        try FrameGalleryPicture.write(bitmap, named: "quit-account-warning-\(hasIdentifier)-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "quit-account-warning-\(hasIdentifier)-\(appearance)")
         let rect = sentence.convert(sentence.bounds, to: surface)
         let cellSize = try #require(sentence.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: rect.width, height: 1000)))
         let quitFrame = quit.convert(quit.bounds, to: surface)

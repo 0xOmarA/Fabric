@@ -86,7 +86,7 @@ struct ShellPlacementGalleryTests {
             }
             return view
         })
-        try FrameGalleryPicture.write(rendered, named: "shell-sidebar-permission-\(appearance)")
+        try GalleryOutput.frames.save(rendered, as: "shell-sidebar-permission-\(appearance)")
         link.performClick(nil)
         close.performClick(nil)
 

@@ -45,6 +45,6 @@ struct MessageReactionStripGalleryTests {
             panel.addSubview(strip)
             return panel
         })
-        try MessageGalleryPictures.save(bitmap, as: "reaction-strip-\(direction)-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "reaction-strip-\(direction)-\(appearance)")
     }
 }

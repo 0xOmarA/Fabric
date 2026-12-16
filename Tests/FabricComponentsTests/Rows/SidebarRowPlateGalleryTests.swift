@@ -28,9 +28,9 @@ struct SidebarRowPlateGalleryTests {
         let laterHeader = try laterSection.render(in: appearance)
         let focus = try Self.renderedInk(Self.focusInk, appearance: appearance)
         let separator = try Self.renderedInk(Self.separatorInk, appearance: appearance)
-        try RowsGalleryArtifact.write(homeSelection, named: "home-row-selection", appearance: appearance)
-        try RowsGalleryArtifact.write(directMessage, named: "dm-row-focus", appearance: appearance)
-        try RowsGalleryArtifact.write(laterHeader, named: "section-row-focus", appearance: appearance)
+        try GalleryOutput.rows.save(homeSelection, as: "home-row-selection-\(appearance)")
+        try GalleryOutput.rows.save(directMessage, as: "dm-row-focus-\(appearance)")
+        try GalleryOutput.rows.save(laterHeader, as: "section-row-focus-\(appearance)")
 
         // Assert
         #expect(home.plate.fillRect == CGRect(x: 8, y: 0, width: 244, height: 28))

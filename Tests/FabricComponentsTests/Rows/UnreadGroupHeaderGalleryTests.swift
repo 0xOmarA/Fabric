@@ -20,11 +20,7 @@ struct UnreadGroupHeaderGalleryTests {
 
         // Act
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in header })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
-            let png = try #require(image.representation(using: .png, properties: [:]))
-            let file = "unread-group-\(name.count > 20 ? "long" : "short")-\(appearance.appearance.rawValue).png"
-            try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: file))
-        }
+        try GalleryOutput.calls.save(image, as: "unread-group-\(name.count > 20 ? "long" : "short")-\(appearance.appearance.rawValue)")
 
         // Assert
         #expect(header.markRead.frame.minX >= 0 && header.markRead.frame.maxX <= size.width - UnreadGroupMetrics.inset + 0.5)

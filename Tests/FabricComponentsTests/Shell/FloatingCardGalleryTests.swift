@@ -31,7 +31,7 @@ struct FloatingCardGalleryTests {
             }
             return host
         })
-        try FrameGalleryPicture.write(bitmap, named: "shell-cards-\(appearance)-\(rightToLeft)")
+        try GalleryOutput.frames.save(bitmap, as: "shell-cards-\(appearance)-\(rightToLeft)")
         let path = FloatingCardSurface.path(
             in: CGRect(x: 0, y: 0, width: 150, height: 80), radii: trailing, flipped: true, leftToRight: !rightToLeft)
         let rect = CGRect(x: 0, y: 0, width: 150, height: 80)

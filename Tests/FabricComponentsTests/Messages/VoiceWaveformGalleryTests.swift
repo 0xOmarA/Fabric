@@ -27,10 +27,7 @@ struct VoiceWaveformGalleryTests {
             stage.layer?.addSublayer(layer)
         }
         let image = try #require(ComponentGallery.bitmap(size: stage.frame.size, appearance: appearance) { _ in stage })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
-            let png = try #require(image.representation(using: .png, properties: [:]))
-            try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: "voice-waveform-\(appearance.appearance.rawValue).png"))
-        }
+        try GalleryOutput.calls.save(image, as: "voice-waveform-\(appearance.appearance.rawValue)")
 
         // Assert
         #expect(bars.count == 50 && flat.count == 50)

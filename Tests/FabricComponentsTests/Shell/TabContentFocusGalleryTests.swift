@@ -29,7 +29,7 @@ struct TabContentFocusGalleryTests {
             sample.addSubview(label)
             return sample
         })
-        try FrameGalleryPicture.write(bitmap, named: "empty-tab-focus-surface")
+        try GalleryOutput.frames.save(bitmap, as: "empty-tab-focus-surface")
 
         // Assert
         #expect(tookFocus)

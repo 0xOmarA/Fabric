@@ -27,11 +27,11 @@ struct MessageProfileActionGalleryTests {
         action.showHover(true)
         let hovered = action.look
         let hoverImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        try writeComponentGallery(hoverImage, named: "message-profile-hover-\(appearance)")
+        try GalleryOutput.composer.save(hoverImage, as: "message-profile-hover-\(appearance)")
         action.isHighlighted = true
         let pressed = action.look
         let pressImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        try writeComponentGallery(pressImage, named: "message-profile-pressed-\(appearance)")
+        try GalleryOutput.composer.save(pressImage, as: "message-profile-pressed-\(appearance)")
         let hit = host.hitTest(CGPoint(x: frame.midX, y: frame.midY))
         action.isHighlighted = false
         action.showHover(false)

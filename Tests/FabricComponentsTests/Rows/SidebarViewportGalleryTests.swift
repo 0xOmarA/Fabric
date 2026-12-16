@@ -25,8 +25,8 @@ struct SidebarViewportGalleryTests {
         loading.showsRows = true
         let placeholder = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let surface = try #require(loading.subviews.first { $0 is SkeletonPlaceholderView } as? SkeletonPlaceholderView)
-        try RowsGalleryArtifact.write(grace, named: "sidebar-before-loading-grace", appearance: appearance)
-        try RowsGalleryArtifact.write(placeholder, named: "sidebar-first-sync", appearance: appearance)
+        try GalleryOutput.rows.save(grace, as: "sidebar-before-loading-grace-\(appearance)")
+        try GalleryOutput.rows.save(placeholder, as: "sidebar-first-sync-\(appearance)")
 
         // Assert
         #expect(before == 0)
@@ -86,7 +86,7 @@ struct SidebarViewportGalleryTests {
         field.addSubview(notice)
         scroll.frame = failureLayout.listFrame
         let failure = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try RowsGalleryArtifact.write(failure, named: "sidebar-scope-failed-keeps-conversations", appearance: appearance)
+        try GalleryOutput.rows.save(failure, as: "sidebar-scope-failed-keeps-conversations-\(appearance)")
         retry.performClick(nil)
         let selectedWhileRefused = table.selectedRow
         let noticeHasOwnSpace = scroll.frame.maxY < notice.frame.minY
@@ -98,8 +98,8 @@ struct SidebarViewportGalleryTests {
         scroll.isHidden = true
         field.addSubview(status)
         let empty = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try RowsGalleryArtifact.write(live, named: "sidebar-scoped-conversations", appearance: appearance)
-        try RowsGalleryArtifact.write(empty, named: "sidebar-scoped-no-matches", appearance: appearance)
+        try GalleryOutput.rows.save(live, as: "sidebar-scoped-conversations-\(appearance)")
+        try GalleryOutput.rows.save(empty, as: "sidebar-scoped-no-matches-\(appearance)")
 
         // Assert
         #expect(layout.showsFooterRule && boundary.frame.maxY == viewport.minY)
@@ -139,8 +139,8 @@ struct SidebarViewportGalleryTests {
         let entryFrame = entry.frame
         document.scrollToVisible(last.frame)
         let end = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try RowsGalleryArtifact.write(start, named: "choice-document-start", appearance: appearance)
-        try RowsGalleryArtifact.write(end, named: "choice-document-end", appearance: appearance)
+        try GalleryOutput.rows.save(start, as: "choice-document-start-\(appearance)")
+        try GalleryOutput.rows.save(end, as: "choice-document-end-\(appearance)")
 
         // Assert
         #expect(initiallyClipped)
@@ -203,7 +203,7 @@ struct SidebarViewportGalleryTests {
         empty.frame = CGRect(x: 0, y: 0, width: size.width, height: 190)
         pane.addSubview(empty)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try RowsGalleryArtifact.write(bitmap, named: "sidebar-scoped-filter-empty-\(Int(points))", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "sidebar-scoped-filter-empty-\(Int(points))-\(appearance)")
         let button = try #require(empty.button)
         button.performClick(nil)
 

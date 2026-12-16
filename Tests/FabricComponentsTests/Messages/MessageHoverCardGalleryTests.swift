@@ -24,7 +24,7 @@ struct MessageHoverCardGalleryTests {
         let outside = try #require(bitmap.colorAt(x: pastTileEdge, y: centre)?.usingColorSpace(.deviceRGB))
 
         // Assert
-        try MessageGalleryPictures.save(bitmap, as: "reaction-card-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "reaction-card-\(appearance)")
         #expect(bounds.width <= 224 && bounds.height > 112)
         #expect(inside.redComponent > 0.8 && outside.redComponent < 0.2)
         #expect(face.content.words == sentence + "\n" + note)

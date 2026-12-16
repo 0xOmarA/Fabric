@@ -27,7 +27,7 @@ struct SearchFacetDividerGalleryTests {
             }
             return panel
         })
-        try FrameGalleryPicture.write(bitmap, named: "facet-filter-divider-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "facet-filter-divider-\(appearance)")
 
         // Assert
         #expect(fitted)

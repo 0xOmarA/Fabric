@@ -28,7 +28,7 @@ struct UnreadMentionsCapsuleGalleryTests {
         capsule.show(direction)
         capsule.showDisplayOptions(increasedContrast: highContrast, reducesTransparency: opaque)
         let bitmap = try #require(ComponentGallery.bitmap(size: capsule.intrinsicContentSize, appearance: appearance) { _ in capsule })
-        try RowsGalleryArtifact.write(bitmap, named: opaque ? "unread-mentions-opaque" : "unread-mentions-tinted", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "\(opaque ? "unread-mentions-opaque" : "unread-mentions-tinted")-\(appearance)")
         let surface = try #require(capsule.contentView?.layer?.backgroundColor)
         let expected = (highContrast ? strong : regular).withAlphaComponent(opaque ? 1 : 0.92).cgColor
 
@@ -59,7 +59,7 @@ struct UnreadMentionsCapsuleGalleryTests {
         // Act
         capsule.show(.below, caption: "Unread messages", spoken: "Unread messages below")
         let bitmap = try #require(ComponentGallery.bitmap(size: capsule.intrinsicContentSize, appearance: appearance) { _ in capsule })
-        try RowsGalleryArtifact.write(bitmap, named: "unread-messages", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "unread-messages-\(appearance)")
         let messages = (capsule.shownCaption, button.accessibilityLabel())
         capsule.show(.above)
         let mentions = (capsule.shownCaption, button.accessibilityLabel())

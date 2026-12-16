@@ -32,11 +32,7 @@ struct CallKeypadGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 206, height: 268), appearance: appearance) { _ in host })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            let file = "call-keypad-\(appearance.appearance.rawValue).png"
-            try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: file))
-        }
+        try GalleryOutput.calls.save(bitmap, as: "call-keypad-\(appearance.appearance.rawValue)")
         let one = try #require(keypad.key("1"))
         let two = try #require(keypad.key("2"))
         let star = try #require(keypad.key("*"))

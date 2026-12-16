@@ -61,7 +61,7 @@ struct SearchCategoryPickerGalleryTests {
         let size = picker.intrinsicContentSize
         let slots = face.slots(words: "Messages", end: .disclosure, in: CGRect(origin: .zero, size: size), rightToLeft: false)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in picker })
-        try FrameGalleryPicture.write(bitmap, named: "search-category-chip-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "search-category-chip-\(appearance)")
 
         // Assert
         #expect(size == CGSize(width: face.width(words: "Messages", end: .disclosure), height: 28))

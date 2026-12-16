@@ -220,7 +220,7 @@ struct ComposerFieldGalleryTests {
         let refusedShowsDuration = chip.showsLength
         let visibleLimit = !chip.detail.isHiddenOrHasHiddenAncestor && chip.detail.stringValue == "10 MB"
         let warningFrame = chip.convert(chip.detail.bounds, from: chip.detail)
-        try writeComponentGallery(refused, named: "attachment-limit-\(appearance)")
+        try GalleryOutput.composer.save(refused, as: "attachment-limit-\(appearance)")
         chip.showFailure(nil)
 
         // Assert
@@ -252,7 +252,7 @@ struct ComposerFieldGalleryTests {
         // Act
         chip.showImage(landscape)
         let rendered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
-        try writeComponentGallery(rendered, named: "attachment-photo-fill-\(appearance)")
+        try GalleryOutput.composer.save(rendered, as: "attachment-photo-fill-\(appearance)")
         let scale = rendered.pixelsWide / Int(size.width)
         let samples = [4, 30, 56].map { rendered.colorAt(x: 30 * scale, y: $0 * scale)?.usingColorSpace(.sRGB) }
 

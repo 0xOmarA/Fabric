@@ -33,7 +33,7 @@ struct SidebarRowAdornmentsGalleryTests {
         name.frame = CGRect(x: 26 + side, y: (size.height - 18) / 2, width: 112, height: 18)
         root.addSubview(name)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
-        try RowsGalleryArtifact.write(bitmap, named: "sidebar-group-chip-\(Int(side))", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "sidebar-group-chip-\(Int(side))-\(appearance)")
         let x = Int(2 * (16 + glyph.chipFrame.minX + 3))
         let y = Int(2 * (6 + glyph.chipFrame.minY + 4))
         let overlap = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
@@ -85,7 +85,7 @@ struct SidebarRowAdornmentsGalleryTests {
         mirrored.pointsAhead = true
         mirrored.userInterfaceLayoutDirection = .rightToLeft
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
-        try RowsGalleryArtifact.write(bitmap, named: "sidebar-caret-and-drop-feedback", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "sidebar-caret-and-drop-feedback-\(appearance)")
 
         // Assert
         #expect(rule.frame == CGRect(x: 8, y: 0, width: 184, height: 2))
@@ -133,7 +133,7 @@ struct SidebarRowAdornmentsGalleryTests {
         swapped.point(ahead: true, turningFor: 0)
         let swappedTurn = swapped.turn
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
-        try RowsGalleryArtifact.write(bitmap, named: "sidebar-caret-turn", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "sidebar-caret-turn-\(appearance)")
 
         // Assert
         #expect(carets.map(\.turn) == [0, 0.5, 1, 1])

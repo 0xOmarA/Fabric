@@ -109,6 +109,6 @@ struct ReactionsPopoverGalleryTests {
             panel.addSubview(list)
             return panel
         })
-        try MessageGalleryPictures.save(bitmap, as: "reactions-popover-\(state)-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "reactions-popover-\(state)-\(appearance)")
     }
 }

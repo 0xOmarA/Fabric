@@ -20,10 +20,7 @@ struct ProgressListGalleryTests {
         // Act
         let bitmap = try #require(
             ComponentGallery.bitmap(size: size, appearance: appearance) { _ in NSHostingView(rootView: meter.frame(width: size.width)) })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_SYNC_GALLERY"] {
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: "progress-meter-\(appearance.appearance.rawValue).png"))
-        }
+        try GalleryOutput.sync.save(bitmap, as: "progress-meter-\(appearance.appearance.rawValue)")
         let middle = bitmap.pixelsHigh / 2
         let filled = try #require(bitmap.colorAt(x: 100, y: middle)?.usingColorSpace(.sRGB))
         let track = try #require(bitmap.colorAt(x: 300, y: middle)?.usingColorSpace(.sRGB))

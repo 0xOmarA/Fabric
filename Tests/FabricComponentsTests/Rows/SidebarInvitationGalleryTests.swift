@@ -34,7 +34,7 @@ struct SidebarInvitationGalleryTests {
         view.addSubview(room)
         view.addSubview(inviter)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
-        try RowsGalleryArtifact.write(bitmap, named: "invitation-\(rowWidth)", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "invitation-\(rowWidth)-\(appearance)")
 
         // Assert
         #expect(bitmap.pixelsWide >= rowWidth)
@@ -90,7 +90,7 @@ struct SidebarInvitationGalleryTests {
             rows.append((room, inviter, dot, natural))
         }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
-        try RowsGalleryArtifact.write(bitmap, named: "invitations-one-inviter-\(rowWidth)", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "invitations-one-inviter-\(rowWidth)-\(appearance)")
 
         // Assert
         let floor: CGFloat = rowWidth == 260 ? 140 : 92

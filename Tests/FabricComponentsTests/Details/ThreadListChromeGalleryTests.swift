@@ -30,7 +30,7 @@ struct ThreadListChromeGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(row, size: size, appearance: appearance)
         })
-        try DetailsGalleryPictures.write(bitmap, named: "threads-card-\(part)", appearance: appearance)
+        try GalleryOutput.details.save(bitmap, as: "threads-card-\(part)-\(appearance)")
         if part == .resting, let action = rest.action { _ = rest.sendAction(action, to: rest.target) }
 
         // Assert
@@ -68,7 +68,7 @@ struct ThreadListChromeGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 360, height: 100), appearance: appearance) { _ in table })
-        try DetailsGalleryPictures.write(bitmap, named: "threads-card-table", appearance: appearance)
+        try GalleryOutput.details.save(bitmap, as: "threads-card-table-\(appearance)")
 
         // Assert
         #expect(table.numberOfRows == 3)

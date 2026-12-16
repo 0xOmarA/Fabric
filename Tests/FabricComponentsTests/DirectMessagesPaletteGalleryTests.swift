@@ -26,7 +26,7 @@ struct DirectMessagesPaletteGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 260, height: 168), appearance: appearance) { _ in
             PalettePlate(dark: dark, increasedContrast: appearance.increasedContrast)
         })
-        try FrameGalleryPicture.write(bitmap, named: "direct-messages-palette-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "direct-messages-palette-\(appearance)")
         let pixel = try GalleryPixels(bitmap).colour(x: 500, y: 20)
         let contrasts = inks.map { ink, fill in
             let a = Self.light(Self.color(ink, dark: dark, appearance: appearance))

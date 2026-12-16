@@ -10,9 +10,6 @@ struct FormFileChoiceGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func aLongFilenameStaysInsideTheSheet(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let folder = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"].map { URL(filePath: $0, directoryHint: .isDirectory) }
-            ?? URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/settings-sheet-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let filename = "Fabric-message-keys-\(String(repeating: "planning-notes-", count: 8))export.txt"
         let states: [(name: String, filename: String?)] = [("choose", nil), ("short", "keys.txt"), ("long", filename)]
         var placements: [String: [Part: CGRect]] = [:]
@@ -24,8 +21,7 @@ struct FormFileChoiceGalleryTests {
             let host = NSHostingView(rootView: Sample(filename: state.filename, frames: frames))
             let size = host.fittingSize
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: folder.appending(path: "file-choice-\(state.name)-\(appearance).png"))
+            try GalleryOutput.sheets.save(bitmap, as: "file-choice-\(state.name)-\(appearance)")
             placements[state.name] = frames.parts
             sizes.append(size)
         }

@@ -38,7 +38,7 @@ struct TranscriptLoadStateGalleryTests {
         let waiting = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(state, size: size, appearance: appearance)
         })
-        try DetailsGalleryPictures.write(waiting, named: "transcript-loading-\(Int(width))", appearance: appearance)
+        try GalleryOutput.details.save(waiting, as: "transcript-loading-\(Int(width))-\(appearance)")
         let arc = state.arc.frame
         let sentence = state.sentence.frame
         let waitingHit = hit(CGPoint(x: sentence.midX, y: sentence.midY))
@@ -46,7 +46,7 @@ struct TranscriptLoadStateGalleryTests {
         let failed = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(state, size: size, appearance: appearance)
         })
-        try DetailsGalleryPictures.write(failed, named: "transcript-load-failed-\(Int(width))", appearance: appearance)
+        try GalleryOutput.details.save(failed, as: "transcript-load-failed-\(Int(width))-\(appearance)")
         let noticeFrame = notice.frame
         let retryCentre = notice.convert(CGPoint(x: retry.frame.midX, y: retry.frame.midY), to: state)
         let retryHit = hit(retryCentre)
@@ -81,7 +81,7 @@ struct TranscriptLoadStateGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(state, size: size, appearance: appearance)
         })
-        try DetailsGalleryPictures.write(bitmap, named: "mentions-loading", appearance: appearance)
+        try GalleryOutput.details.save(bitmap, as: "mentions-loading-\(appearance)")
 
         // Assert
         #expect(state.state == .waiting && state.sentence.stringValue == "Loading mentions…")

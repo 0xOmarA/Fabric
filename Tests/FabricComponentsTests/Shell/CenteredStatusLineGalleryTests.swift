@@ -29,7 +29,7 @@ struct CenteredStatusLineGalleryTests {
             host.addSubview(conversation)
             return host
         })
-        try FrameGalleryPicture.write(picture, named: "shell-centered-status-\(appearance)")
+        try GalleryOutput.frames.save(picture, as: "shell-centered-status-\(appearance)")
         fallback.show(nil)
 
         // Assert

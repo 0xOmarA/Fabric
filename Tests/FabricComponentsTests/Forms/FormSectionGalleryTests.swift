@@ -69,7 +69,7 @@ struct FormSectionGalleryTests {
             FormGalleryBackdrop.show(behind: host.view, appearance: appearance)
             return host.view
         })
-        try FrameGalleryPicture.write(picture, named: "settings-section-stack-\(appearance)-\(second)")
+        try GalleryOutput.frames.save(picture, as: "settings-section-stack-\(appearance)-\(second)")
 
         // Assert
         #expect(size.height == (second ? 129 : 40))

@@ -40,7 +40,7 @@ struct EditorLineFieldCellGalleryTests {
         fields[1].stringValue = "Heron Reed"
         let filled = try #require(fields[1].cell as? EditorLineFieldCell)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
-        try RowsGalleryArtifact.write(bitmap, named: "editor-line-field", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "editor-line-field-\(appearance)")
 
         // Assert
         #expect(empty.accessibilityPlaceholderValue() == "Name or @user:example.org")

@@ -10,8 +10,6 @@ struct DeviceSettingsGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func deviceCardsKeepTheirRowMeasure(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let folder = URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/device-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let native = try #require(NSAppearance(named: appearance.appearance))
 
         // Act
@@ -21,8 +19,7 @@ struct DeviceSettingsGalleryTests {
             sample.view.appearance = native
             let size = sample.sizeThatFits(in: CGSize(width: state == .narrowRequest ? 200 : 496, height: 500))
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in sample.view })
-            let data = try #require(bitmap.representation(using: .png, properties: [:]))
-            try data.write(to: folder.appending(path: "\(state)-\(appearance).png"))
+            try GalleryOutput.devices.save(bitmap, as: "\(state)-\(appearance)")
             heights[state] = size.height
         }
 

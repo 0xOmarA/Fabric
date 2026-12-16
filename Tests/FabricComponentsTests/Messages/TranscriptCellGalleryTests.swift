@@ -79,6 +79,6 @@ struct TranscriptCellGalleryTests {
         #expect(element.accessibilityChildren()?.isEmpty == true)
         #expect(cell.hitTest(CGPoint(x: 10, y: 10)) == nil)
         #expect(element.frame == row.bounds)
-        try TranscriptOverlayGalleryTests.write(image, name: "transcript-cell", appearance: appearance)
+        try GalleryOutput.messages.save(image, as: "transcript-cell-\(appearance)")
     }
 }

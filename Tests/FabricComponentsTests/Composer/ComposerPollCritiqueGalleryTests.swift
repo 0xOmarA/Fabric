@@ -85,8 +85,8 @@ struct ComposerPollCritiqueGalleryTests {
         list.place(width: width, bandHeight: size.height, fields: 4)
         list.placeChoices(fields: fields, removeButtons: removes, direction: .leftToRight)
         let after = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        try FrameGalleryPicture.write(before, named: "poll-choice-before-\(appearance)")
-        try FrameGalleryPicture.write(after, named: "poll-choice-after-\(appearance)")
+        try GalleryOutput.frames.save(before, as: "poll-choice-before-\(appearance)")
+        try GalleryOutput.frames.save(after, as: "poll-choice-after-\(appearance)")
 
         // Assert
         #expect(fields[2].frame == active)

@@ -10,8 +10,6 @@ struct SettingsSheetPartsGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func activityAndWarningFitTheWideSheet(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let folder = URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/settings-sheet-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let native = try #require(NSAppearance(named: appearance.appearance))
 
         // Act
@@ -21,8 +19,7 @@ struct SettingsSheetPartsGalleryTests {
             controller.view.appearance = native
             let measure = controller.sizeThatFits(in: CGSize(width: 720, height: 680))
             let bitmap = try #require(ComponentGallery.bitmap(size: measure, appearance: appearance) { _ in controller.view })
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: folder.appending(path: "activity-\(count)-\(appearance).png"))
+            try GalleryOutput.localSheets.save(bitmap, as: "activity-\(count)-\(appearance)")
             heights.append(measure.height)
             #expect(measure.width == 720)
         }

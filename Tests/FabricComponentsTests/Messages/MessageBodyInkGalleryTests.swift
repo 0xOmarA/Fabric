@@ -23,7 +23,7 @@ struct MessageBodyInkGalleryTests {
         #expect(red.count > 12 && blue.count > 12)
         #expect(red.allSatisfy { $0 <= boundary })
         #expect(blue.allSatisfy { $0 >= boundary - 1 })
-        try MessageGalleryPictures.save(bitmap, as: "message-body-ink-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "message-body-ink-\(appearance)")
     }
 
     /// C-409: a hidden spoiler's mask is opaque, so no glyph shows through a translucent mid-tone, and it stays darker
@@ -39,7 +39,7 @@ struct MessageBodyInkGalleryTests {
         let brightness = inside.map(\.redComponent)
 
         // Assert
-        try MessageGalleryPictures.save(bitmap, as: "message-spoiler-mask-dark")
+        try GalleryOutput.messages.save(bitmap, as: "message-spoiler-mask-dark")
         #expect(!inside.isEmpty && Set(brightness.map { Int(($0 * 255).rounded()) }).count == 1)
         #expect(brightness.allSatisfy { $0 > 0.1 && $0 < 0.5 })
     }

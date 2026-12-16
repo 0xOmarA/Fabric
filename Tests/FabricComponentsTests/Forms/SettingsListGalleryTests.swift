@@ -46,7 +46,7 @@ struct SettingsListGalleryTests {
         // Act
         let size = host.sizeThatFits(in: CGSize(width: width, height: 220))
         let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host.view })
-        try writeComponentGallery(pixels, named: "settings-list-\(appearance)-\(empty ? "empty" : "populated")")
+        try GalleryOutput.composer.save(pixels, as: "settings-list-\(appearance)-\(empty ? "empty" : "populated")")
 
         // Assert
         #expect(size.width == width)

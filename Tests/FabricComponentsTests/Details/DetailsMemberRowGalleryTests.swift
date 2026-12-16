@@ -29,8 +29,8 @@ struct DetailsMemberRowGalleryTests {
         more.isHidden = false
         face.needsLayout = true
         let active = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in DetailsGalleryPictures.card(face, size: size, appearance: appearance) })
-        try DetailsGalleryPictures.write(resting, named: "detail-member-rest", appearance: appearance)
-        try DetailsGalleryPictures.write(active, named: "detail-member-more", appearance: appearance)
+        try GalleryOutput.details.save(resting, as: "detail-member-rest-\(appearance)")
+        try GalleryOutput.details.save(active, as: "detail-member-more-\(appearance)")
 
         // Assert
         #expect(name.frame == before.0 && role.frame == before.1)
@@ -65,7 +65,7 @@ struct DetailsMemberRowGalleryTests {
         // Act
         let size = CGSize(width: 580, height: 60)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in DetailsGalleryPictures.card(face, size: size, appearance: appearance) })
-        try DetailsGalleryPictures.write(bitmap, named: "detail-request-\(canApprove ? "both" : "decline")", appearance: appearance)
+        try GalleryOutput.details.save(bitmap, as: "detail-request-\(canApprove ? "both" : "decline")-\(appearance)")
 
         // Assert
         #expect(detail.frame.minX == name.frame.minX && detail.frame.minY > name.frame.minY)
@@ -114,7 +114,7 @@ struct DetailsMemberRowGalleryTests {
         // Act
         let size = CGSize(width: 400, height: 60)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in DetailsGalleryPictures.card(face, size: size, appearance: appearance) })
-        try DetailsGalleryPictures.write(bitmap, named: "detail-invitation-\(action.rawValue)", appearance: appearance)
+        try GalleryOutput.details.save(bitmap, as: "detail-invitation-\(action.rawValue)-\(appearance)")
 
         // Assert
         #expect(reason.frame.minX - portrait.frame.maxX == 12)

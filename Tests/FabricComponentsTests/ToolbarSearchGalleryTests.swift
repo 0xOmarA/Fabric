@@ -61,12 +61,8 @@ struct ToolbarSearchGalleryTests {
             card.viewDidLayout()
             return card.view
         })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_SEARCH_PARTS_GALLERY"] {
-            let url = URL(fileURLWithPath: directory).appendingPathComponent("toolbar-search-\(appearance).png")
-            try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
-            let cardURL = URL(fileURLWithPath: directory).appendingPathComponent("conversation-card-\(appearance).png")
-            try #require(cardBitmap.representation(using: .png, properties: [:])).write(to: cardURL)
-        }
+        try GalleryOutput.search.save(bitmap, as: "toolbar-search-\(appearance)")
+        try GalleryOutput.search.save(cardBitmap, as: "conversation-card-\(appearance)")
         // Assert
         let pixels = try GalleryPixels(bitmap)
         let scale = CGFloat(pixels.width) / sample.bounds.width

@@ -19,7 +19,7 @@ struct RecoveryKeyGalleryTests {
         // Act
         let height = card.fittedHeight(forWidth: width)
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: height), appearance: appearance) { _ in card })
-        try SetupGalleryPNG.write(bitmap, name: "recovery-key-\(appearance)")
+        try GalleryOutput.signIn.save(bitmap, as: "recovery-key-\(appearance)")
         let lines = card.label.stringValue.split(separator: "\n").map { $0.split(separator: " ").count }
         let titleFont = card.label.attributedStringValue.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont
         let edge = try #require(card.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
@@ -57,7 +57,7 @@ struct RecoveryKeyGalleryTests {
         // Act
         row.place(frame)
         let bitmap = try #require(ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in column })
-        try SetupGalleryPNG.write(bitmap, name: "recovery-key-actions-\(leading)-\(appearance)")
+        try GalleryOutput.signIn.save(bitmap, as: "recovery-key-actions-\(leading)-\(appearance)")
 
         // Assert
         #expect(row.views.first === card && row.views.last === save)

@@ -101,8 +101,8 @@ struct SetupPageGalleryTests {
         let initialY = actions.frame.minY
         view.install([titleRow, refusal, actionsRow])
         let failed = try #require(render(view, size: size, appearance: appearance))
-        try SetupGalleryPNG.write(ready, name: "notice-reserved-\(appearance)")
-        try SetupGalleryPNG.write(failed, name: "notice-expanded-\(appearance)")
+        try GalleryOutput.signIn.save(ready, as: "notice-reserved-\(appearance)")
+        try GalleryOutput.signIn.save(failed, as: "notice-expanded-\(appearance)")
 
         // Assert
         #expect(empty.views.isEmpty && empty.height == 22)

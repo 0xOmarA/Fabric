@@ -33,7 +33,7 @@ struct RightCardPlacementGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 410, height: 180), appearance: .light) { _ in
             RightCardPlacementSample(widths: widths)
         })
-        try FrameGalleryPicture.write(bitmap, named: "right-card-placement")
+        try GalleryOutput.frames.save(bitmap, as: "right-card-placement")
 
         // Assert
         #expect(bitmap.colorAt(x: 32, y: 40)?.alphaComponent == 1)

@@ -61,7 +61,7 @@ struct ReactionPickerPlacementGalleryTests {
             host.addSubview(picker)
             return host
         })
-        try FrameGalleryPicture.write(bitmap, named: "picker-below-toolbar")
+        try GalleryOutput.frames.save(bitmap, as: "picker-below-toolbar")
 
         // Assert
         #expect(frame.maxY == 432)

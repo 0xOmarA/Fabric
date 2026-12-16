@@ -30,7 +30,7 @@ struct MessageReplyInkGalleryTests {
             return host
         })
         let painted = try DatePillTests.pixel(in: bitmap, x: mirrored ? 356 : 4, y: 24)
-        try MessageGalleryPictures.save(bitmap, as: "reply-quote-\(appearance)-\(mirrored)")
+        try GalleryOutput.messages.save(bitmap, as: "reply-quote-\(appearance)-\(mirrored)")
 
         // Assert
         #expect(frames.rule == CGRect(x: mirrored ? 176 : 0, y: 0, width: 4, height: 24))

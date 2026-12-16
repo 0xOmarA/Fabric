@@ -795,10 +795,7 @@ struct ActivityFeedTests {
             feed.show(sample(density: density, open: open, bulk: bulk))
             return feed
         })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_ACTIVITY_GALLERY"] {
-            let path = URL(fileURLWithPath: directory).appendingPathComponent("activity-\(name)-\(appearance).png")
-            try #require(bitmap.representation(using: .png, properties: [:])).write(to: path)
-        }
+        try GalleryOutput.activity.save(bitmap, as: "activity-\(name)-\(appearance)")
         return bitmap
     }
 

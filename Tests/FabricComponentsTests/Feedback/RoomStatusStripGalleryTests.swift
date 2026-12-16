@@ -80,7 +80,7 @@ struct RoomStatusStripGalleryTests {
         let height = strip.barHeight(forWidth: state.width)
         let area = CGSize(width: state.width, height: height)
         let pixels = try #require(ComponentGallery.bitmap(size: area, appearance: appearance) { Self.backed(strip, appearance: $0) })
-        try FrameGalleryPicture.write(pixels, named: "standing-\(state)-\(appearance)")
+        try GalleryOutput.frames.save(pixels, as: "standing-\(state)-\(appearance)")
 
         // Assert
         let stacked = state == .wrapped || state == .notes
@@ -138,7 +138,7 @@ struct RoomStatusStripGalleryTests {
         let image = try #require(ComponentGallery.bitmap(
             size: CGSize(width: 416, height: narrow), appearance: appearance
         ) { Self.backed(strip, appearance: $0) })
-        try FrameGalleryPicture.write(image, named: "standing-invitation-narrow-\(appearance)")
+        try GalleryOutput.frames.save(image, as: "standing-invitation-narrow-\(appearance)")
         let frame = strip.caption.frame
 
         // Assert
@@ -176,7 +176,7 @@ struct RoomStatusStripGalleryTests {
         let picture = try #require(ComponentGallery.bitmap(size: CGSize(width: 330, height: height), appearance: appearance) {
             Self.backed(strip, appearance: $0)
         })
-        try FrameGalleryPicture.write(picture, named: "standing-invitation-notes-\(appearance)")
+        try GalleryOutput.frames.save(picture, as: "standing-invitation-notes-\(appearance)")
         let attributed = try AttributedString(strip.caption.attributedStringValue, including: \.appKit)
         let nameFont = Self.run(containing: name, in: attributed)?.appKit.font
         let warningFont = Self.run(containing: warning, in: attributed)?.appKit.font
@@ -230,7 +230,7 @@ struct RoomStatusStripGalleryTests {
         let width: CGFloat = 320
         let size = CGSize(width: width, height: strip.barHeight(forWidth: width))
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in strip })
-        try FrameGalleryPicture.write(bitmap, named: "invitation-refusal-\(blocked)-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "invitation-refusal-\(blocked)-\(appearance)")
         let labelSize = try #require(strip.caption.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: strip.caption.frame.width, height: 1000)))
 
         // Assert

@@ -26,7 +26,7 @@ struct DetailsSectionGalleryTests {
             section.layoutSection(fill: colours.card, rule: colours.rule, captionInk: colours.ink)
             return section
         })
-        try DetailsGalleryPictures.write(bitmap, named: "details-section-\(captioned ? "caption" : "plain")", appearance: appearance)
+        try GalleryOutput.details.save(bitmap, as: "details-section-\(captioned ? "caption" : "plain")-\(appearance)")
         let firstFrame = first.convert(first.bounds, to: section)
         let secondFrame = second.convert(second.bounds, to: section)
 

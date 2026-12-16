@@ -75,6 +75,6 @@ struct PollControlsGalleryTests {
         #expect(options.map { $0.0.words.joined(separator: " ") } == titles)
         #expect(options.allSatisfy { !$0.1.isEnabled && !$0.1.acceptsFirstMouse(for: nil) })
         #expect(options.map { $0.1.accessibilityLabel() } == titles.map(Optional.some))
-        try TranscriptOverlayGalleryTests.write(bitmap, name: "poll-ended", appearance: appearance)
+        try GalleryOutput.messages.save(bitmap, as: "poll-ended-\(appearance)")
     }
 }

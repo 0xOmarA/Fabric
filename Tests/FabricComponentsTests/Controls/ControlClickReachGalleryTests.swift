@@ -22,7 +22,7 @@ struct ControlClickReachGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
-        try FrameGalleryPicture.write(bitmap, named: "control-click-reach-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "control-click-reach-\(appearance)")
         let shown = reach.hitTest(label)
         let outside = reach.hitTest(NSPoint(x: 70, y: 90))
         control.isEnabled = false

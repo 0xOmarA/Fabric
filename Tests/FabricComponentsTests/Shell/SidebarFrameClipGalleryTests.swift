@@ -32,12 +32,12 @@ struct SidebarFrameClipGalleryTests {
         // Act
         clip.userInterfaceLayoutDirection = .leftToRight
         let leftBitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 90, height: 30), appearance: appearance) { _ in clip })
-        try FrameGalleryPicture.write(leftBitmap, named: "sidebar-clip-left-\(appearance)")
+        try GalleryOutput.frames.save(leftBitmap, as: "sidebar-clip-left-\(appearance)")
         let mask = try #require(clip.layer?.mask as? CAShapeLayer)
         let left = try #require(mask.path)
         clip.userInterfaceLayoutDirection = .rightToLeft
         let rightBitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 120, height: 44), appearance: appearance) { _ in clip })
-        try FrameGalleryPicture.write(rightBitmap, named: "sidebar-clip-right-\(appearance)")
+        try GalleryOutput.frames.save(rightBitmap, as: "sidebar-clip-right-\(appearance)")
         let right = try #require(mask.path)
 
         // Assert

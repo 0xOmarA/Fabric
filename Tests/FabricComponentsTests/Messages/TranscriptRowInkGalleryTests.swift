@@ -69,6 +69,6 @@ struct TranscriptRowInkGalleryTests {
         #expect(view.shownLines[0].frame.minX == 260)
         #expect(view.shownMarks[0].frame.minX == 94)
         #expect(row.showsSelectionChrome)
-        try TranscriptOverlayGalleryTests.write(picture, name: "transcript-row", appearance: appearance)
+        try GalleryOutput.messages.save(picture, as: "transcript-row-\(appearance)")
     }
 }

@@ -51,7 +51,7 @@ struct SearchResultActionGalleryTests {
             gallery.addSubview(text)
             return gallery
         })
-        try FrameGalleryPicture.write(bitmap, named: "search-result-link-actions-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "search-result-link-actions-\(appearance)")
 
         // Assert
         #expect(held.isEmpty && cancelled.isEmpty && updated.isEmpty)
@@ -114,7 +114,7 @@ struct SearchResultActionGalleryTests {
             gallery.addSubview(clear)
             return gallery
         })
-        try FrameGalleryPicture.write(bitmap, named: "search-empty-hint-and-action")
+        try GalleryOutput.frames.save(bitmap, as: "search-empty-hint-and-action")
 
         // Assert
         #expect(height >= 40 && height < 66)

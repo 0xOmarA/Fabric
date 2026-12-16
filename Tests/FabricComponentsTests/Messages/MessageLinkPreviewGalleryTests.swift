@@ -37,7 +37,7 @@ struct MessageLinkPreviewGalleryTests {
                 image: image, fill: .controlBackgroundColor, edge: .separatorColor, skeleton: .controlColor))
         let bitmap = try #require(ComponentGallery.bitmap(size: layout.size, appearance: appearance) { _ in card })
 
-        try writeComponentGallery(bitmap, named: "link-wide-\(appearance)-\(banner ? "banner" : "square")")
+        try GalleryOutput.composer.save(bitmap, as: "link-wide-\(appearance)-\(banner ? "banner" : "square")")
 
         // Assert
         #expect(GalleryInk.bands(of: hide) == 0)
@@ -72,7 +72,7 @@ struct MessageLinkPreviewGalleryTests {
         card.updateHideControl(hovered: true, focused: false)
         let bitmap = try #require(ComponentGallery.bitmap(size: layout.size, appearance: appearance) { _ in card })
 
-        try writeComponentGallery(bitmap, named: "link-thumbnail-\(appearance)-\(mirrored ? "rtl" : "ltr")")
+        try GalleryOutput.composer.save(bitmap, as: "link-thumbnail-\(appearance)-\(mirrored ? "rtl" : "ltr")")
         // Assert
         #expect(bitmap.pixelsWide == 472)
         #expect(!card.picture.isHidden)

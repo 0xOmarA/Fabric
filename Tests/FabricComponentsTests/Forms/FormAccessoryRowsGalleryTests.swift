@@ -34,7 +34,7 @@ struct FormAccessoryRowsGalleryTests {
         // Act
         let size = CGSize(width: 464, height: row.fittingSize.height + 32)
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in panel })
-        try FrameGalleryPicture.write(picture, named: "quit-reason-\(appearance)-\(offersFix)")
+        try GalleryOutput.frames.save(picture, as: "quit-reason-\(appearance)-\(offersFix)")
 
         // Assert
         let text = sentence.alignmentRect(forFrame: sentence.frame)
@@ -66,7 +66,7 @@ struct FormAccessoryRowsGalleryTests {
 
         // Act
         let picture = try #require(ComponentGallery.bitmap(size: root.fittingSize, appearance: appearance) { _ in root })
-        try FrameGalleryPicture.write(picture, named: "request-card-\(appearance)-\(hasText)")
+        try GalleryOutput.frames.save(picture, as: "request-card-\(appearance)-\(hasText)")
 
         // Assert
         #expect(root.frame.width == 300 && field.frame.width == 268)
@@ -102,7 +102,7 @@ struct FormAccessoryRowsGalleryTests {
         // Act
         let size = root.fittingSize
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in root })
-        try FrameGalleryPicture.write(picture, named: "notification-exception-\(appearance)-\(long)")
+        try GalleryOutput.frames.save(picture, as: "notification-exception-\(appearance)-\(long)")
 
         // Assert
         #expect(selection.isDescendant(of: root))

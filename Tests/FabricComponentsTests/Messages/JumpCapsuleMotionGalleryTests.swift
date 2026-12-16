@@ -60,7 +60,7 @@ struct JumpCapsuleMotionGalleryTests {
         })
 
         // Assert
-        try MessageGalleryPictures.save(bitmap, as: "jump-capsule-fading-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "jump-capsule-fading-\(appearance)")
         #expect(entering.duration == 0.15 && leaving.duration == 0.15)
         #expect((entering.fromValue as? Double) == 0 && (leaving.toValue as? Double) == 0)
         #expect(held.0 && !held.1 && held.2 && held.3 == before && held.4 == 8 && hit == nil)

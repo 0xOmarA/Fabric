@@ -89,7 +89,7 @@ struct LoadingFeedbackGalleryTests {
         for width in [wide.width, 180] {
             let size = CGSize(width: width, height: placement.height)
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
-            try FrameGalleryPicture.write(bitmap, named: "loading-row-\(placement)-\(Int(width))-\(appearance)")
+            try GalleryOutput.frames.save(bitmap, as: "loading-row-\(placement)-\(Int(width))-\(appearance)")
         }
         let narrowLayers = drawing.placeholderLayers
         let narrowBars = narrowLayers.dropFirst().map(\.frame.width)

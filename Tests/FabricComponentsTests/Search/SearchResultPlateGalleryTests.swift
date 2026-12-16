@@ -47,7 +47,7 @@ struct SearchResultPlateGalleryTests {
             gallery.addSubview(placeholder)
             return gallery
         })
-        try FrameGalleryPicture.write(bitmap, named: "result-card-plates-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "result-card-plates-\(appearance)")
 
         // Assert
         let chosen = try #require(bitmap.colorAt(x: 460, y: 232)?.usingColorSpace(.sRGB))

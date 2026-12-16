@@ -23,7 +23,7 @@ struct SidebarHeaderLayoutGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: root.frame.size, appearance: appearance) { _ in root })
-        try RowsGalleryArtifact.write(bitmap, named: "sidebar-switch-held", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "sidebar-switch-held-\(appearance)")
         let knob = CGRect(x: 3, y: 3.5, width: 11, height: 11)
 
         // Assert

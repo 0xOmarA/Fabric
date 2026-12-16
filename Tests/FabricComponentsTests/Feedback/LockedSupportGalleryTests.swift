@@ -46,7 +46,7 @@ struct LockedSupportGalleryTests {
             }
             return page
         })
-        try FrameGalleryPicture.write(bitmap, named: "locked-account-\(offer)-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "locked-account-\(offer)-\(appearance)")
         let action = page.subviews.compactMap { $0 as? NSButton }
 
         // Assert

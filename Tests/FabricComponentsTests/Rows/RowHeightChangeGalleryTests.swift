@@ -36,7 +36,7 @@ struct RowHeightChangeGalleryTests {
             }
             return transcript
         })
-        try FrameGalleryPicture.write(bitmap, named: "transcript-width-row-bands")
+        try GalleryOutput.frames.save(bitmap, as: "transcript-width-row-bands")
 
         // Assert
         #expect(changes == 1)

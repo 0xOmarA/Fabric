@@ -20,7 +20,7 @@ struct MessageBodyTypographyGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 320, height: 64), appearance: appearance) { _ in view })
 
         // Assert
-        try MessageGalleryPictures.save(bitmap, as: "message-emote-\(appearance)")
+        try GalleryOutput.messages.save(bitmap, as: "message-emote-\(appearance)")
         #expect(emote.lines.count == 1 && emote.size.height == 22)
         #expect(emote.text(in: emote.fullRange).hasPrefix("Tern "))
     }

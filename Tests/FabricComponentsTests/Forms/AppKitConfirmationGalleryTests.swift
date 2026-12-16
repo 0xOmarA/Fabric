@@ -74,7 +74,7 @@ struct ConfirmationActionGalleryTests {
         // Act
         confirm.highlight(pressed)
         let pixels = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in scrim })
-        try writeComponentGallery(pixels, named: "confirmation-\(appearance)-\(pressed ? "pressed" : "rest")")
+        try GalleryOutput.composer.save(pixels, as: "confirmation-\(appearance)-\(pressed ? "pressed" : "rest")")
 
         // Assert
         #expect(confirm.frame.height == 36 && cancel.frame.width >= 80)

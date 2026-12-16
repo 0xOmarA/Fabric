@@ -72,11 +72,8 @@ struct ReceiptReaderGalleryTests {
         table.scrollRowToVisible(24)
         let visibleAtEnd = table.rows(in: list.documentVisibleRect)
         let end = try #require(ComponentGallery.bitmap(size: arrivalSize, appearance: appearance) { _ in root })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
-            for (state, picture) in [("rest", rest), ("reload", arrival), ("last-reader", end)] {
-                let png = try #require(picture.representation(using: .png, properties: [:]))
-                try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("seen-by-\(state)-\(appearance).png"))
-            }
+        for (state, picture) in [("rest", rest), ("reload", arrival), ("last-reader", end)] {
+            try GalleryOutput.settings.save(picture, as: "seen-by-\(state)-\(appearance)")
         }
 
         // Assert

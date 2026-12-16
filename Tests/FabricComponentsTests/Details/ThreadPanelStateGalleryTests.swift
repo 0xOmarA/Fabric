@@ -28,7 +28,7 @@ struct ThreadPanelStateGalleryTests {
             DetailsGalleryPictures.card(state, size: size, appearance: appearance)
         })
 
-        try DetailsGalleryPictures.write(bitmap, named: "thread-failure-\(Int(width))", appearance: appearance)
+        try GalleryOutput.details.save(bitmap, as: "thread-failure-\(Int(width))-\(appearance)")
 
         // Assert
         #expect(waiting)

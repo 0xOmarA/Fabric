@@ -28,10 +28,10 @@ struct MentionsListPaneGalleryTests {
 
         // Act
         let initial = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try RowsGalleryArtifact.write(initial, named: "mentions-local-loading", appearance: appearance)
+        try GalleryOutput.rows.save(initial, as: "mentions-local-loading-\(appearance)")
         pane.show(state)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try RowsGalleryArtifact.write(bitmap, named: "mentions-empty", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "mentions-empty-\(appearance)")
         let tableHidden = pane.scrollView.isHidden
         pane.show(nil)
 
@@ -67,7 +67,7 @@ struct MentionsListPaneGalleryTests {
         // Act
         pane.showInitialFailure(notice)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try RowsGalleryArtifact.write(bitmap, named: "mentions-local-read-failed", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "mentions-local-read-failed-\(appearance)")
         retry.performClick(nil)
 
         // Assert
@@ -122,7 +122,7 @@ struct MentionsListPaneGalleryTests {
         _ = table.view(atColumn: 0, row: firstMention, makeIfNecessary: true)
         pane.showNotice(notice)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try RowsGalleryArtifact.write(bitmap, named: "mentions-local-refresh-failed", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "mentions-local-refresh-failed-\(appearance)")
         retry.performClick(nil)
         let visible = !pane.scrollView.isHidden
         let viewport = pane.scrollView.convert(pane.scrollView.bounds, to: pane)
@@ -163,7 +163,7 @@ struct MentionsListPaneGalleryTests {
         // Act
         card.show(content) { true }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try RowsGalleryArtifact.write(bitmap, named: "mention-short-room", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "mention-short-room-\(appearance)")
         let labels = card.subviews.compactMap { $0 as? NSTextField }
         let name = try #require(labels.first { $0.stringValue == room })
         let timestamp = try #require(labels.first { $0.stringValue == time })
@@ -219,7 +219,7 @@ struct MentionsListPaneGalleryTests {
         // Act
         card.show(content) { true }
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try RowsGalleryArtifact.write(bitmap, named: "mention-with-time-and-pill", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "mention-with-time-and-pill-\(appearance)")
         let labels = card.subviews.compactMap { $0 as? NSTextField }
         let timestamp = try #require(labels.first { $0.stringValue == time })
         let name = try #require(labels.first { $0.stringValue == context })

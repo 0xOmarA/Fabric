@@ -32,10 +32,7 @@ struct SettingsNavigationRailGalleryTests {
             table.reloadData()
             return root
         })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"],
-           let png = mounted.representation(using: .png, properties: [:]) {
-            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("settings-rail-\(appearance).png"))
-        }
+        try GalleryOutput.settings.save(mounted, as: "settings-rail-\(appearance)")
         let accepted = pressed.accessibilityPerformPress()
 
         // Assert

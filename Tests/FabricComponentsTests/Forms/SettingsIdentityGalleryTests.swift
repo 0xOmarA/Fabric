@@ -10,8 +10,6 @@ struct SettingsIdentityGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func identityRowsFitBothTranscriptSizes(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let folder = URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/settings-identity-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let native = try #require(NSAppearance(named: appearance.appearance))
 
         // Act
@@ -21,8 +19,7 @@ struct SettingsIdentityGalleryTests {
             controller.view.appearance = native
             let measure = controller.sizeThatFits(in: CGSize(width: 496, height: 450))
             let bitmap = try #require(ComponentGallery.bitmap(size: measure, appearance: appearance) { _ in controller.view })
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: folder.appending(path: "text-\(Int(size))-\(appearance).png"))
+            try GalleryOutput.identity.save(bitmap, as: "text-\(Int(size))-\(appearance)")
             heights.append(measure.height)
         }
 

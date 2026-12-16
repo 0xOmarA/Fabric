@@ -35,10 +35,7 @@ struct ProfilePictureEditorGalleryTests {
 
         // Act
         let render = try #require(ComponentGallery.bitmap(size: tray.size, appearance: appearance) { _ in surface })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"],
-           let png = render.representation(using: .png, properties: [:]) {
-            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("settings-photo-editor-\(appearance).png"))
-        }
+        try GalleryOutput.settings.save(render, as: "settings-photo-editor-\(appearance)")
 
         // Assert
         #expect(render.pixelsWide == 720 && render.pixelsHigh == 684)
@@ -99,10 +96,7 @@ struct ProfilePictureEditorGalleryTests {
 
         // Act
         let picture = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: appearance) { _ in backing })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"],
-           let png = picture.representation(using: .png, properties: [:]) {
-            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("settings-account-tabs-\(appearance).png"))
-        }
+        try GalleryOutput.settings.save(picture, as: "settings-account-tabs-\(appearance)")
         let selection = stripe.buttons.map { $0.isAccessibilitySelected() }
         stripe.buttons[2].performClick(nil)
         let disabledDoesNothing = chosen == nil
@@ -166,10 +160,7 @@ struct ProfilePictureEditorGalleryTests {
         photo.show(inFlight)
         let during = window.firstResponder
         let bitmap = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: .light) { _ in surface })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"],
-           let png = bitmap.representation(using: .png, properties: [:]) {
-            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("profile-upload-focus.png"))
-        }
+        try GalleryOutput.settings.save(bitmap, as: "profile-upload-focus")
         photo.show(ready)
         let after = window.firstResponder
 

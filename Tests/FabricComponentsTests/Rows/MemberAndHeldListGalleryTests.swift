@@ -48,8 +48,8 @@ struct MemberAndHeldListGalleryTests {
         last.secondButton?.performClick(nil)
         last.trailingButton.performClick(nil)
         first.open?.performClick(nil)
-        try RowsGalleryArtifact.write(firstImage, named: "held-conversations-top", appearance: appearance)
-        try RowsGalleryArtifact.write(lastImage, named: "held-conversations-end", appearance: appearance)
+        try GalleryOutput.rows.save(firstImage, as: "held-conversations-top-\(appearance)")
+        try GalleryOutput.rows.save(lastImage, as: "held-conversations-end-\(appearance)")
 
         // Assert
         #expect(held.idealHeight == 13 * SidebarActionRow.height)
@@ -96,7 +96,7 @@ struct MemberAndHeldListGalleryTests {
         Self.addLabel("@lakeshore:example.org", at: CGRect(x: 18, y: 8, width: 220, height: 18), to: roster, ink: ink)
         pane.addSubview(roster)
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try RowsGalleryArtifact.write(bitmap, named: "member-summary-and-focused-roster", appearance: appearance)
+        try GalleryOutput.rows.save(bitmap, as: "member-summary-and-focused-roster-\(appearance)")
 
         // Assert
         let columns = MemberRowLayout.summary(in: CGRect(x: 0, y: 0, width: size.width, height: MemberRowLayout.summaryHeight), inset: 12, gap: 4)

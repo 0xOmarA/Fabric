@@ -61,11 +61,7 @@ struct RingInvitationGalleryTests {
         }
         card.showInvitation(caller: name, account: account, kind: "Voice call", status: status, spoken: "Voice call from " + name)
         let bitmap = try #require(ComponentGallery.bitmap(size: RingInvitationMetrics.size, appearance: appearance) { _ in card })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_CALLS_GALLERY"] {
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            let file = "ring-invitation-\(example)-\(appearance.appearance.rawValue).png"
-            try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: file))
-        }
+        try GalleryOutput.calls.save(bitmap, as: "ring-invitation-\(example)-\(appearance.appearance.rawValue)")
 
         // Assert
         #expect(bitmap.pixelsWide == Int(RingInvitationMetrics.size.width * 2))

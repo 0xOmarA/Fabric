@@ -70,10 +70,7 @@ struct SearchSuggestionPartsGalleryTests {
             size: CGSize(width: width, height: surface.fittedHeight(rowsHeight: document.frame.height, typing: true)),
             appearance: appearance
         ) { _ in surface })
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_SEARCH_PARTS_GALLERY"] {
-            let url = URL(fileURLWithPath: directory).appendingPathComponent("search-parts-\(appearance).png")
-            try #require(bitmap.representation(using: .png, properties: [:])).write(to: url)
-        }
+        try GalleryOutput.search.save(bitmap, as: "search-parts-\(appearance)")
 
         // Assert
         #expect(!recent.remove.isHidden)

@@ -71,7 +71,7 @@ struct NoticeCardGalleryTests {
         let passes = try widths.map { width in
             let size = CGSize(width: width, height: card.fittedHeight(forWidth: width))
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-            try FrameGalleryPicture.write(bitmap, named: "notice-card-\(variant)-\(Int(width))-\(appearance)")
+            try GalleryOutput.frames.save(bitmap, as: "notice-card-\(variant)-\(Int(width))-\(appearance)")
             return (bounds: card.bounds, title: card.headingLabel.frame, body: card.bodyLabel.frame,
                     quote: card.quoteLabel?.frame, actions: card.actionControls.map(\.frame),
                     close: card.closeControl?.frame, under: card.buttonsUnderText)
@@ -132,12 +132,12 @@ struct NoticeCardGalleryTests {
         let sizes = try [CGFloat(359), NoticeCardView.narrowWidth].map { width in
             let size = CGSize(width: width, height: card.fittedHeight(forWidth: width))
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-            try FrameGalleryPicture.write(bitmap, named: "notice-administrator-\(Int(width))-\(appearance)")
+            try GalleryOutput.frames.save(bitmap, as: "notice-administrator-\(Int(width))-\(appearance)")
             return (width: width, card: card.bounds, administrator: administrator.frame, quote: quote.frame, more: more.frame, action: action.frame)
         }
         let linkSize = CGSize(width: 559, height: withLink.fittedHeight(forWidth: 559))
         let link = try #require(ComponentGallery.bitmap(size: linkSize, appearance: appearance) { _ in withLink })
-        try FrameGalleryPicture.write(link, named: "notice-contact-link-\(appearance)")
+        try GalleryOutput.frames.save(link, as: "notice-contact-link-\(appearance)")
 
         // Assert
         #expect(administrator.stringValue == contact && administrator.isSelectable && !administrator.isEditable)
@@ -208,7 +208,7 @@ struct NoticeCardGalleryTests {
             }
             return slot
         })
-        try FrameGalleryPicture.write(bitmap, named: "notice-slot-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "notice-slot-\(appearance)")
         let placed = card.frame
         slot.setNotice(nil)
 

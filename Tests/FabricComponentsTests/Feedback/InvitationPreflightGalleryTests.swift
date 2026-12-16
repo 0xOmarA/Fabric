@@ -49,7 +49,7 @@ struct InvitationPreflightGalleryTests {
                                       body: AppKitFormLayout.column([], spacing: 0), titleGap: 24, notice: nil, leading: nil, actions: actions)
         let size = surface.fittingSize
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in surface })
-        try FrameGalleryPicture.write(bitmap, named: "invitation-batch-\(scenario)-\(appearance)")
+        try GalleryOutput.frames.save(bitmap, as: "invitation-batch-\(scenario)-\(appearance)")
         let wordsFrame = words.convert(words.bounds, to: surface)
         let actionFrame = forward.convert(forward.bounds, to: surface)
         let closeFrame = close.convert(close.bounds, to: surface)

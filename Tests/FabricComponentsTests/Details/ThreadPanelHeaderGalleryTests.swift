@@ -27,7 +27,7 @@ struct ThreadPanelHeaderGalleryTests {
             return DetailsGalleryPictures.card(header, size: size, appearance: appearance)
         })
 
-        try DetailsGalleryPictures.write(bitmap, named: "thread-heading-\(Int(width))", appearance: appearance)
+        try GalleryOutput.details.save(bitmap, as: "thread-heading-\(Int(width))-\(appearance)")
 
         // Assert
         #expect(bitmap.pixelsHigh == 102)

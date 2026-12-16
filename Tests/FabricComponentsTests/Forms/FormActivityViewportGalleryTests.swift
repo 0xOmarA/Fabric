@@ -10,9 +10,6 @@ struct FormActivityViewportGalleryTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func loadingTheFirstPageKeepsTheSheetHeight(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let folder = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"].map { URL(filePath: $0, directoryHint: .isDirectory) }
-            ?? URL(filePath: FileManager.default.currentDirectoryPath).appending(path: ".build/settings-sheet-gallery")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let native = try #require(NSAppearance(named: appearance.appearance))
         let states: [(name: String, count: Int?)] = [("reading", nil), ("one", 1), ("fifty", 50)]
         var sizes: [CGSize] = []
@@ -23,8 +20,7 @@ struct FormActivityViewportGalleryTests {
             controller.view.appearance = native
             let size = controller.sizeThatFits(in: CGSize(width: 720, height: 2_000))
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in controller.view })
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: folder.appending(path: "activity-viewport-\(state.name)-\(appearance).png"))
+            try GalleryOutput.sheets.save(bitmap, as: "activity-viewport-\(state.name)-\(appearance)")
             sizes.append(size)
         }
 
