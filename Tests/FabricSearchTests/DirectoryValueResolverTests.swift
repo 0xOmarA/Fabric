@@ -98,32 +98,6 @@ struct DirectoryValueResolverTests {
         #expect(generals == .ambiguous(Fixture.bothGenerals))
     }
 
-    /// The program path (`search_messages`' `understood`): a query parsed by the query language and resolved over the
-    /// real directories, for a caller limited to three conversations, echoes `#design-review:fabric.test` resolved to
-    /// its room; `@ava` unresolved as `ambiguous` with both Avas ranked; `#design`, which the caller may not see, as
-    /// `not_found` with no candidate; `before:someday` as `unreadable`; and "General" resolved to the one visible room.
-    /// Mistakes caught: a hidden conversation offered as a candidate, candidates out of R12's order, an address taken
-    /// as a name.
-    @Test func programsGetStableReasonsAndOnlyVisibleCandidates() async throws {
-        let fixture = try await Fixture.make()
-        let resolver = fixture.resolver(visibility: .only([Fixture.review, Fixture.generalHere, Fixture.direct]))
-        let query = try LanguageFixture.parse("deploy in:#design-review:fabric.test from:@ava in:#design before:someday in:General")
-
-        let echo = await query.resolved(by: resolver).echo
-        await fixture.store.close()
-
-        #expect(echo.filters.map(\.modifier) == ["in", "in"])
-        #expect(echo.filters.map { $0.resolvedTo.map(\.id) } == [[Fixture.review.rawValue], [Fixture.generalHere.rawValue]])
-        #expect(echo.unresolved.map(\.reason) == ["ambiguous", "not_found", "unreadable"])
-        #expect(echo.unresolved.map(\.modifier) == ["from", "in", "before"])
-        #expect(echo.unresolved[0].candidates.map(\.id) == ["@ava:one.test", "@ava:two.test"])
-        #expect(echo.unresolved[1].candidates.isEmpty)
-    }
-
-    /// A directory that cannot be read (a damaged first leaf of `people_word` and `room_directory_word`) answers
-    /// `lookupFailed` for a person and a conversation, never `notFound`, reports the damage so the directories are
-    /// rebuilt, and the echo for programs gives the reason `lookup_failed`. Mistake caught: a failed read answered as
-    /// `notFound` (a program telling the person there is no such conversation when it could not look).
     @Test func aFailedLookupIsNeverToldAsNotFound() async throws {
         let fixture = try await Fixture.make()
         let root = fixture.store.root
@@ -135,16 +109,13 @@ struct DirectoryValueResolverTests {
         let resolver = DirectoryValueResolver(
             readers: store.readers, account: SearchStore.alice, damage: damage, use: NoSearchUse(), visibility: .everyConversation,
             now: { Fixture.now })
-        let query = try LanguageFixture.parse(#"deploy from:"Ava Chen" in:General"#)
 
         let person = await resolver.resolve(person: .name("Ava Chen"))
         let conversation = await resolver.resolve(conversation: .name("General"))
-        let echo = await query.resolved(by: resolver).echo
         await store.close()
 
         #expect(person == .lookupFailed)
         #expect(conversation == .lookupFailed)
-        #expect(echo.unresolved.map(\.reason) == ["lookup_failed", "lookup_failed"])
         #expect(damage.targets.contains(.directories))
     }
 

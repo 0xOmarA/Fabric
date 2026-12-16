@@ -28,25 +28,3 @@ package enum SearchedRooms {
 private let joinedOrLeftRoomsQuery: some StoreQuery<NoBindings, RoomNid> = SyncModule.query(
     "SELECT room_nid FROM room_meta WHERE own_membership IN (1, 4, 6) ORDER BY room_nid"
 )
-
-extension SearchedRooms {
-    /// The rooms in which the store holds `person`, in any membership, left and banned ones included: where a message
-    /// of theirs may be. Empty for a person the store never interned.
-    package static func memberRooms(of person: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
-        guard case .interned(let nid) = try snapshot.lookup(person) else {
-            return []
-        }
-        var rooms: [RoomId] = []
-        for room in try snapshot.query(roomsOfMemberQuery, nid) {
-            if case .interned(let id) = try snapshot.identifier(of: room) {
-                rooms.append(id)
-            }
-        }
-        return rooms
-    }
-}
-
-/// The rooms holding a member row of a user, in any membership.
-/// Binds the user.
-/// Over `room_member_by_user`.
-private let roomsOfMemberQuery: some StoreQuery<UserNid, RoomNid> = SyncModule.query("SELECT room_nid FROM room_member WHERE user_nid = ?")

@@ -1,8 +1,5 @@
 package import Foundation
 
-/// A query as the person typed it, read by the search language (search spec rule 2): the one reading the engine,
-/// the window and the `search_messages` tool share.
-///
 /// The query is an AND of groups; a group is an OR of one or more clauses joined by `OR` (Q1). Every clause keeps
 /// the stretch of the typed text it came from, so the window can rewrite one clause and leave the rest as typed.
 /// Nothing here is engine syntax: words, phrases and values are the person's own characters (Q7).

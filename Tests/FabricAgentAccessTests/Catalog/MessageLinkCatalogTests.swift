@@ -6,10 +6,7 @@ import Testing
 /// link to this message"): read from the production catalog itself, so a new tool, outcome or event kind is checked
 /// with no edit here. In every output schema, every command outcome and every event kind's payload, an object that
 /// names an event by `id` or `event_id` (format `matrix-event-id`) also holds `link`, of format `matrix-permalink` with
-/// the labelled identifier's sentence, since a link is built from identifiers a server chose (agent access 4.9). The
-/// breaches: only `search_messages` gave a link, and `read_messages`, `list_conversations`, `wait_for_events` and the
-/// sends gave the bare event ID, which a person cannot open; then the links were not marked as data, so a program could
-/// not tell a server's text in them from Fabric's.
+/// the labelled identifier's sentence, since a link is built from identifiers a server chose (agent access 4.9).
 @Suite
 struct MessageLinkCatalogTests {
     /// The walk over the whole catalog finds no object that names an event without its link, and finds objects that

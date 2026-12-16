@@ -1,8 +1,7 @@
 package import FabricCore
 
-/// Turns the people and conversations a query names into users and rooms (Q10, Q11). The parser yields what was
-/// typed; a resolver over the account's people and room directories decides who or what it is, so the window can
-/// say "No person named …" (S7) and a program gets the candidates (`understood.unresolved`).
+/// Resolve typed people and conversations against this account’s directories. An unresolved
+/// filter lets the window explain which name needs attention before starting the search.
 ///
 /// ```swift
 /// let resolved = await query.resolved(by: directory)

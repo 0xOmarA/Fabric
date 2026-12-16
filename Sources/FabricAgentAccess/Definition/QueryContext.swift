@@ -33,7 +33,7 @@ package struct QueryContext: Sendable {
     package let progress: CallProgress
     /// Submits only kinds registered `.localOnly` whose values resolve to `read` (4.2 rule 6).
     package let local: LocalCommands
-    /// Extra rate charges for what a query body does beyond its tool's class (`search_messages` asking the server, 5.4).
+    /// Charge separate homeserver reads requested while reading a local message.
     package let charges: QueryCharges
     /// Present only when an argument raised the scope and the resolved grant holds it; submits only payloads of the
     /// raising rule's class (4.2 rule 6).
@@ -155,12 +155,6 @@ package struct AccountReads: Sendable, Hashable {
     /// through the newest episode's request sender whoever owns the account.
     package func directory() async throws(ToolError) -> DirectoryReads {
         try await source.directory(under: grant)
-    }
-
-    /// The account's message search (15.17): the engine's reader, coverage, directories, message assembly and server
-    /// search, behind `MessageSearchSource`. A composition with no search engine answers `search_unavailable`.
-    package func messageSearch() async throws(ToolError) -> any MessageSearchSource {
-        try await source.messageSearch(under: grant)
     }
 
     /// The account's standing now (15.1): its kind, device, state and capabilities; never fails, since an account
@@ -318,16 +312,6 @@ package protocol AccountReadSource: Sendable {
     /// Whether a homeserver read of `grant`'s account that has not answered yet waits for an owner (2.4, 6.2): no
     /// episode's sender yet, or a rejected token whose refresh the owner has not made.
     func awaitsOwner(under grant: AccessGrant) async -> Bool
-    /// `grant`'s account's message search (15.17).
-    func messageSearch(under grant: AccessGrant) async throws(ToolError) -> any MessageSearchSource
-}
-
-extension AccountReadSource {
-    /// No search engine in this composition: `search_unavailable`, retryable, as when the index cannot answer (15.17),
-    /// so a program tries again later instead of reporting a fault.
-    package func messageSearch(under grant: AccessGrant) async throws(ToolError) -> any MessageSearchSource {
-        throw .domain(SearchMessagesFailure.searchUnavailable, filling: FailureValues())
-    }
 }
 
 /// A media handle a read opened (agent access 4.8): what it seals and its event's room as the grant shows it now.

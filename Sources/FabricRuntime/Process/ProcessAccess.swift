@@ -1,7 +1,6 @@
 package import FabricAccount
 package import FabricAPI
 package import FabricCore
-package import FabricSearch
 internal import FabricNet
 package import FabricStore
 internal import os
@@ -219,34 +218,6 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     /// The process's clocks and tracked activity, on which directory reads time their deadlines (agent access 6.2).
     package nonisolated var time: TimeSource {
         environment.time
-    }
-
-    /// Access requests only receive the restricted store readers, never a search-file handle.
-    package func messageSearch(of account: AccountKey, user: UserId, readers: ReaderPool) -> AccountMessageSearch {
-        AccountMessageSearch(AccountSearchParts(user: user, readers: readers, damage: searchDamage(of: account)), configuration: environment.search)
-    }
-
-    /// Where damage a search read of `account` meets is reported (DC 14.8): the account's owner, through the current
-    /// episode's coordinator.
-    package func searchDamage(of account: AccountKey) -> any SearchDamageSink {
-        switch source {
-        case .idle(let episode), .running(let episode): AccountSearchDamage(account: account, coordinator: episode.coordinator)
-        }
-    }
-
-    /// The server search of `account` (DC 14.9) while this process owns it: the runtime's lease-scoped source, whose
-    /// pages store and index their hits in the commit that stores them; `nil` while another process owns it or no
-    /// episode runs, since only the owner writes the account's store.
-    package func ownedServerSearch(of account: AccountKey) async -> (any ServerSearchSource)? {
-        guard case .running(let episode) = source, let runtime = await episode.coordinator.runtime(of: account) else {
-            return nil
-        }
-        let sender = episode.sender
-        let time = environment.time
-        guard case .current(let search) = runtime.leaseScoped(AccountServerSearch.self, build: { runtime.serverSearch(sender: sender, time: time) }) else {
-            return nil
-        }
-        return search
     }
 
     /// Every account's homeserver clock as this process's account contexts estimate it (agent access 12.1).

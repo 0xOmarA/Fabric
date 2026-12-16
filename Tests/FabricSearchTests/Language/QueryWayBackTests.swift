@@ -1,11 +1,8 @@
-import FabricJSON
 import Foundation
 import Testing
 
 @testable import FabricSearch
 
-/// The way back from a structured query to text (Q9, S14): canonical text, the filter row's single-clause
-/// edits, and the echo for programs.
 struct QueryWayBackTests {
     /// The meanings a property test writes in place of a clause or appends.
     private static let replacements: [SearchClauseMeaning] = [
@@ -140,29 +137,5 @@ struct QueryWayBackTests {
         }
 
         #expect(failures.isEmpty, "\(failures.prefix(5))")
-    }
-
-    /// For programs, `understood`: terms (beginnings with their star), phrases, excluded words and phrases,
-    /// resolved filters with what they resolved to (a space as its conversations) and a date's instants,
-    /// unresolved filters with the reason and candidates, OR groups apart, and the parser's notes, in stable
-    /// field names. Fails if a field is renamed, an unresolved filter is listed as resolved, or a date's range is
-    /// given in local time.
-    @Test func echoForProgramsSaysHowTheQueryWasRead() async throws {
-        let query = try LanguageFixture.parse(
-            #"deploy* -report "q3 plan" -"old plan" budget OR finance from:@ann -in:Engineering before:2026-11-16 from:"Avva" in:Standup bu*"#)
-
-        let echo = await query.resolved(by: try StandInSearchDirectory.sample()).echo
-        let json = String(decoding: echo.json.encoded(), as: UTF8.self)
-
-        #expect(json == """
-            {"terms":["deploy*","bu*"],"phrases":["q3 plan"],"excluded":["report","old plan"],\
-            "filters":[{"modifier":"from","value":"@ann","resolved_to":[{"id":"@ann:example.org","name":"Ann Lee"}]},\
-            {"modifier":"in","value":"Engineering","excluded":true,"resolved_to":[{"id":"!api:example.org","name":"API"},\
-            {"id":"!web:example.org","name":"Web"}]},{"modifier":"before","value":"2026-11-16","range":{"before":"2026-11-16T08:00:00Z"}}],\
-            "unresolved":[{"modifier":"from","value":"Avva","reason":"not_found","candidates":[]},\
-            {"modifier":"in","value":"Standup","reason":"ambiguous","candidates":[{"id":"!standup1:example.org","name":"Standup"},\
-            {"id":"!standup2:example.org","name":"Standup"}]}],"either":[["budget","finance"]],\
-            "notes":[{"code":"prefix_too_short","text":"bu*"}]}
-            """)
     }
 }

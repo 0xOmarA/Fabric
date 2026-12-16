@@ -3,7 +3,6 @@ package import FabricJSON
 package import FabricMCP
 internal import FabricRichText
 internal import FabricRuntime
-package import FabricSearch
 package import FabricSync
 internal import Foundation
 
@@ -173,9 +172,7 @@ extension UntrustedText {
         self.init(Self.sidebarName(name))
     }
 
-    /// The text of `name` as `init(roomName:)` shows it, for a read that keeps a name before it reaches an output
-    /// (`search_messages`' conversation facts).
-    package static func sidebarName(_ name: RoomDisplayName) -> UserText {
+    private static func sidebarName(_ name: RoomDisplayName) -> UserText {
         switch name {
         case .named(let text):
             return text
@@ -196,7 +193,6 @@ extension UntrustedText {
             return UserText(room.rawValue)
         }
     }
-
 }
 
 extension SearchText {
@@ -207,123 +203,39 @@ extension SearchText {
     }
 }
 
-extension SearchText {
-    /// The query read by the search language (search spec rule 2), the one reading the window and programs share; the
-    /// parser keeps the typed characters as data and makes no engine syntax of them (Q7).
-    package func parsedQuery(dates: QueryDateContext) -> ParsedSearchQuery {
-        SearchQueryParser.parse(userText.revealForDisplay(), dates: dates)
-    }
-}
+/// A matrix.to permalink as Copy Link writes it (DESIGN.md 1.5), built only from IDs and server names.
+package struct PermalinkText: SchemaValue, Hashable {
+    /// The link.
+    package let text: String
 
-/// The excerpt and the matched words of a search result (agent access 15.17), counted in grapheme clusters, so no cut
-/// ever falls inside a character a person sees as one.
-extension UntrustedText {
-    /// `text` whole when it has at most `limit` grapheme clusters; otherwise a stretch of it of at most `limit`
-    /// clusters, an ellipsis counted among them at each end that was cut, holding the first place `word` occurs
-    /// (without regard to case) a quarter of the way in, or the start when it does not occur.
-    package static func excerpt(_ text: UserText, around word: UserText?, limit: Int) -> (text: UntrustedText, cut: Bool) {
-        let characters = Array(text.revealForDisplay())
-        guard characters.count > limit, limit > 2 else {
-            return characters.count > limit ? cut(text, to: limit) : (UntrustedText(text), false)
-        }
-        var anchor = 0
-        let whole = String(characters)
-        if let word, let found = whole.range(of: word.revealForDisplay(), options: .caseInsensitive) {
-            anchor = whole.distance(from: whole.startIndex, to: found.lowerBound)
-        }
-        var start = max(0, min(anchor - limit / 4, characters.count - limit))
-        var end = min(characters.count, start + limit)
-        if start > 0 {
-            start += 1
-        }
-        if end < characters.count {
-            end -= 1
-        }
-        let ellipsis = String(GraphemeTruncation.ellipsis)
-        let body = String(characters[start..<end])
-        let shown = (start > 0 ? ellipsis : "") + body + (end < characters.count ? ellipsis : "")
-        return (UntrustedText(UserText(shown)), true)
+    /// A link `Permalink` wrote.
+    package init(_ text: String) {
+        self.text = text
     }
 
-    /// The stretches of `text` at the UTF-16 `ranges` the index matched, each once in text order, at most `limit`,
-    /// keeping only those that `current` (the message as the store shows it now) still holds without regard to case:
-    /// the index's text may predate an edit or a deletion, and a result never shows text that was replaced or deleted.
-    /// A range outside the text or splitting a character is left out.
-    package static func matchedWords(in text: UserText, at ranges: [Range<Int>], limit: Int, current: UserText) -> [UntrustedText] {
-        let characters = text.revealForDisplay()
-        let now = current.revealForDisplay()
-        let units = characters.utf16
-        var seen = Set<String>()
-        var words: [UntrustedText] = []
-        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) where words.count < limit {
-            guard range.lowerBound >= 0, range.upperBound <= units.count, !range.isEmpty,
-                let lower = units.index(units.startIndex, offsetBy: range.lowerBound, limitedBy: units.endIndex),
-                let upper = units.index(lower, offsetBy: range.count, limitedBy: units.endIndex),
-                let start = lower.samePosition(in: characters), let end = upper.samePosition(in: characters)
-            else {
-                continue
-            }
-            let word = String(characters[start..<end])
-            guard now.range(of: word, options: .caseInsensitive) != nil else {
-                continue
-            }
-            if seen.insert(word).inserted {
-                words.append(UntrustedText(UserText(word)))
-            }
+    /// `string`, `format: matrix-permalink`, with the labelled identifier's sentence (agent access 4.9): a link is made
+    /// only of identifiers a server or a person chose, so it is marked as they are, a data field a program passes on as
+    /// it is; it holds no text a person wrote, so it is not `UntrustedText`.
+    package static var schema: JSONSchema {
+        JSONSchema(["type": "string", "format": .string(format), "description": .string(description)])
+    }
+
+    /// The format: a matrix.to link, by its own name so a program and the catalog's oracle read it as an identifier.
+    package static let format = "matrix-permalink"
+
+    /// The description: what it is, then the labelled identifier's sentence.
+    package static let description = "A matrix.to link built from Matrix identifiers. " + LabelledIdentifier.fixedDescription
+
+    /// Decodes a string (the kit reads outputs back).
+    package init(schemaJSON: JSONView) throws(SchemaFault) {
+        guard schemaJSON.kind == .string, let text = try? schemaJSON.string() else {
+            throw .invalid(JSONPointer.root, .type(.string))
         }
-        return words
-    }
-}
-
-extension SearchText {
-    /// Whether the text holds nothing but white space.
-    package var isBlank: Bool {
-        userText.revealForDisplay().allSatisfy(\.isWhitespace)
-    }
-}
-
-extension UntrustedText {
-    /// Each of `words` that `text` holds as a whole word (without regard to case), as `text` writes it, once, in the
-    /// order of `words`, at most `limit`, kept only where `current` still holds it: today's engine marks the query's own
-    /// words, the server its highlights.
-    package static func matchedWords(in text: UserText, words: [UserText], limit: Int, current: UserText) -> [UntrustedText] {
-        let held = wordsOf(text.revealForDisplay())
-        let now = current.revealForDisplay()
-        var found: [UntrustedText] = []
-        var seen = Set<String>()
-        for word in words where found.count < limit {
-            let wanted = word.revealForDisplay()
-            guard !wanted.isEmpty, let match = held.first(where: { $0.compare(wanted, options: .caseInsensitive) == .orderedSame }),
-                now.range(of: match, options: .caseInsensitive) != nil, seen.insert(match.lowercased()).inserted
-            else {
-                continue
-            }
-            found.append(UntrustedText(UserText(match)))
-        }
-        return found
+        self.text = text
     }
 
-    /// The words of `text` by the system's word boundaries, in order.
-    private static func wordsOf(_ text: String) -> [String] {
-        var words: [String] = []
-        text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { substring, _, _, _ in
-            if let substring {
-                words.append(substring)
-            }
-        }
-        return words
-    }
-
-    /// How many characters (grapheme clusters) `text` has, for sizing.
-    package static func characterCount(_ text: UserText) -> Int {
-        text.revealForDisplay().count
-    }
-}
-
-extension WordCorrection {
-    /// The correction of `typed` to the index's word `suggested` (T2, the seam's `corrections(of:visible:)`): the
-    /// suggestion's text is read here, the one file that reveals text, and goes out as `understood.corrected`.
-    package init(typed: String, suggested: SearchSuggestedWord) {
-        self.init(from: typed, to: suggested.word.revealForDisplay())
+    /// The link.
+    package func schemaJSON() -> JSONValue {
+        .string(text)
     }
 }
