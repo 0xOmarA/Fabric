@@ -30,7 +30,7 @@
 #
 # Comments never count: Swift, C and Objective-C are read without them, shell and Python without their comment lines.
 # The engine walks the Swift files of Sources/ and Tests/ and the Python files of Tests/; this rule reads the other
-# kinds (shell, C, Objective-C, AppleScript, Python of Sources/, everything of scripts/, scripts/research/ included)
+# kinds (shell, C, Objective-C, AppleScript, Python of Sources/, everything in scripts/)
 # itself. Only Fixtures/ folders, whose lint fixtures hold these patterns on purpose, are not read; there is no
 # allowlist, only the one exception of @EXCEPTIONS.
 package Lint::Rule::L45;
