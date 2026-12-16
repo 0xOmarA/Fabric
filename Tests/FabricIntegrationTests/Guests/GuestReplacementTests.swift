@@ -25,8 +25,7 @@ import Testing
 /// sign-in completes through the production `GrantCompletion` (the completion the sign-in sheet's `SignInComposition`
 /// builds) as `replacingGuest`.
 ///
-/// The server-facing facts these tests lean on are `FakeServerModelInteropTests`' (the model's upgrade and invite
-/// rules) and `GuestServerInteropTests`' (tuwunel's guest answers).
+/// `GuestServerInteropTests` checks the guest responses against tuwunel.
 @Suite(.scratchDirectory)
 struct GuestReplacementTests {
     /// The guest read Bob's room up to an older message, then up to a newer one, and its upgrade was interrupted; the

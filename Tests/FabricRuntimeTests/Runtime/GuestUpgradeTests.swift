@@ -8,8 +8,8 @@ import FabricTestServer
 import FabricTestTime
 import Testing
 
-/// A guest's upgrade through the production runtime (EI 1.36 steps 1 to 6, T7, T8; DC 9.10), against a `ServerModel`
-/// whose upgrade rules `FakeServerModelInteropTests` checks against tuwunel (`GuestWorld`): an answer that changes
+/// A guest's upgrade through the production runtime (EI 1.36 steps 1 to 6, T7, T8; DC 9.10), against the `ServerModel`
+/// in `GuestWorld`: an answer that changes
 /// nothing ends typed and leaves the guest a guest that is still owned and syncing, and an in-place upgrade makes the
 /// owner re-compose as a member that confirms its identity gate with the rollback marker. The runtime settles after
 /// each attempt; no clock moves.

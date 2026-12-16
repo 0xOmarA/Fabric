@@ -14,7 +14,7 @@ import Synchronization
 /// Every incarnation opens its own `MemoryHomeserver` with these routes over the ledger it finds under the root:
 ///
 /// - `PUT /rooms/{room}/send/{type}/{txnId}` stores the event once per transaction ID and answers its event ID again
-///   for a repeated one (what the spec asks and FakeServerModelInteropTests checks against tuwunel);
+///   for a repeated one (what the spec asks and ServerFactsInteropTests checks against tuwunel);
 /// - `PUT /sendToDevice/{type}/{txnId}` queues the messages once per transaction ID;
 /// - `POST /keys/upload` stores each one-time key by key ID and skips one it already holds; a key ID that comes again
 ///   with another key is refused with 400 and counted, since that is broken local state (EI 1.13, T1); it answers the

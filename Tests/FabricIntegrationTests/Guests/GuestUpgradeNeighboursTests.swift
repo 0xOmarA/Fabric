@@ -16,7 +16,7 @@ import Testing
 /// T7, and serves `keys/device_signing/upload` and `keys/signatures/upload`) and one manual clock; every account is owned
 /// by the production app `ProcessRuntime` of its Mac, every request goes through that Mac's production
 /// `RequestCoordinator`, and every step goes through the production commands (sends, joins, verification, the upgrade).
-/// That tuwunel accepts a user's first cross-signing upload is `FakeServerModelInteropTests`' fact.
+/// That tuwunel accepts a user's first cross-signing upload is `ServerFactsInteropTests`' fact.
 @Suite(.scratchDirectory)
 struct GuestUpgradeNeighboursTests {
     /// Bob shares keys with users without a cross-signing identity (his sharing policy `crossSignedOrIdentityless`;

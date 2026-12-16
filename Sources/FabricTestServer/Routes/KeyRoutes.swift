@@ -1,7 +1,6 @@
 import FabricJSON
 
-/// End-to-end keys, to-device messages and account data, with the rules FakeServerModelInteropTests checks against
-/// tuwunel.
+/// End-to-end keys, to-device messages and account data, following the rules of tuwunel.
 ///
 /// - `POST /keys/upload` stores the device keys as uploaded (a device-list change of the user), adds one-time keys
 ///   whose IDs are new (an ID uploaded again is ignored) and replaces the fallback key; it answers the remaining

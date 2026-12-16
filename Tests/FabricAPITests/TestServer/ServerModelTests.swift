@@ -6,8 +6,8 @@ import FabricTestTime
 import Foundation
 import Testing
 
-/// `ServerModel`: the stateful routes' own mechanics that a single request to tuwunel cannot show (FakeServerModelInteropTests
-/// checks each rule against tuwunel): parked long polls answered by the write that concerns them, to-device queues
+/// `ServerModel`: the stateful routes' own mechanics that a single request to tuwunel cannot show:
+/// parked long polls answered by the write that concerns them, to-device queues
 /// dropped on acknowledgement, the timeline window at a configured limit, the strict guest gate, the emulated guest
 /// upgrades and request-sender callers.
 struct ServerModelTests {

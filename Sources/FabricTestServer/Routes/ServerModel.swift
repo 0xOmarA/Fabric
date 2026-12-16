@@ -5,8 +5,7 @@ internal import Synchronization
 
 /// The stateful routes of a `MemoryHomeserver`: a homeserver's accounts, rooms, sends, to-device messages, keys and
 /// account data, so a test runs a client or an `InProcessPeer` against server behaviour instead of scripting it answer
-/// by answer (docs/TESTING.md 2, "Servers"; ES 1.13). Every rule it models is checked once against tuwunel by
-/// FakeServerModelInteropTests, in plain HTTP, and follows tuwunel where tuwunel and the spec differ.
+/// by answer. The model follows tuwunel where tuwunel and the spec differ.
 ///
 /// The model adds its routes to the server when it is made. They answer on arrival, inside the server's critical
 /// section, so a client's request and everything it causes are one step: a send that concerns a device whose `/sync`
@@ -266,7 +265,7 @@ package final class ServerModel: Sendable {
     /// Publishes the cross-signing keys of `upload` (a `POST /keys/device_signing/upload` body: a new `master_key` and the
     /// self-signing and user-signing keys it signs) as `user`'s, replacing any published ones, as another client's
     /// identity reset does once it answered the password stage the route asks for there (tuwunel's rule,
-    /// `FakeServerModelInteropTests`), which the model never completes: a device-list change of `user` that answers
+    /// `ServerFactsInteropTests`), which the model never completes: a device-list change of `user` that answers
     /// the parked `/sync` of every device it concerns. A stimulus the test writes, as `deliverToDevice` is.
     package func resetIdentity(of user: UserId, publishing upload: JSONValue) {
         server.update { context in

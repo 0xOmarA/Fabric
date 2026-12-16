@@ -7,7 +7,7 @@ import Foundation
 import Testing
 
 /// `ServerModel`'s typing, redaction, tag, knock and upgrade routes: the mechanics a single request to tuwunel cannot
-/// show (FakeServerModelInteropTests checks each rule against tuwunel): typing that expires on the server clock and
+/// show: typing that expires on the server clock and
 /// answers a parked `/sync`, what each room version's redaction algorithm keeps and where a redaction shows, a space's
 /// children moved by an upgrade, `knock_restricted` by room version, and tags reaching another device.
 struct ServerModelRoomActionTests {

@@ -1,6 +1,7 @@
 import FabricCore
 import FabricJSON
 import FabricTestHarness
+import FabricTestServer
 import Foundation
 import Testing
 
@@ -9,6 +10,42 @@ import Testing
 /// `LostResponseVerificationTests` script these answers on a scripted server, so a tuwunel that answers otherwise fails
 /// here and nowhere else. Every check is a request and its answer; nothing waits.
 struct ServerFactsInteropTests {
+    /// After losing a response the outbox repeats the original transaction. Another device may use the same ID.
+    @Test func sendIsIdempotentPerDevice() async throws {
+        let tenant = try await ServerFarm.shared.tenant()
+        let alice = try await tenant.registerUser(prefix: "alice")
+        let login = try await tenant.request(
+            RawAdminRequest(
+                method: .post, path: "/_matrix/client/v3/login",
+                body: [
+                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(alice.userID.rawValue)],
+                    "password": .string(alice.password),
+                ]), as: nil
+        ).document().root
+        let second = try TestAccount(
+            userID: alice.userID, deviceID: DeviceId(login.decode(String.self, at: "device_id")),
+            accessToken: login.decode(String.self, at: "access_token"), password: alice.password)
+        let room = try await Self.call(tenant, .post, "createRoom", body: [:], as: alice).document().root.decode(String.self, at: "room_id")
+        func send(_ device: TestAccount, _ body: String) async throws -> String {
+            try await Self.call(
+                tenant, .put, "rooms/\(Self.segment(room))/send/m.room.message/t1",
+                body: ["msgtype": "m.text", "body": .string(body)], as: device
+            ).document().root.decode(String.self, at: "event_id")
+        }
+        let original = try await send(alice, "one")
+        let retry = try await send(alice, "two")
+        let independent = try await send(second, "three")
+        #expect(retry == original)
+        #expect(independent != original)
+
+        let sync = try await Self.call(tenant, .get, "sync", as: second).document().root.value()
+        let events = try #require(sync.field("rooms")?.field("join")?.field(room)?.field("timeline")?.field("events")?.arrayElements)
+        let messages = events.filter { $0.field("type") == "m.room.message" }
+        #expect(messages.compactMap { $0.field("event_id")?.textValue } == [original, independent])
+        #expect(messages.compactMap { $0.field("content")?.field("body")?.textValue } == ["one", "three"])
+        #expect(messages.map { $0.field("unsigned")?.field("transaction_id")?.textValue } == ["t1", "t1"])
+    }
+
     /// A kick repeated after the first one removed the user (what a retry after a lost response sends) is refused with
     /// `403 M_FORBIDDEN`, the code of a real refusal too, and the member event then states `leave`: so the code alone
     /// cannot tell "already done" from "not allowed", and `sync.membership` reads the member event back.

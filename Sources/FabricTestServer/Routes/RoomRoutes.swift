@@ -1,8 +1,7 @@
 import FabricCore
 import FabricJSON
 
-/// Rooms: creation, membership, sends and state, with the rules tuwunel applies and FakeServerModelInteropTests checks
-/// against it.
+/// Rooms: creation, membership, sends and state, following the rules of tuwunel.
 ///
 /// - `POST /createRoom` writes, in tuwunel's order, `m.room.create` (the request's `room_version`, 12 when it names
 ///   none; a version tuwunel does not serve is 400 `M_UNSUPPORTED_ROOM_VERSION`), the creator's join,
