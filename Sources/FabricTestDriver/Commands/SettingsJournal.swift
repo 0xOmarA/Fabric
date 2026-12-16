@@ -1,3 +1,4 @@
+internal import FabricTestChannel
 internal import Foundation
 
 /// The settings the driver changed, with the value each had before, so `restoreAll` can put them back.

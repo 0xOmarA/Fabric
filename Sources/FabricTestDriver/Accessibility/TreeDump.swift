@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricTestChannel
 
 /// `dumpTree`: the Accessibility tree of one application, or around one point of the screen, as text, one element per
 /// line, for finding the role, identifier and label of a control when macOS changes an interface the driver drives.

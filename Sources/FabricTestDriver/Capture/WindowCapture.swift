@@ -1,5 +1,6 @@
 internal import AppKit
 internal import CoreGraphics
+internal import FabricTestChannel
 internal import Foundation
 internal import ImageIO
 internal import ScreenCaptureKit

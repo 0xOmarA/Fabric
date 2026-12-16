@@ -1,3 +1,4 @@
+import FabricTestChannel
 import Foundation
 import Testing
 

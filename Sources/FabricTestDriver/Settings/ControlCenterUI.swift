@@ -1,4 +1,5 @@
 internal import ApplicationServices
+internal import FabricTestChannel
 internal import Foundation
 
 /// The Focus module of Control Center, the only interface that switches a Focus without a shortcut or a private API

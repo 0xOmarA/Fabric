@@ -1,4 +1,5 @@
 internal import ApplicationServices
+internal import FabricTestChannel
 internal import Foundation
 
 /// Whether macOS trusts the driver for Accessibility, and the one-time step that grants it.

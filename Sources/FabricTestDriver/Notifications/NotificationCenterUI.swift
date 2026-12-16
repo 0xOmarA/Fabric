@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricTestChannel
 
 /// Banners, alerts and the Notification Center history, driven through the Accessibility tree of the
 /// `NotificationCenter` process (`com.apple.notificationcenterui`), which draws them all, including the notification

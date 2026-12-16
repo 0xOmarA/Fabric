@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricCore
+internal import FabricTestChannel
 
 /// Whether the driver may open another app's window.
 ///

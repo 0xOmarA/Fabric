@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricTestChannel
 internal import Foundation
 internal import os
 

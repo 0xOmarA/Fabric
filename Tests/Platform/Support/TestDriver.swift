@@ -1,4 +1,5 @@
 import FabricCore
+import FabricTestChannel
 import Foundation
 
 /// The suite's handle on `FabricTestDriver` (PN 4.2): the signed `build/Fabric Test Driver.app`, started through

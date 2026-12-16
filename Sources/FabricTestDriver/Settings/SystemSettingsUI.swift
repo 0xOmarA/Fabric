@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricTestChannel
 
 /// System Settings, driven through its Accessibility tree: Login Items & Extensions ("Background App Activity", once
 /// "Allow in the Background") and an application's page under Notifications.

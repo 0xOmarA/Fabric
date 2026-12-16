@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricTestChannel
 
 /// `setDisplaySetting`: the display settings the glass checks switch (DESIGN.md 2.9.11, 4.2 R15; CR-W14-56), each one
 /// System Settings session that journals the value it finds before changing it and reads the new value back.

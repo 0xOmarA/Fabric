@@ -1,4 +1,5 @@
 internal import ApplicationServices
+internal import FabricTestChannel
 
 /// The settings commands: Login Items, an application's notification settings and Do Not Disturb, each one System
 /// Settings or Control Center session, journaled before the change and applied without journaling when `restoreAll`

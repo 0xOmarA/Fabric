@@ -1,4 +1,5 @@
 import FabricCore
+import FabricTestChannel
 import Foundation
 
 /// The platform suite's bundle under PN's scratch identifier `app.fabric.mac.platformtest` (PN 0.3): assembled and

@@ -1,4 +1,5 @@
 internal import CoreGraphics
+internal import FabricTestChannel
 
 /// Whether macOS lets the driver capture the screen, and the one-time step that grants it (DESIGN.md 4.4, 2.9.11).
 ///

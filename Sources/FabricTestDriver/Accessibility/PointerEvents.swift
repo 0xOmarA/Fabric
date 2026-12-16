@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricTestChannel
 
 /// Mouse gestures for the checks that must act as a hand on a window's chrome (a drag on the title bar's empty part, a
 /// double click there), delivered to the process whose window is under the gesture's start and to no other: never to

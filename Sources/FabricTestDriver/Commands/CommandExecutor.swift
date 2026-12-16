@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricCore
+internal import FabricTestChannel
 internal import os
 
 /// Performs one driver command on the main thread and produces its result.

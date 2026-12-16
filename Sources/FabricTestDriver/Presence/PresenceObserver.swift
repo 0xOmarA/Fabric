@@ -1,5 +1,6 @@
 internal import AppKit
 internal import CoreGraphics
+internal import FabricTestChannel
 internal import Foundation
 
 /// Where a bundle shows up for the user: Dock tiles, menu-bar ownership, status items, windows and app-switcher entries

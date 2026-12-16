@@ -1,4 +1,5 @@
 internal import CoreGraphics
+internal import FabricTestChannel
 internal import Foundation
 
 /// Whether the login session's screen is locked (the owner's screen locked at 16:46 on 2026-10-28 and every interface

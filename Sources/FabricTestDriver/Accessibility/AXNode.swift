@@ -1,5 +1,6 @@
 internal import AppKit
 internal import ApplicationServices
+internal import FabricTestChannel
 
 /// One element of another application's interface, read through the Accessibility API.
 ///

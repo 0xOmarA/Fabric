@@ -1,4 +1,5 @@
 @testable import FabricTestDriver
+import FabricTestChannel
 import Testing
 
 /// The driver opens no System Settings pane, Control Center or menu-bar extra panel while the run asks for the

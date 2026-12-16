@@ -1,3 +1,4 @@
+import FabricTestChannel
 import Foundation
 
 /// The driver's answers waited for on signals only (DESIGN.md 4.2), for the glass checks: the request goes out like

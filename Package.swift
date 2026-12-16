@@ -84,6 +84,7 @@ let nodes: [Node] = [
     Node(name: "FabricSQLite", level: 0, kind: .library, deps: []),
     Node(name: "FabricOrdering", level: 0, kind: .library, deps: []),
     Node(name: "WebRTC", level: 0, kind: .binary(path: ".tools/vendor/WebRTC.xcframework"), deps: []),
+    Node(name: "FabricTestChannel", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricTestScratch", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricTestBeeps", level: 0, kind: .cTestSupport, deps: []),
     Node(name: "FabricTestSearchQuality", level: 0, kind: .testSupport, deps: []),
@@ -135,7 +136,7 @@ let nodes: [Node] = [
     Node(name: "FabricHost", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricHostKit"]),
     Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia", "FabricRichText", "FabricNet", "FabricAPI", "FabricSync", "FabricStore", "FabricProtocol", "FabricE2EE", "FabricCrypto", "FabricAccount", "FabricWork", "FabricTestScratch"]),
     Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricPlatform", "FabricAccount", "FabricRuntime", "FabricNotify", "FabricStore", "FabricMCP", "FabricMCPTesting", "FabricUI", "FabricComponents"]),
-    Node(name: "FabricTestDriver", level: 10, kind: .executable(.mainActor, linker: [.linkedFramework("ScreenCaptureKit")], implicitImports: []), deps: []),
+    Node(name: "FabricTestDriver", level: 10, kind: .executable(.mainActor, linker: [.linkedFramework("ScreenCaptureKit")], implicitImports: []), deps: ["FabricTestChannel"]),
     Node(name: "Fabric", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: ["FabricCore"]), deps: ["FabricAppRole", "FabricAgentRole"]),
 ]
 
@@ -403,7 +404,7 @@ let unitTests: [Target] = nodes.filter(hasUnitTests).map {
 }
 let suiteTests: [Target] = [
     testTarget("FabricBenchTests", depending: ["FabricBench"]),
-    testTarget("FabricTestDriverTests", depending: ["FabricTestDriver"]),
+    testTarget("FabricTestDriverTests", depending: ["FabricTestDriver", "FabricTestChannel"]),
     testTarget("FabricHostTests", depending: ["FabricHostKit"]),
     testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricTestStore", "FabricMedia", "FabricPresentation", "FabricUI", "FabricAppRole"]),
     testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricCrypto", "FabricRichText", "FabricTestHarness", "FabricTestDoubles"]),
@@ -431,7 +432,7 @@ let suiteTests: [Target] = [
         ]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
     testTarget("FabricTestScratchTests", depending: scratchSupport),
-    testTarget("FabricPlatformChecks", depending: ["FabricCore", "FabricPlatform"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
+    testTarget("FabricPlatformChecks", depending: ["FabricCore", "FabricPlatform", "FabricTestChannel"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
 ]
 
 let package = Package(

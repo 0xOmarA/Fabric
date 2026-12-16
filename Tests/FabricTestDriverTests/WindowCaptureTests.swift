@@ -1,4 +1,5 @@
 @testable import FabricTestDriver
+import FabricTestChannel
 import FabricTestTime
 import Foundation
 import Synchronization

@@ -1,3 +1,4 @@
+import FabricTestChannel
 import Foundation
 
 /// A gesture `FabricTestDriver` performs on a probe notification (PN-M1, PN-M2, PN-M4).

@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricTestChannel
 import Foundation
 import Testing
 

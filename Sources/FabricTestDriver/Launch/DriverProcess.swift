@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricCore
+internal import FabricTestChannel
 internal import os
 
 /// Chooses what this launch of the driver does and runs it; nothing returns from here.
