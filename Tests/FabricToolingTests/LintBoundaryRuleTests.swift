@@ -2,86 +2,9 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// One fixture root of the boundary rules L24 to L27 and L41 with the exact findings it must produce.
-struct BoundaryFixture: Sendable, CustomTestStringConvertible {
-    /// The rule, `L24` to `L27`, `L41` or `L45`.
-    let rule: String
-    /// The fixture folder name, for example `bad-system-host-kill`.
-    let name: String
-    /// The fixture root.
-    let directory: URL
-
-    /// The name shown in the test report.
-    var testDescription: String { "\(rule)/\(name)" }
-
-    /// The exact standard output lint must print on the fixture: the root's `expected-findings.txt`.
-    func expectedFindings() throws -> String {
-        try String(contentsOf: directory.appending(path: "expected-findings.txt"), encoding: .utf8)
-    }
-
-    /// The boundary rules.
-    static let rules = ["L24", "L25", "L26", "L27", "L41"]
-
-    /// Every fixture root of the boundary rules, by rule and then name; an unreadable folder yields none, which the
-    /// completeness test catches.
-    static let all: [BoundaryFixture] = rules.flatMap { rule -> [BoundaryFixture] in
-        let folder = Tooling.lintFixtures.appending(path: rule, directoryHint: .isDirectory)
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
-        return names.filter { !$0.hasPrefix(".") }.sorted().map {
-            BoundaryFixture(rule: rule, name: $0, directory: folder.appending(path: $0, directoryHint: .isDirectory))
-        }
-    }
-}
-
-/// Lint L24 to L27 and L41 (BB 1.7; docs/TESTING.md sections 2 and 3): spawns and servers, crash arming and process
-/// kills, window-server calls, test-only APIs in production and real devices in tests, each pattern on its own fixture
-/// with its exact findings, the tags their allowlist entries carry and L25's count of one real kill per store kind.
+/// Additional checks that vary the store definitions, entries and the set of changed files.
 @Suite(.scratchDirectory)
 struct LintBoundaryRuleTests {
-    /// Each fixture prints exactly its expected findings and fails only when it expects some.
-    @Test(arguments: BoundaryFixture.all)
-    func lintPrintsExactlyTheFindingsOfEachBoundaryFixture(fixture: BoundaryFixture) async throws {
-        // Arrange
-        let root = try Tooling.copyToScratch(fixture.directory)
-        let expected = try fixture.expectedFindings()
-
-        // Act
-        let result = try await Tooling.run(
-            Tooling.script("lint.sh"), arguments: ["--root", root.path(percentEncoded: false), "--rules", fixture.rule])
-
-        // Assert
-        #expect(result.standardOutput == expected)
-        #expect(result.status == (expected.isEmpty ? 0 : 1))
-    }
-
-    /// The fixture set covers every pattern and list check of the five rules; a folder that went missing would
-    /// silently drop a case.
-    @Test func everyBoundaryPatternHasItsFixture() {
-        // Arrange
-        let names = Set(BoundaryFixture.all.map(\.testDescription))
-
-        // Act
-        let missing = [
-            "L24/bad-process", "L24/bad-test-support-target", "L24/bad-exit-test", "L24/bad-own-server",
-            "L24/bad-real-long-poll", "L24/bad-open-application", "L24/bad-max-servers", "L24/bad-untagged-entry",
-            "L24/bad-debt-unknown-owner", "L24/good",
-            "L25/bad-crash-points-arm", "L25/bad-crash-points-parse", "L25/bad-terminate", "L25/bad-crash-at",
-            "L25/bad-kill-sigkill", "L25/bad-kill-verb-parameters", "L25/bad-system-host-kill", "L25/bad-managed-process-kill",
-            "L25/bad-process-terminate", "L25/bad-two-account-store-kills", "L25/bad-unknown-store-kind",
-            "L25/bad-untagged-entry", "L25/good",
-            "L26/bad-order-front", "L26/bad-modal", "L26/bad-app-windows", "L26/bad-activate", "L26/bad-pasteboard",
-            "L26/bad-defer-false", "L26/bad-screens", "L26/bad-untagged-entry", "L26/good",
-            "L27/bad-test-vfs", "L27/bad-store-templates", "L27/bad-crash-scope-actions",
-            "L27/bad-test-support-import", "L27/bad-new-target", "L27/bad-untagged-entry", "L27/good",
-            "L41/bad-real-engine", "L41/bad-sounds", "L41/bad-capture", "L41/bad-untagged-entry", "L41/bad-approval",
-            "L41/bad-prompts", "L41/bad-production-beep", "L41/bad-script-capture", "L41/bad-preflighted",
-            "L41/good",
-        ].filter { !names.contains($0) }
-
-        // Assert
-        #expect(missing.isEmpty)
-    }
-
     /// Without the store kinds L25 cannot count the `store:` entries, so the run is an internal error, never clean.
     @Test func storeEntriesWithoutTheStoreKindsAreAnInternalError() async throws {
         // Arrange

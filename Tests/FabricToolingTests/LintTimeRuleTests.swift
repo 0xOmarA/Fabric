@@ -291,42 +291,6 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
 /// sites each fixture reports, their per-class numbering that debt entries name, and how debt entries lift them.
 @Suite(.scratchDirectory)
 struct LintTimeRuleTests {
-    /// The rules of this suite.
-    private static let rules: Set<String> = ["L17", "L18", "L19", "L28"]
-
-    /// The violating fixtures of these rules.
-    static let violating: [LintFixture] = LintFixture.violating.filter { rules.contains($0.rule) }
-
-    /// Every `bad*` fixture of these rules reports exactly the sites in its `expected-findings.txt`, so a pattern that
-    /// stops matching, matches more or numbers a site wrongly fails here, not only a missing rule id.
-    @Test(arguments: violating)
-    func eachViolatingFixtureReportsExactlyItsSites(fixture: LintFixture) async throws {
-        // Arrange
-        let expected = try String(
-            contentsOf: fixture.directory.appending(path: "expected-findings.txt"), encoding: .utf8)
-        let root = try Tooling.copyToScratch(fixture.directory)
-
-        // Act
-        let result = try await Tooling.run(
-            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", fixture.rule])
-
-        // Assert
-        #expect(result.standardOutput == expected)
-        #expect(result.status == 1)
-    }
-
-    /// Each rule of the suite has violating fixtures, so the parameterized test above can never pass on none.
-    @Test func everyTimeRuleHasViolatingFixtures() {
-        // Arrange
-        let rules = Self.rules
-
-        // Act
-        let covered = Set(Self.violating.map(\.rule))
-
-        // Assert
-        #expect(covered == rules)
-    }
-
     /// Sites are numbered per class, so a debt entry names one site and a new one is never covered by an old entry.
     @Test(arguments: SiteCase.all)
     func siteCasesReportExactlyTheirSites(siteCase: SiteCase) async throws {
