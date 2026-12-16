@@ -51,8 +51,11 @@ struct NewTagSheetTests {
     /// Opens `row`'s Tags › New Tag…, types `name` into its field as an assistive application does and confirms it as
     /// Return does; whether the New Tag sheet opened with its field.
     static func answer(_ name: String, for row: SidebarRow, in open: OpenWindow) async throws -> Bool {
-        let menu = try #require(open.session.list.rowMenu(row)?.items.first { $0.title == "Tags" }?.submenu)
-        menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title.hasPrefix("New Tag") }))
+        let items = open.session.list.rowMenu(row)?.items
+        let tags = NavigationShortcuts.SidebarAction.tagMenu.command.id
+        let add = NavigationShortcuts.SidebarAction.newTag.command.id
+        let menu = try #require(items?.first { $0.identifier?.rawValue == tags }?.submenu)
+        menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.identifier?.rawValue == add }))
         guard let form = open.window.form, case .newTag = form.kind else {
             return false
         }

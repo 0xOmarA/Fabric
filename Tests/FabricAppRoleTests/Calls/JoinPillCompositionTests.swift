@@ -40,7 +40,7 @@ struct JoinPillCompositionTests {
 
         // Assert
         #expect(readsThen == readsBefore)
-        #expect(rule == .hidden)
+        #expect(rule == .menu(.disabled))
         #expect(drawn == rule)
     }
 

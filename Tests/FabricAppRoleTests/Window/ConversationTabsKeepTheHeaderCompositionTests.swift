@@ -12,7 +12,7 @@ import Testing
 /// function like a tab"; finding C-439): Threads, Pins and Files change only the area under the tab row. The header and
 /// its tab row stay the same views at the same places and nothing else draws over them, the title row's pixels do not
 /// change, choosing a tab opens nothing else, Messages comes back as it was left (scroll, draft, keyboard), the tab's
-/// mark moves in the frame its content shows, and Back and Forward walk the tabs of the conversation before leaving it.
+/// mark follows the click while content loads, and Back and Forward walk the tabs before leaving the conversation.
 /// On develop 5f01d2e269 the three tabs' surfaces painted the card's colour over the header, which left an empty band
 /// with no tabs and no way back, and Back left the conversation.
 @MainActor
@@ -76,19 +76,19 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         let tabEdges: [CGFloat]
         /// Whether the tab's content (or the transcript) lies wholly under the tab row.
         let contentUnderTabRow: Bool
-        /// Picture points of the header area where the card draws something other than the header itself.
-        let paintedOver: Int
+        /// Hiding the tab pane must leave every pixel of the shared header intact.
+        let unobscured: Bool
         /// Whether everything under the tab row draws only inside its own area: a tab's surface that fills more than its
         /// bounds (since macOS 14 a view's drawing is not clipped to them) cannot reach the header above it.
         let underTabRowClips: Bool
         /// The title row, as the card draws it.
-        let titleRow: [UInt32]
+        let titleRow: Data
         /// Whether search took the keyboard, a sheet opened, or the details or thread panel changed.
         let openedSomething: Bool
 
         var description: String {
             "\(tab) marked \(String(describing: marked)), header \(sameHeaderShown) at \(headerFrame), tabs \(tabEdges), under \(contentUnderTabRow), "
-                + "painted over \(paintedOver), clipped \(underTabRowClips), opened \(openedSomething)"
+                + "unobscured \(unobscured), clipped \(underTabRowClips), opened \(openedSomething)"
         }
     }
 
@@ -97,63 +97,40 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         zip(header.tabs, HeaderTab.allCases).first { button, _ in (button.accessibilityValue() as? Bool) == true }?.1
     }
 
-    /// The colours of `view`'s picture of `rect` (its own coordinates), one per 2 x 2 pt, as RGBA words.
-    static func colours(of view: NSView, in rect: CGRect) -> [UInt32] {
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: rect) else {
-            return []
-        }
-        view.cacheDisplay(in: rect, to: rep)
-        let scale = CGFloat(rep.pixelsWide) / max(rect.width, 1)
-        let step = max(Int((2 * scale).rounded()), 1)
-        return stride(from: 0, to: rep.pixelsHigh, by: step).flatMap { y in
-            stride(from: 0, to: rep.pixelsWide, by: step).map { x in
-                guard let colour = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
-                    return 0
-                }
-                let parts = [colour.redComponent, colour.greenComponent, colour.blueComponent, colour.alphaComponent]
-                return parts.reduce(UInt32(0)) { $0 << 8 | UInt32(($1 * 255).rounded()) }
-            }
-        }
+    /// Captures the rendered window including all siblings, even when the header spans two cards.
+    static func pixels(of view: NSView, in rect: CGRect) throws -> Data {
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: rect))
+        view.cacheDisplay(in: rect, to: bitmap)
+        return try #require(bitmap.representation(using: .png, properties: [:]))
     }
 
     /// What the window shows now, against the panel state `panels` it had before the tab was chosen.
-    static func shown(_ controller: MainWindowController, panels: Bool) -> Shown {
-        let window = controller.window
-        window?.contentView?.layoutSubtreeIfNeeded()
-        // A whole-window redraw, as a resize, the window coming forward or a change of appearance runs it on screen: every
-        // view draws the rectangle it is asked to, and a view that paints past its own bounds shows it.
-        window?.contentView?.needsDisplay = true
-        window?.display()
+    static func shown(_ controller: MainWindowController, panels: Bool) throws -> Shown {
+        let window = try #require(controller.window)
+        let root = try #require(window.contentView)
+        root.layoutSubtreeIfNeeded()
+        root.needsDisplay = true
+        window.display()
         let header = controller.header
-        let card = controller.conversationCard.view
-        let headerInCard = header.frame
-        let wholeCard = colours(of: card, in: card.bounds)
-        let cardColumns = Int((card.bounds.width / 2).rounded(.up))
-        let alone = colours(of: header, in: header.bounds)
-        let headerColumns = Int((header.bounds.width / 2).rounded(.up))
-        let headerRows = alone.count / max(headerColumns, 1)
-        var paintedOver = 0
-        for row in 0..<headerRows {
-            for column in 0..<headerColumns {
-                let cardRow = row + Int(headerInCard.minY / 2)
-                let cardColumn = column + Int(headerInCard.minX / 2)
-                let index = cardRow * cardColumns + cardColumn
-                if wholeCard.indices.contains(index), wholeCard[index] != alone[row * headerColumns + column] {
-                    paintedOver += 1
-                }
-            }
-        }
-        let titleRows = Int(ConversationHeaderView.titleRow / 2)
+        let frame = header.convert(header.bounds, to: root)
+        let visible = try pixels(of: root, in: frame)
+        let title = try pixels(of: root, in: CGRect(origin: frame.origin, size: CGSize(width: frame.width, height: ConversationHeaderView.titleRow)))
+        // Keep the card backgrounds and header in place. Only the pane below the tabs changes opacity.
+        let pane = controller.pane.view
+        let opacity = pane.alphaValue
+        defer { pane.alphaValue = opacity }
+        pane.alphaValue = 0
+        let uncovered = try pixels(of: root, in: frame)
         let content = controller.pane.tabContent.map { $0.view.isHiddenOrHasHiddenAncestor ? controller.timeline.view : $0.view } ?? controller.timeline.view
         let tabRowBottom = header.convert(header.bounds, to: nil).minY
         let contentTop = content.convert(content.bounds, to: nil).maxY
-        let opened = controller.searchField.focused || window?.attachedSheet != nil || controller.split.isRightCardShown != panels
+        let opened = controller.searchField.focused || window.attachedSheet != nil || controller.split.isRightCardShown != panels
         return Shown(
             tab: controller.shownTab, marked: marked(in: header),
             sameHeaderShown: controller.conversationCard.slots.controller(in: .header)?.view === header && !header.isHiddenOrHasHiddenAncestor,
             headerFrame: header.convert(header.bounds, to: nil), tabEdges: header.tabs.map(\.frame.minX),
-            contentUnderTabRow: contentTop <= tabRowBottom + 0.5, paintedOver: paintedOver, underTabRowClips: controller.pane.view.clipsToBounds,
-            titleRow: Array(alone.prefix(titleRows * headerColumns)),
+            contentUnderTabRow: contentTop <= tabRowBottom + 0.5, unobscured: visible == uncovered, underTabRowClips: controller.pane.view.clipsToBounds,
+            titleRow: title,
             openedSomething: opened)
     }
 
@@ -166,26 +143,28 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         let open = try await layout.launch()
         let controller = open.window
         let panels = controller.split.isRightCardShown
-        let before = Self.shown(controller, panels: panels)
+        let before = try Self.shown(controller, panels: panels)
 
         // Act
         var shown: [Shown] = []
         for tab in [HeaderTab.threads, .pins, .files, .messages] {
             let index = try #require(HeaderTab.allCases.firstIndex(of: tab))
             controller.header.tabs[index].performClick(nil)
-            await open.scene.settle { Self.marked(in: controller.header) == tab }
-            shown.append(Self.shown(controller, panels: panels))
+            await open.scene.settle {
+                Self.marked(in: controller.header) == tab && (tab == .messages || controller.pane.showsTabContent)
+            }
+            shown.append(try Self.shown(controller, panels: panels))
         }
         await open.close()
 
         // Assert
-        #expect(before.paintedOver == 0 && before.sameHeaderShown && before.underTabRowClips, "\(before)")
+        #expect(before.unobscured && before.sameHeaderShown && before.underTabRowClips, "\(before)")
         for (tab, now) in zip([HeaderTab.threads, .pins, .files, .messages], shown) {
             #expect(now.tab == tab && now.marked == tab, "\(now)")
             #expect(now.sameHeaderShown, "\(now)")
             #expect(now.headerFrame == before.headerFrame, "\(now)")
             #expect(now.tabEdges == before.tabEdges, "\(now)")
-            #expect(now.paintedOver == 0, "\(now)")
+            #expect(now.unobscured, "\(now)")
             #expect(now.titleRow == before.titleRow, "\(tab): the title row changed")
             #expect(now.contentUnderTabRow, "\(now)")
             #expect(!now.openedSomething, "\(now)")
@@ -199,7 +178,10 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         let controller = open.window
         let pins = try #require(HeaderTab.allCases.firstIndex(of: .pins))
         let threads = try #require(HeaderTab.allCases.firstIndex(of: .threads))
+        let messages = Self.marked(in: controller.header)
         controller.header.tabs[pins].performClick(nil)
+        let pinsMarked = Self.marked(in: controller.header)
+        let messagesVisible = !controller.timeline.view.isHiddenOrHasHiddenAncestor
         await open.scene.settle { Self.marked(in: controller.header) == .pins && controller.pane.showsTabContent }
         let pinsView = try #require(controller.pane.tabContent?.view)
 
@@ -214,6 +196,7 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         await open.close()
 
         // Assert
+        #expect(messages == .messages && pinsMarked == .pins && messagesVisible)
         #expect(marked == .threads)
         #expect(pinsVisible)
         #expect(transcriptHidden)
@@ -298,38 +281,5 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
 
         // Assert
         #expect(walked == ["second threads", "second messages", "second threads", "second messages", "first pins", "first messages"])
-    }
-
-    /// The mark moves in the frame in which the chosen tab's content shows: Pins reads its pins first, and while it shows
-    /// nothing yet the messages show under a Messages mark; no frame shows one tab's mark over another's content.
-    @Test func theMarkAndTheContentChangeTogether() async throws {
-        // Arrange
-        let open = try await Layout.room.launch()
-        let controller = open.window
-        var frames: [String] = []
-        let record = {
-            controller.window?.contentView?.layoutSubtreeIfNeeded()
-            let content: HeaderTab =
-                controller.pinsTab.map { $0.view.isHiddenOrHasHiddenAncestor ? .messages : .pins } ?? .messages
-            let now = "\(Self.marked(in: controller.header).map { "\($0)" } ?? "none") over \(content)"
-            if frames.last != now {
-                frames.append(now)
-            }
-        }
-        record()
-        let pins = try #require(HeaderTab.allCases.firstIndex(of: .pins))
-
-        // Act
-        controller.header.tabs[pins].performClick(nil)
-        record()
-        await open.scene.settle {
-            record()
-            return controller.pinsTab.map { !$0.view.isHiddenOrHasHiddenAncestor } ?? false
-        }
-        record()
-        await open.close()
-
-        // Assert
-        #expect(frames == ["messages over messages", "pins over pins"], "\(frames)")
     }
 }

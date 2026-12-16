@@ -205,6 +205,7 @@ struct DetailsRenders {
 
     /// Scrolls the scroll view holding the label that reads `title` so the label is at its top.
     private static func scrollToTop(of title: String, in view: NSView?) {
+        view?.layoutSubtreeIfNeeded()
         func label(in view: NSView) -> NSTextField? {
             if let field = view as? NSTextField, field.stringValue == title { return field }
             return view.subviews.lazy.compactMap { label(in: $0) }.first
@@ -311,6 +312,7 @@ extension DetailsRenders {
                 return shown.contains(title) && Self.button(retry, in: sheetWindow.contentView) != nil
             }
             var outputs: [(String, RenderOutput)] = []
+            await scene.rest()
             await scene.operate("scene.scrollToDirectory") { Self.scrollToTop(of: title, in: sheetWindow.contentView) }
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(surface: "s13", state: "group-settings-directory-unreadable", appearance: appearance, size: Self.sheetSize)
@@ -349,6 +351,7 @@ extension DetailsRenders {
             let unblockOffered = Self.button(L10n.roomAdminUnblock(), in: sheetWindow.contentView) != nil
             _ = world.server.release(aclWrite)
             await scene.operate("scene.closeAdminForUpgrade") { window.perform(.toggleInspector) }
+            try await scene.settle("the admin sheet closed") { window.details.sheet == nil }
             let old = try await corpus.createRoom(
                 by: .ava,
                 [
@@ -370,11 +373,10 @@ extension DetailsRenders {
                 }
                 return capabilities.sendState(topic, stateKey: "") == .allowed
             }
-            await scene.operate("scene.openOldDetails") { window.perform(.toggleInspector) }
+            await scene.rest()
+            await scene.operate("scene.openOldDetails") { window.openConversationDetails(tab: .settings) }
             try await scene.settle("Old Sketches' sheet with its Settings tab") { window.details.sheet?.content.tabs.contains(.settings) == true }
-            let oldSheet = try #require(window.details.sheet)
             let oldWindow = try #require(window.details.sheetWindow)
-            await scene.operate("scene.oldSettingsTab") { oldSheet.select(.settings) }
             try await scene.settle("the Upgrade card offering Upgrade") { Self.button(L10n.roomUpgradeAction(), in: oldWindow.contentView) != nil }
             let upgrade = RequestPattern(.post, pathPrefix: "/_matrix/client/v3/rooms/")
             world.server.hold(upgrade) { $0.path.hasSuffix("/upgrade") }

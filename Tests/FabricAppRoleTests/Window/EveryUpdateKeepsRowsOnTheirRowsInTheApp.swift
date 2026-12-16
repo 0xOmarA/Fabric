@@ -321,7 +321,9 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         if place == .short {
             await open.scene.transport.waitForRequests(1, .get, prefix: Self.messagesPath)
         } else {
-            await open.scene.settle { timeline.displayed.last?.id == .item(.event(try! EventId("$live59:fabric.test"))) }
+            let oldest = TimelineRowID.item(.event(try EventId("$live0:fabric.test")))
+            timeline.model?.loadOlder()
+            await open.scene.settle { timeline.displayed.contains { $0.id == oldest } }
         }
         let frames = FrameLook(open.window.window, timeline, excluding: { if case .gap = $0.content { true } else { false } })
         let first = TimelineRowID.item(.event(try EventId("$older0:fabric.test")))
