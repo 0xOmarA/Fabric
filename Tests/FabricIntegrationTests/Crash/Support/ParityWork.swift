@@ -99,11 +99,6 @@ struct ParitySendKind: IntentKind {
         .succeeded
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: ParitySendStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Sends are verified by their response only.
     func verify(_ step: ParitySendStep, _ payload: ParitySendPayload, trace: TraceID) async -> VerificationOutcome<String> {
         .indeterminate(.localFault)

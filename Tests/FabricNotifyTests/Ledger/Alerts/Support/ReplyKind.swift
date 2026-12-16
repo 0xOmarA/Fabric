@@ -53,11 +53,6 @@ struct ReplyKind: IntentKind {
         .succeeded
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: ReplyStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Nothing to read back.
     func verify(_ step: ReplyStep, _ payload: ReplyPayload, trace: TraceID) async -> VerificationOutcome<Void> {
         .indeterminate(.localFault)

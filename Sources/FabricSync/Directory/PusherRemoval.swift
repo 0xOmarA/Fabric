@@ -44,7 +44,7 @@ package struct RemovePusherCommand: CommandPayload {
 /// ```swift
 /// try PusherRemoval(device: own, sender: coordinator).register(into: &kinds)
 /// ```
-package struct RemovePusherKind: IntentKind {
+package struct RemovePusherKind: ReplayableIntentKind {
     /// `sync.removePusher`.
     package static let id = IntentKindID("sync.removePusher")
     /// The user sees it.
@@ -111,23 +111,6 @@ package struct RemovePusherKind: IntentKind {
     /// A pusher the server says is not there is already removed; every other rejection is a failure the user sees.
     package func interpret(_ rejection: ErrorCode, at step: RemovePusherStep) -> RejectionMeaning {
         rejection.rawValue == "M_NOT_FOUND" ? .alreadyDone : .failure
-    }
-
-    /// Never asked: the request is idempotent and confirmed by its response.
-    package func verify(_ step: RemovePusherStep, _ payload: RemovePusherPayload, trace: TraceID) async -> VerificationOutcome<PusherRemoved> {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: RemovePusherStep, _ payload: RemovePusherPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The same deletion again.
-    package func resumption(of step: RemovePusherStep) -> Resumption<RemovePusherStep> {
-        .resendCommittedBytes
     }
 }
 

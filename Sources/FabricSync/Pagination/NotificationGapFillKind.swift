@@ -29,7 +29,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: notifyWork, throttle: throttle))
 /// ```
-package struct NotificationGapFillKind: IntentKind {
+package struct NotificationGapFillKind: ReplayableIntentKind {
     /// `sync.notificationGapFill`.
     package static var id: IntentKindID { IntentKindID("sync.notificationGapFill") }
     /// The gap must be evaluated eventually.
@@ -61,6 +61,8 @@ package struct NotificationGapFillKind: IntentKind {
     }
 
     /// The page is a remote step confirmed by its response.
+    ///
+    /// Each attempt reads the gap the work row currently names.
     package func placement(of step: GapFillStep) -> StepPlacement {
         .remote(.idempotent, .response)
     }
@@ -121,35 +123,11 @@ package struct NotificationGapFillKind: IntentKind {
         }
     }
 
-    /// Never asked: rejections are recorded on the gap and returned as responses.
-    package func interpret(_ rejection: ErrorCode, at step: GapFillStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: the page is confirmed by its response.
-    package func verify(_ step: GapFillStep, _ payload: NotificationGapFillPayload, trace: TraceID) async
-        -> VerificationOutcome<GapFillResponse>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: GapFillStep, _ payload: NotificationGapFillPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
     /// PN's work rows' order (`GapFillWorkSource.fillOrder(in:)`): the engine starts the fills of two-member rooms
     /// before those of highlighted batches, those before the rest, and a deep walk's next page after every other
     /// gap's first pages, rather than the fills created first (PN-S48, DC 7.4).
     package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder {
         .ranked(try work.fillOrder(in: snapshot))
-    }
-
-    /// A page is simply requested again, from the gap the work row names then.
-    package func resumption(of step: GapFillStep) -> Resumption<GapFillStep> {
-        .resendCommittedBytes
     }
 
     /// One page of `target` within the throttle, committed.

@@ -67,11 +67,6 @@ struct SendKind: IntentKind {
         .succeeded
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: SendStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Sends are verified by their response only.
     func verify(_ step: SendStep, _ payload: SendPayload, trace: TraceID) async -> VerificationOutcome<String> {
         .indeterminate(.localFault)
@@ -204,11 +199,6 @@ struct CreateRoomKind: IntentKind {
         .succeeded
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: CreateRoomStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Finds the room by its key.
     func verify(_ step: CreateRoomStep, _ payload: KeyPayload, trace: TraceID) async -> VerificationOutcome<String> {
         await server.hasRoom(key: payload.key) ? .present(payload.key) : .absent
@@ -275,11 +265,6 @@ struct PolicyKind: IntentKind {
         throws(StoreFailure) -> StepResult<PolicyStep, RoomPayload>
     {
         .failed(.localFault)
-    }
-
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: PolicyStep) -> RejectionMeaning {
-        .failure
     }
 
     /// No read-back.
@@ -349,11 +334,6 @@ struct ParkingIdentityGateKind: IntentKind {
         throws(StoreFailure) -> StepResult<PolicyStep, RoomPayload>
     {
         .failed(.localFault)
-    }
-
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: PolicyStep) -> RejectionMeaning {
-        .failure
     }
 
     /// No read-back.

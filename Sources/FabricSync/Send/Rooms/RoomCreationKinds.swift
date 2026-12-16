@@ -71,9 +71,6 @@ package struct CreateRoomKind: IntentKind {
         steps.record(step, response, payload)
     }
 
-    /// A definitive rejection is a failure the user sees.
-    package func interpret(_ rejection: ErrorCode, at step: RoomCreationStep) -> RejectionMeaning { .failure }
-
     /// See `RoomCreationSteps`.
     package func verify(_ step: RoomCreationStep, _ payload: RoomCreationPayload, trace: TraceID) async -> VerificationOutcome<RoomId> {
         await steps.verify(payload, trace: trace)
@@ -163,6 +160,9 @@ package struct OpenDMKind: IntentKind {
     }
 
     /// See `RoomCreationSteps`.
+    ///
+    /// The person handles a rejected direct chat they opened. For a verification chat, the verification
+    /// flow handles it in `failing(_:because:in:)`.
     package func runRemote(_ step: RoomCreationStep, _ payload: RoomCreationPayload, trace: TraceID) async throws(RemoteFailure) -> RoomId {
         try await steps.runRemote(step, payload, trace: trace)
     }
@@ -173,10 +173,6 @@ package struct OpenDMKind: IntentKind {
     {
         steps.record(step, response, payload)
     }
-
-    /// A definitive rejection is a failure: the user's to see for a chat they opened, EI's for one created for a
-    /// verification (`failing`).
-    package func interpret(_ rejection: ErrorCode, at step: RoomCreationStep) -> RejectionMeaning { .failure }
 
     /// A chat the user opened waits for their retry or cancel (C54). A chat created for a verification request has
     /// no echo or form to offer them, so its failure goes to EI, which records the request as a failed flow with

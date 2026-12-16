@@ -25,7 +25,7 @@ package import FabricWork
 /// try kinds.register(VerifyOwnMembershipKind(sender: coordinator, account: key, user: me, kinds: kinds))
 /// _ = try VerifyOwnMembershipKind.enqueue(room, stored: .invited, creator: creator, trace: trace, in: &txn)
 /// ```
-package struct VerifyOwnMembershipKind: IntentKind {
+package struct VerifyOwnMembershipKind: ReplayableIntentKind {
     /// `sync.verifyOwnMembership`.
     package static var id: IntentKindID { IntentKindID("sync.verifyOwnMembership") }
     /// Must eventually succeed: until it does the room list and every membership-dependent rule read a membership the
@@ -145,30 +145,6 @@ package struct VerifyOwnMembershipKind: IntentKind {
         let decision = try RoomStateIngest(account: user).applyOwnMembership(membership, room: payload.room, in: &txn)
         try AcceptedDirectInvites.list(listing, after: decision, acceptance: acceptance, documents: documents, trace: TraceID.random(), in: &txn)
         return .succeeded
-    }
-
-    /// Never asked: the read returns its outcome as a response.
-    package func interpret(_ rejection: ErrorCode, at step: VerifyOwnMembershipStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: a read is confirmed by its response.
-    package func verify(_ step: VerifyOwnMembershipStep, _ payload: VerifyOwnMembershipPayload, trace: TraceID) async
-        -> VerificationOutcome<OwnMembershipReading>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: VerifyOwnMembershipStep, _ payload: VerifyOwnMembershipPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// A read is simply read again.
-    package func resumption(of step: VerifyOwnMembershipStep) -> Resumption<VerifyOwnMembershipStep> {
-        .resendCommittedBytes
     }
 }
 

@@ -349,11 +349,6 @@ private struct ProbedSendKind: IntentKind {
         .succeeded
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: ProbedSendStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Verified by the response only.
     func verify(_ step: ProbedSendStep, _ payload: ProbedSendPayload, trace: TraceID) async -> VerificationOutcome<String> {
         .indeterminate(.localFault)

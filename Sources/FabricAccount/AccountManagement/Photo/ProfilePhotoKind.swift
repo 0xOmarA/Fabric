@@ -113,11 +113,6 @@ package struct ProfilePhotoKind: IntentKind {
         context.staging.remove(payload.photo)
     }
 
-    /// Every rejection is a failure the user sees.
-    package func interpret(_ rejection: ErrorCode, at step: ProfilePhotoStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Nothing reads an upload back: a possibly lost one goes again (to the same created URI, or to a new one).
     package func verify(_ step: ProfilePhotoStep, _ payload: ProfilePhotoPayload, trace: TraceID) async -> VerificationOutcome<ProfilePhotoResponse> {
         .absent

@@ -25,7 +25,7 @@ internal import os
 /// try kinds.register(ClaimKeysKind(device: own, sender: coordinator, custody: mirror))
 /// let claim = try OlmChannels.claim(devicesWithoutSessions, in: &txn)
 /// ```
-package struct ClaimKeysKind: IntentKind {
+package struct ClaimKeysKind: ReplayableIntentKind {
     /// `e2ee.claimKeys`.
     package static let id = IntentKindID("e2ee.claimKeys")
     /// Sessions must eventually exist.
@@ -147,25 +147,6 @@ package struct ClaimKeysKind: IntentKind {
     package func interpret(_ rejection: ErrorCode, at step: ClaimKeysStep) -> RejectionMeaning {
         Log.crypto.error("key claim rejected: \(rejection.rawValue, privacy: .public)")
         return .failure
-    }
-
-    /// Never asked: the claim is repeated.
-    package func verify(_ step: ClaimKeysStep, _ payload: ClaimKeysPayload, trace: TraceID) async
-        -> VerificationOutcome<ClaimOutcome>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: ClaimKeysStep, _ payload: ClaimKeysPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The claim is repeated as it is.
-    package func resumption(of step: ClaimKeysStep) -> Resumption<ClaimKeysStep> {
-        .resendCommittedBytes
     }
 }
 

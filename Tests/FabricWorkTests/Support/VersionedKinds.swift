@@ -67,11 +67,6 @@ struct VersionedKind: IntentKind {
         .succeeded
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: VersionedStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// No read-back.
     func verify(_ step: VersionedStep, _ payload: VersionedPayload, trace: TraceID) async -> VerificationOutcome<String> {
         .indeterminate(.localFault)
@@ -152,11 +147,6 @@ struct VersionedKindV3: IntentKind {
         _ step: VersionedStep, _ response: String, _ payload: VersionedPayloadV3, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<VersionedStep, VersionedPayloadV3> {
         .succeeded
-    }
-
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: VersionedStep) -> RejectionMeaning {
-        .failure
     }
 
     /// No read-back.
@@ -303,11 +293,6 @@ struct MiswrittenVersionedKind: IntentKind {
         throws(StoreFailure) -> StepResult<VersionedStep, RoomOnlyPayload>
     {
         .succeeded
-    }
-
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: VersionedStep) -> RejectionMeaning {
-        .failure
     }
 
     /// No read-back.

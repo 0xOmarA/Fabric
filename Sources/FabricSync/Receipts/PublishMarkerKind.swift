@@ -76,6 +76,8 @@ package struct PublishMarkerKind: IntentKind {
     }
 
     /// Issues the frozen request.
+    ///
+    /// A definitive rejection fails this intent. The next change queues a new intent.
     package func runRemote(_ step: PublishMarkerStep, _ payload: PublishMarkerPayload, trace: TraceID) async throws(RemoteFailure)
         -> PublishedMarker
     {
@@ -138,12 +140,6 @@ package struct PublishMarkerKind: IntentKind {
         case .upToDate: return .succeeded
         case .newerDesired: return .next(.prepare, payload.thawed())
         }
-    }
-
-    /// Every definitive rejection (an unknown event, a forbidden room) is a failure; the next command for the
-    /// marker creates a new intent.
-    package func interpret(_ rejection: ErrorCode, at step: PublishMarkerStep) -> RejectionMeaning {
-        .failure
     }
 
     /// Never asked: the response proves the effect and the request is idempotent.

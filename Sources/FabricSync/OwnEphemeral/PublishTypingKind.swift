@@ -85,6 +85,8 @@ package struct PublishTypingKind: IntentKind {
     }
 
     /// Issues the frozen request.
+    ///
+    /// A definitive rejection fails this intent. The next change queues a new intent.
     package func runRemote(_ step: PublishTypingStep, _ payload: PublishTypingPayload, trace: TraceID) async throws(RemoteFailure)
         -> SentTyping
     {
@@ -131,11 +133,6 @@ package struct PublishTypingKind: IntentKind {
             return .keep
         }
         return .drop
-    }
-
-    /// Every definitive rejection (not joined, forbidden) is a failure; the next state queues a new intent.
-    package func interpret(_ rejection: ErrorCode, at step: PublishTypingStep) -> RejectionMeaning {
-        .failure
     }
 
     /// Never asked: the response proves the effect and the request is idempotent.

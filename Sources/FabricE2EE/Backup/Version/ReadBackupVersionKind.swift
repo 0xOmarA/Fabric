@@ -21,7 +21,7 @@ internal import os
 /// try kinds.register(ReadBackupVersionKind(device: own, sender: coordinator))
 /// try BackupVersionReads(creator: creator).request(in: &txn)
 /// ```
-package struct ReadBackupVersionKind: IntentKind {
+package struct ReadBackupVersionKind: ReplayableIntentKind {
     /// `e2ee.readBackupVersion`.
     package static let id = IntentKindID("e2ee.readBackupVersion")
     /// Uploads and restores wait for the answer.
@@ -145,25 +145,6 @@ package struct ReadBackupVersionKind: IntentKind {
     package func interpret(_ rejection: ErrorCode, at step: ReadBackupVersionStep) -> RejectionMeaning {
         Log.backup.notice("backup version read rejected: \(rejection.rawValue, privacy: .public)")
         return .failure
-    }
-
-    /// A read has no effect to look for: it is simply issued again.
-    package func verify(_ step: ReadBackupVersionStep, _ payload: ReadBackupVersionPayload, trace: TraceID) async
-        -> VerificationOutcome<BackupVersionAnswer>
-    {
-        .absent
-    }
-
-    /// The kind never awaits an observation.
-    package func isObserved(
-        _ step: ReadBackupVersionStep, _ payload: ReadBackupVersionPayload, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> ObservationState {
-        .notYet
-    }
-
-    /// The read is repeated as it is.
-    package func resumption(of step: ReadBackupVersionStep) -> Resumption<ReadBackupVersionStep> {
-        .resendCommittedBytes
     }
 }
 

@@ -104,11 +104,6 @@ package struct IdentityOperationsKind: IntentKind {
         return .handledByOwner(discarding: [])
     }
 
-    /// Every definitive rejection the request layer did not turn into a response is a failure the user sees.
-    package func interpret(_ rejection: ErrorCode, at step: IdentityOperationStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// A possibly sent backup-version write is never confirmed by guessing: it rebases to `resume`, which reads
     /// the version again (EI 1.27: a lost create response is found by its public key).
     package func verify(_ step: IdentityOperationStep, _ payload: IdentityOperationPayload, trace: TraceID) async

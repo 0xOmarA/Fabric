@@ -20,7 +20,7 @@ internal import os
 /// try kinds.register(BackupFetchKind(device: own, sender: coordinator, decryption: ingest.decryption, creator: creator))
 /// try BackupFetches(creator: creator).ensure(session, room: room, in: &txn)
 /// ```
-package struct BackupFetchKind: IntentKind {
+package struct BackupFetchKind: ReplayableIntentKind {
     /// `e2ee.backupFetch`.
     package static let id = IntentKindID("e2ee.backupFetch")
     /// The user is looking at the event, or about to be notified of it.
@@ -134,23 +134,6 @@ package struct BackupFetchKind: IntentKind {
     package func interpret(_ rejection: ErrorCode, at step: BackupFetchStep) -> RejectionMeaning {
         Log.backup.notice("backup fetch rejected: \(rejection.rawValue, privacy: .public)")
         return .failure
-    }
-
-    /// A read has no effect to look for: it is simply issued again.
-    package func verify(_ step: BackupFetchStep, _ payload: BackupFetchPayload, trace: TraceID) async -> VerificationOutcome<BackupFetchAnswer> {
-        .absent
-    }
-
-    /// The kind never awaits an observation.
-    package func isObserved(_ step: BackupFetchStep, _ payload: BackupFetchPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The read is repeated as it is.
-    package func resumption(of step: BackupFetchStep) -> Resumption<BackupFetchStep> {
-        .resendCommittedBytes
     }
 }
 

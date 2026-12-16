@@ -101,11 +101,6 @@ package struct StagedMediaKind: IntentKind {
     }
 
     /// Never asked.
-    package func interpret(_ rejection: ErrorCode, at step: StagedMediaStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked.
     package func verify(_ step: StagedMediaStep, _ payload: StagedMediaPayload, trace: TraceID) async -> VerificationOutcome<StagedMediaReleased> {
         .absent
     }

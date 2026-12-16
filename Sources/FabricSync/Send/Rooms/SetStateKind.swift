@@ -107,11 +107,6 @@ package struct SetStateKind: IntentKind {
         .awaitObservation(.put, SetStatePayload(command: payload.command, sent: .event(response)))
     }
 
-    /// A definitive rejection is a failure the user sees.
-    package func interpret(_ rejection: ErrorCode, at step: SetStateStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Reads the key back: present when it holds the content Fabric wrote.
     package func verify(_ step: SetStateStep, _ payload: SetStatePayload, trace: TraceID) async -> VerificationOutcome<EventId> {
         let command = payload.command

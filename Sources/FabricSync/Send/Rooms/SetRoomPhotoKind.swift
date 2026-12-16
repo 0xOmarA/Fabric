@@ -32,7 +32,7 @@ internal import os
 /// ```swift
 /// try kinds.register(SetRoomPhotoKind(context: context, creator: IntentCreator(kinds: kinds)))
 /// ```
-package struct SetRoomPhotoKind: IntentKind {
+package struct SetRoomPhotoKind: ReplayableIntentKind {
     /// `sync.setRoomPhoto`.
     package static let id = IntentKindID("sync.setRoomPhoto")
     /// The user sees it.
@@ -63,6 +63,9 @@ package struct SetRoomPhotoKind: IntentKind {
     }
 
     /// See the table above.
+    ///
+    /// Repeating `create` reserves a new ID. The server expires the unused one. Retrying an upload
+    /// uses the reserved ID until it expires.
     package func placement(of step: SetRoomPhotoStep) -> StepPlacement {
         switch step {
         case .checkLimits: .local(.ordinary)
@@ -178,29 +181,6 @@ package struct SetRoomPhotoKind: IntentKind {
             .localFault, .keptUnencrypted, .couldNotEncrypt:
             .localFault
         }
-    }
-
-    /// A definitive rejection is a failure.
-    package func interpret(_ rejection: ErrorCode, at step: SetRoomPhotoStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: every remote step is confirmed by its response.
-    package func verify(_ step: SetRoomPhotoStep, _ payload: SetRoomPhotoPayload, trace: TraceID) async -> VerificationOutcome<RoomPhotoResponse> {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: SetRoomPhotoStep, _ payload: SetRoomPhotoPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The same request again: `create` reserves another ID (the unused one expires on the server), and an upload goes
-    /// to the same reserved ID unless it expired.
-    package func resumption(of step: SetRoomPhotoStep) -> Resumption<SetRoomPhotoStep> {
-        .resendCommittedBytes
     }
 
     /// Editable at every step: nothing of the room's state is written before the upload's recording queues the write,

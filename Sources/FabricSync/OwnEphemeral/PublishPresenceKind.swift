@@ -17,7 +17,7 @@ package import FabricWork
 /// var kinds = IntentKindRegistry()
 /// try kinds.register(PublishPresenceKind(account: account, accountKey: key, sender: coordinator))
 /// ```
-package struct PublishPresenceKind: IntentKind {
+package struct PublishPresenceKind: ReplayableIntentKind {
     /// `sync.presence`.
     package static let id = IntentKindID("sync.presence")
     /// Presence is best effort.
@@ -75,6 +75,8 @@ package struct PublishPresenceKind: IntentKind {
     }
 
     /// Issues the frozen request.
+    ///
+    /// A definitive rejection fails this intent. The next change queues a new intent.
     package func runRemote(_ step: PublishPresenceStep, _ payload: PublishPresencePayload, trace: TraceID) async throws(RemoteFailure)
         -> SentPresence
     {
@@ -109,30 +111,6 @@ package struct PublishPresenceKind: IntentKind {
         case .upToDate: return .succeeded
         case .newerDesired: return .next(.prepare, PublishPresencePayload(request: .notFrozen))
         }
-    }
-
-    /// Every definitive rejection is a failure; the next choice queues a new intent.
-    package func interpret(_ rejection: ErrorCode, at step: PublishPresenceStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: the response proves the effect and the request is idempotent.
-    package func verify(_ step: PublishPresenceStep, _ payload: PublishPresencePayload, trace: TraceID) async
-        -> VerificationOutcome<SentPresence>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: PublishPresenceStep, _ payload: PublishPresencePayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The same bytes again: publishing a choice twice is harmless.
-    package func resumption(of step: PublishPresenceStep) -> Resumption<PublishPresenceStep> {
-        .resendCommittedBytes
     }
 
     /// A presence request that failed for good is dropped: `bestEffort` work is never surfaced (backbone 4.6) and the

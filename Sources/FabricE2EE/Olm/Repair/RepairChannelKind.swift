@@ -19,7 +19,7 @@ internal import os
 /// ```swift
 /// try kinds.register(RepairChannelKind(device: own, sender: coordinator, custody: mirror, creator: creator))
 /// ```
-package struct RepairChannelKind: IntentKind {
+package struct RepairChannelKind: ReplayableIntentKind {
     /// `e2ee.repairChannel`.
     package static let id = IntentKindID("e2ee.repairChannel")
     /// A wedged channel must eventually be repaired.
@@ -151,25 +151,6 @@ package struct RepairChannelKind: IntentKind {
     package func interpret(_ rejection: ErrorCode, at step: RepairChannelStep) -> RejectionMeaning {
         Log.crypto.error("olm channel repair rejected: \(rejection.rawValue, privacy: .public)")
         return .failure
-    }
-
-    /// Never asked: both requests are repeated.
-    package func verify(_ step: RepairChannelStep, _ payload: RepairChannelPayload, trace: TraceID) async
-        -> VerificationOutcome<RepairResponse>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: RepairChannelStep, _ payload: RepairChannelPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// Both requests are repeated as committed.
-    package func resumption(of step: RepairChannelStep) -> Resumption<RepairChannelStep> {
-        .resendCommittedBytes
     }
 
     /// Finds the device of `payload.user` whose identity key is the peer's.

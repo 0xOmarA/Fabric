@@ -208,11 +208,6 @@ struct FixtureCompareKind: IntentKind {
         }
     }
 
-    /// Nothing is ever rejected.
-    func interpret(_ rejection: ErrorCode, at step: FixtureComparePhase) -> RejectionMeaning {
-        .failure
-    }
-
     /// Nothing to read back.
     func verify(_ step: FixtureComparePhase, _ payload: FixtureCompareState, trace: TraceID) async -> VerificationOutcome<FixtureCompareHeld> {
         .absent

@@ -34,7 +34,7 @@ package import FabricWork
 /// try kinds.register(UnignoreRefetchKind(sender: sender, account: key, writer: writer, settlement: settlement, time: time))
 /// _ = try UnignoreRefetchKind.enqueue(room, stop: oldest, creator: creator, trace: trace, in: &txn)
 /// ```
-package struct UnignoreRefetchKind: IntentKind {
+package struct UnignoreRefetchKind: ReplayableIntentKind {
     /// `sync.unignoreRefetch`.
     package static var id: IntentKindID { IntentKindID("sync.unignoreRefetch") }
     /// The room's history must be whole again eventually.
@@ -88,6 +88,8 @@ package struct UnignoreRefetchKind: IntentKind {
     }
 
     /// The page is remote; the capture is local.
+    ///
+    /// Requesting a page again cannot insert duplicates.
     package func placement(of step: UnignoreRefetchStep) -> StepPlacement {
         switch step {
         case .capture: .local(.ordinary)
@@ -166,30 +168,6 @@ package struct UnignoreRefetchKind: IntentKind {
         case .finished: .succeeded
         case .continuing(let next): .next(.page, payload.at(.paging(next)))
         }
-    }
-
-    /// Never asked: a refusal is answered in `runRemote`.
-    package func interpret(_ rejection: ErrorCode, at step: UnignoreRefetchStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: the read is confirmed by its response.
-    package func verify(_ step: UnignoreRefetchStep, _ payload: UnignoreRefetchPayload, trace: TraceID) async
-        -> VerificationOutcome<UnignoreRefetchResponse>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: UnignoreRefetchStep, _ payload: UnignoreRefetchPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// A page is simply requested again: placing it twice places nothing new.
-    package func resumption(of step: UnignoreRefetchStep) -> Resumption<UnignoreRefetchStep> {
-        .resendCommittedBytes
     }
 
     /// The commit of one page: merged with its neighbour inside the room's savepoint and settled, then the point the next

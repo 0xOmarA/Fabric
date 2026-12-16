@@ -60,11 +60,6 @@ struct GatedSendKind: IntentKind {
         .succeeded
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: GatedSendStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Nothing to read back.
     func verify(_ step: GatedSendStep, _ payload: GatedSendPayload, trace: TraceID) async -> VerificationOutcome<Void> {
         .indeterminate(.localFault)

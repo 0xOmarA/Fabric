@@ -35,7 +35,7 @@ package import FabricWork
 /// try kinds.register(LoadMembersKind(sender: coordinator, account: key, paths: store.paths, parts: parts))
 /// _ = try LoadMembersKind.enqueue(room, source: .internalWork, trace: trace, creator: creator, in: &txn)
 /// ```
-package struct LoadMembersKind: IntentKind {
+package struct LoadMembersKind: ReplayableIntentKind {
     /// `sync.loadMembers`.
     package static var id: IntentKindID { IntentKindID("sync.loadMembers") }
     /// The user is looking at the partial list.
@@ -168,28 +168,6 @@ package struct LoadMembersKind: IntentKind {
         case (.fetchMembers, _, _), (.plan, _, _), (.awaitParts, _, _), (.applyMembers, _, _), (.discardSpill, _, _):
             return .failed(.localFault)
         }
-    }
-
-    /// Never asked: the read returns definitive rejections as responses.
-    package func interpret(_ rejection: ErrorCode, at step: LoadMembersStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: the read is confirmed by its response.
-    package func verify(_ step: LoadMembersStep, _ payload: LoadMembersPayload, trace: TraceID) async -> VerificationOutcome<MemberLoadResponse> {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: LoadMembersStep, _ payload: LoadMembersPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The read is simply read again.
-    package func resumption(of step: LoadMembersStep) -> Resumption<LoadMembersStep> {
-        .resendCommittedBytes
     }
 
     /// `awaitParts` waits until a commit ends the state parts of the room's stream delta, or the bound.

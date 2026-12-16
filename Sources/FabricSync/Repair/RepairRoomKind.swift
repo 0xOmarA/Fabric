@@ -145,11 +145,6 @@ package struct RepairRoomKind: IntentKind {
         }
     }
 
-    /// Never asked: `fetchState` returns definitive rejections as responses.
-    package func interpret(_ rejection: ErrorCode, at step: RepairStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Never asked: the read is confirmed by its response.
     package func verify(_ step: RepairStep, _ payload: RepairRoomPayload, trace: TraceID) async -> VerificationOutcome<RepairResponse> {
         .absent

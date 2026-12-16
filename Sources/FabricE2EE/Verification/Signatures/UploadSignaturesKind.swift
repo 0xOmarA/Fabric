@@ -26,7 +26,7 @@ internal import os
 /// ```swift
 /// try kinds.register(UploadSignaturesKind(device: own, sender: coordinator, flows: service, creator: creator))
 /// ```
-package struct UploadSignaturesKind: IntentKind {
+package struct UploadSignaturesKind: ReplayableIntentKind {
     /// `e2ee.uploadSignatures`.
     package static let id = IntentKindID("e2ee.uploadSignatures")
     /// A verification must end typed; the upload must eventually go through or be refused.
@@ -202,30 +202,6 @@ package struct UploadSignaturesKind: IntentKind {
             _ = try tracker.track([pin.user], in: &txn)
             _ = try tracker.markDirty([pin.user], in: &txn)
         }
-    }
-
-    /// A definitive rejection the request path did not turn into `refused` (none expected) fails the intent.
-    package func interpret(_ rejection: ErrorCode, at step: UploadSignaturesStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: the steps are confirmed by their responses.
-    package func verify(_ step: UploadSignaturesStep, _ payload: UploadSignaturesPayload, trace: TraceID) async
-        -> VerificationOutcome<SignatureResponse>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: UploadSignaturesStep, _ payload: UploadSignaturesPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The committed bytes are sent again as they are.
-    package func resumption(of step: UploadSignaturesStep) -> Resumption<UploadSignaturesStep> {
-        .resendCommittedBytes
     }
 
     /// The signed upload `payload` committed, if it was built.

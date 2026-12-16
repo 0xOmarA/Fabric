@@ -168,11 +168,6 @@ package struct JoinAddressKind: IntentKind {
         return .awaitObservation(.request, JoinAddressPayload(command: payload.command, room: response.room))
     }
 
-    /// Every rejection is a real failure.
-    package func interpret(_ rejection: ErrorCode, at step: JoinAddressStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Reads the user's own member event back at the observation deadline: present once it says `join`.
     package func verify(_ step: JoinAddressStep, _ payload: JoinAddressPayload, trace: TraceID) async -> VerificationOutcome<JoinAddressAnswer> {
         guard let room = payload.room, let type = try? EventType("m.room.member") else {

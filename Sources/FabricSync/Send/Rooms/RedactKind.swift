@@ -29,7 +29,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(RedactKind(device: own, sender: coordinator))
 /// ```
-package struct RedactKind: IntentKind {
+package struct RedactKind: ReplayableIntentKind {
     /// `sync.redact`.
     package static let id = IntentKindID("sync.redact")
     /// The user sees it, on the room's lane with the room's sends: a server that keeps failing is given up on within the
@@ -168,11 +168,6 @@ package struct RedactKind: IntentKind {
         return .succeeded
     }
 
-    /// A definitive rejection is a failure the user sees.
-    package func interpret(_ rejection: ErrorCode, at step: RedactStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// A refused, given-up or faulted redaction leaves the room's lane at once (CR-W14-20): its row keeps the failure as
     /// the refusal the window reports ("This message couldn't be removed."), the target's pending redaction ends in this
     /// transaction, and the intent is removed as handled, so the room's later sends proceed.
@@ -183,23 +178,6 @@ package struct RedactKind: IntentKind {
             try OutgoingRows.setPhase(.failed(.of(reason)), of: record, in: &txn)
         }
         return .handledByOwner(discarding: [])
-    }
-
-    /// Never asked: the response proves the effect.
-    package func verify(_ step: RedactStep, _ payload: RedactPayload, trace: TraceID) async -> VerificationOutcome<EventId> {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: RedactStep, _ payload: RedactPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The same bytes and transaction ID again.
-    package func resumption(of step: RedactStep) -> Resumption<RedactStep> {
-        .resendCommittedBytes
     }
 
     /// Writes the row's phase `sending`: the request is about to go out.

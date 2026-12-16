@@ -84,11 +84,6 @@ package struct CompleteSharesKind: IntentKind {
         .failed(.localFault)
     }
 
-    /// No request is ever rejected.
-    package func interpret(_ rejection: ErrorCode, at step: CompleteSharesStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// No read-back.
     package func verify(_ step: CompleteSharesStep, _ payload: CompleteSharesPayload, trace: TraceID) async
         -> VerificationOutcome<CompletedShares>

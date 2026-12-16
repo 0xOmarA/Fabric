@@ -22,7 +22,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(ResolveSendersKind(sender: coordinator, account: key))
 /// ```
-package struct ResolveSendersKind: IntentKind {
+package struct ResolveSendersKind: ReplayableIntentKind {
     /// `sync.resolveSenders`.
     package static var id: IntentKindID { IntentKindID("sync.resolveSenders") }
     /// The user sees raw IDs until it succeeds.
@@ -170,28 +170,6 @@ package struct ResolveSendersKind: IntentKind {
             return .failed(.localFault)
         }
         return .next(.plan, payload.at(.planning))
-    }
-
-    /// Never asked: the reads return their outcomes as responses.
-    package func interpret(_ rejection: ErrorCode, at step: ResolveSendersStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: reads are confirmed by their responses.
-    package func verify(_ step: ResolveSendersStep, _ payload: ResolveSendersPayload, trace: TraceID) async -> VerificationOutcome<SenderResponse> {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: ResolveSendersStep, _ payload: ResolveSendersPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// A read is simply read again.
-    package func resumption(of step: ResolveSendersStep) -> Resumption<ResolveSendersStep> {
-        .resendCommittedBytes
     }
 }
 

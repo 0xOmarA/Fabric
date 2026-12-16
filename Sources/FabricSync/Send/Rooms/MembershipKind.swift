@@ -107,6 +107,9 @@ package struct MembershipKind: IntentKind {
     /// The membership request; a definitive rejection is answered by `afterRejection`, which tells an effect that
     /// already holds from a real refusal, except a refusal of a guest's token (`M_GUEST_ACCESS_FORBIDDEN`), after which no
     /// effect can hold and nothing is read back (ES 1.3.7).
+    ///
+    /// Only a read of the member event can distinguish an already satisfied request from a failure.
+    /// An M_FORBIDDEN response on its own still fails the intent.
     package func runRemote(_ step: MembershipStep, _ payload: MembershipCommand, trace: TraceID) async throws(RemoteFailure) -> MembershipAnswer {
         do {
             return MembershipAnswer(answeredAt: try await request(payload, trace: trace))
@@ -248,13 +251,6 @@ package struct MembershipKind: IntentKind {
         -> FailureHandling
     {
         try AgentCommandFailures.handling(of: payload, because: reason, in: &txn)
-    }
-
-    /// Every rejection that reaches the engine is a real failure: one whose effect already holds was answered in
-    /// `runRemote` after reading the member event back, because the code alone (`M_FORBIDDEN`) cannot tell the two
-    /// apart.
-    package func interpret(_ rejection: ErrorCode, at step: MembershipStep) -> RejectionMeaning {
-        .failure
     }
 
     /// Reads the member event back at the observation deadline, after the server accepted the change: present when it

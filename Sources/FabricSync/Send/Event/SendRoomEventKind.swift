@@ -27,7 +27,7 @@ package import FabricWork
 /// ```swift
 /// try kinds.register(SendRoomEventKind(context: context))
 /// ```
-package struct SendRoomEventKind: IntentKind {
+package struct SendRoomEventKind: ReplayableIntentKind {
     /// `sync.sendRoomEvent`.
     package static let id = IntentKindID("sync.sendRoomEvent")
     /// The user sees it; a server that keeps failing is given up on within the spec's five minutes, and the item turns
@@ -76,6 +76,11 @@ package struct SendRoomEventKind: IntentKind {
     }
 
     /// Placement of each step (see the table above).
+    ///
+    /// Retries reuse the transaction ID for deduplication and upload to the same media ID (backbone 4.5).
+    /// If `unused_expires_at` passes on the server's clock or an upload returns `404 M_NOT_FOUND`,
+    /// `createMedia` replaces the ID once, including for a thumbnail. A second expiry fails the file
+    /// or drops the thumbnail unless the user has since pressed Try Again (R181).
     package func placement(of step: SendRoomEventStep) -> StepPlacement {
         switch step {
         case .prepare, .checkLimits: .local(.ordinary)
@@ -106,6 +111,8 @@ package struct SendRoomEventKind: IntentKind {
     }
 
     /// Performs a remote step from the committed payload.
+    ///
+    /// After a definitive rejection the item stays in the queue with the server's reason (C54).
     package func runRemote(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure)
         -> SendResponse
     {
@@ -117,11 +124,6 @@ package struct SendRoomEventKind: IntentKind {
         _ step: SendRoomEventStep, _ response: SendResponse, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<SendRoomEventStep, SendRoomEventPayload> {
         try SendRecording(context: context, creator: creator, emoji: emoji).record(step, response, payload, in: &txn)
-    }
-
-    /// A definitive rejection is a failure: the item stays in the queue with the server's reason (C54).
-    package func interpret(_ rejection: ErrorCode, at step: SendRoomEventStep) -> RejectionMeaning {
-        .failure
     }
 
     /// A room or call item waits for the user's retry or cancel (C54) with its failed phase written in this transaction
@@ -151,30 +153,6 @@ package struct SendRoomEventKind: IntentKind {
         case .verification(let send):
             return try VerificationLaneFailures(verification: context.verification).handle(send, payload, because: reason, in: &txn)
         }
-    }
-
-    /// Never asked: every remote step is idempotent and confirmed by its response.
-    package func verify(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, trace: TraceID) async
-        -> VerificationOutcome<SendResponse>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: SendRoomEventStep, _ payload: SendRoomEventPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The same bytes and transaction ID again (backbone 4.5): reads are read again, an upload goes to the same
-    /// media ID, and the `PUT` is deduplicated by its transaction ID. A media ID the server let expire (its
-    /// `unused_expires_at` passed on the homeserver's clock, or the upload answered `404 M_NOT_FOUND`) is not resent
-    /// to: the part gets a new ID from `createMedia` once, a thumbnail is re-created rather than skipped, and a
-    /// replacement that expires too fails the file (and leaves the thumbnail out) unless the user's Try Again came since
-    /// (R181).
-    package func resumption(of step: SendRoomEventStep) -> Resumption<SendRoomEventStep> {
-        .resendCommittedBytes
     }
 
     /// Waits until the step can make progress (backbone 4.4 readiness waits).

@@ -8,14 +8,12 @@ package import FabricStore
 /// request built only from the committed payload, outside any transaction, followed by `record` in a fenced
 /// transaction. Everything a kind needs to resume lives in its payload; nothing is in memory only.
 ///
-/// Besides the requirements of backbone 4.3, a kind declares the lanes it may use (`permittedLanes`, for the
-/// L13 registration check), its payload versions with a decoder for each (attack R3-INTEGRITY-10), and
-/// optionally a readiness wait, the store changes that can satisfy an observation, whether a step's payload
-/// may still be edited in place, the order its due intents start in when they compete for remote slots, and
-/// who answers a definitive failure; those five have defaults below.
+/// Each kind declares its permitted lanes (L13), its payload versions and how to decode each version
+/// (R3-INTEGRITY-10). The extension supplies the ordinary scheduling and failure policies. Kinds that can
+/// repeat all their remote requests and need only their responses can adopt `ReplayableIntentKind`.
 ///
 /// ```swift
-/// struct PingKind: IntentKind {
+/// struct PingKind: ReplayableIntentKind {
 ///     static let id = IntentKindID("test.ping")
 ///     static let profile = RetryProfile.userVisible
 ///     static let initialStep = PingStep.send
@@ -23,7 +21,7 @@ package import FabricStore
 ///     static let permittedLanes: Set<LaneKind> = [.independent]
 ///     static let payloadVersions = DeclaredPayloadVersions.firstOnly
 ///     func placement(of step: PingStep) -> StepPlacement { .remote(.idempotent, .response) }
-///     // lane(for:), runLocal, runRemote, record, interpret, verify, isObserved, resumption(of:)
+///     // lane(for:), runLocal, runRemote, record
 /// }
 /// ```
 package protocol IntentKind: Sendable {
@@ -116,6 +114,9 @@ package enum StaleDisposal: Sendable, Equatable {
 }
 
 extension IntentKind {
+    /// Treat rejections as failures unless the kind recognizes one as proof the effect already holds.
+    package func interpret(_ rejection: ErrorCode, at step: Step) -> RejectionMeaning { .failure }
+
     /// Succeeded intents are deleted in the recording transaction unless a kind keeps them for display.
     package static var succeededRetention: SucceededRetention { .delete }
 
@@ -161,6 +162,28 @@ extension IntentKind {
         case .remote: .bytesFrozen
         }
     }
+}
+
+/// An intent whose remote steps are all idempotent and confirmed by the response. Retrying the
+/// committed request is safe even if the previous attempt reached the server. Kinds that need to
+/// verify an effect, wait for sync or rebase before sending implement those decisions on `IntentKind`.
+package protocol ReplayableIntentKind: IntentKind {}
+
+extension ReplayableIntentKind {
+    /// The engine needs no read-back before repeating an idempotent request.
+    package func verify(_ step: Step, _ payload: Payload, trace: TraceID) async -> VerificationOutcome<Response> {
+        .absent
+    }
+
+    /// The response confirms the step, so there is no observation to satisfy.
+    package func isObserved(_ step: Step, _ payload: Payload, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> ObservationState
+    {
+        .notYet
+    }
+
+    /// Resume with the exact payload and transaction ID from the previous attempt.
+    package func resumption(of step: Step) -> Resumption<Step> { .resendCommittedBytes }
 }
 
 /// Where a step runs (backbone 4.3).

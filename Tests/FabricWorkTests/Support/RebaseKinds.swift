@@ -91,11 +91,6 @@ struct DocumentKind: IntentKind {
         }
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: DocumentStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// The read-back after an unknown `put` outcome is the rebase itself, never a resend of old bytes.
     func verify(_ step: DocumentStep, _ payload: DocumentPayload, trace: TraceID) async -> VerificationOutcome<String> {
         .absent
@@ -244,11 +239,6 @@ struct CheckedWriteKind: IntentKind {
         case .write:
             return .succeeded
         }
-    }
-
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: CheckedStep) -> RejectionMeaning {
-        .failure
     }
 
     /// Never read back: the check step is the read.

@@ -85,11 +85,6 @@ struct LaneRemoteKind: IntentKind {
         .succeeded
     }
 
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: LaneRemoteStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// Verified by the response only.
     func verify(_ step: LaneRemoteStep, _ payload: LaneRemotePayload, trace: TraceID) async -> VerificationOutcome<String> {
         .indeterminate(.localFault)

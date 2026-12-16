@@ -137,12 +137,6 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
         }
     }
 
-    /// Every definitive rejection (forbidden, unknown room, a rule that no longer exists) is a failure the user
-    /// sees.
-    package func interpret(_ rejection: ErrorCode, at step: SharedDocumentStep) -> RejectionMeaning {
-        .failure
-    }
-
     /// A refused edit of a document Fabric writes for itself, never at the person's word (`SharedDocumentEdit.isFabricsOwn`:
     /// the direct chats, the recent emoji, the accepted terms), leaves the document's lane at once, with its echo, and
     /// is only logged: nobody asked for it, so nobody is told, and a failed head would hold every later edit of the

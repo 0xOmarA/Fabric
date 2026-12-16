@@ -184,11 +184,6 @@ struct FixtureStageKind: IntentKind {
     }
 
     /// Never called.
-    func interpret(_ rejection: ErrorCode, at step: FixtureStagePhase) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never called.
     func verify(_ step: FixtureStagePhase, _ payload: FixtureStageSuccess, trace: TraceID) async -> VerificationOutcome<FixtureStageSuccess> {
         .absent
     }

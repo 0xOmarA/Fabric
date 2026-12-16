@@ -25,7 +25,7 @@ internal import os
 /// ```swift
 /// try kinds.register(QueryKeysKind(device: own, sender: coordinator, changes: .serverChanges, answers: verification))
 /// ```
-package struct QueryKeysKind: IntentKind {
+package struct QueryKeysKind: ReplayableIntentKind {
     /// `e2ee.queryKeys`.
     package static let id = IntentKindID("e2ee.queryKeys")
     /// Device lists must eventually be current.
@@ -187,25 +187,6 @@ package struct QueryKeysKind: IntentKind {
     package func interpret(_ rejection: ErrorCode, at step: QueryKeysStep) -> RejectionMeaning {
         Log.crypto.notice("device query rejected: \(rejection.rawValue, privacy: .public)")
         return .failure
-    }
-
-    /// Never asked: reads are retried.
-    package func verify(_ step: QueryKeysStep, _ payload: QueryKeysPayload, trace: TraceID) async
-        -> VerificationOutcome<DeviceListResponse>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: QueryKeysStep, _ payload: QueryKeysPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// Reads are repeated as they are.
-    package func resumption(of step: QueryKeysStep) -> Resumption<QueryKeysStep> {
-        .resendCommittedBytes
     }
 }
 

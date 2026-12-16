@@ -27,7 +27,7 @@ internal import os
 /// let context = OperationContext(sender: coordinator, account: account, user: user, homeserver: homeserver, facts: stored)
 /// try kinds.register(AccountOperationKind<DeleteDevicesOperation>(context: context))
 /// ```
-package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
+package struct AccountOperationKind<Operation: AccountOperation>: ReplayableIntentKind {
     /// The operation's kind ID.
     package static var id: IntentKindID { Operation.kindID }
     /// The user is waiting (EI 1.34: `userVisible`).
@@ -55,6 +55,8 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
     }
 
     /// `send` and `confirm` are idempotent requests; `awaitAuthentication` is local.
+    ///
+    /// The committed request is resent as it is, with the `auth` it carries.
     package func placement(of step: AccountOperationStep) -> StepPlacement {
         switch step {
         case .send, .confirm: .remote(.idempotent, .response)
@@ -173,25 +175,6 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
         case "M_NOT_FOUND": Operation.notFoundMeaning
         default: .failure
         }
-    }
-
-    /// Never asked: every request is idempotent and confirmed by its response or its own step.
-    package func verify(_ step: AccountOperationStep, _ payload: AccountOperationPayload<Operation>, trace: TraceID) async
-        -> VerificationOutcome<AccountOperationResponse>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(
-        _ step: AccountOperationStep, _ payload: AccountOperationPayload<Operation>, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> ObservationState {
-        .notYet
-    }
-
-    /// The committed request is resent as it is, with the `auth` it carries.
-    package func resumption(of step: AccountOperationStep) -> Resumption<AccountOperationStep> {
-        .resendCommittedBytes
     }
 
 }

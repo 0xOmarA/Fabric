@@ -7,7 +7,7 @@ import Synchronization
 /// work rows (DC 7.4): its one idempotent remote step creates a room keyed by the payload, so the fake server's
 /// room list shows the order the engine started the intents in, and its start order is whatever the test put on
 /// the board.
-struct RankedFetchKind: IntentKind {
+struct RankedFetchKind: ReplayableIntentKind {
     /// `test.rankedFetch`.
     static let id = IntentKindID("test.rankedFetch")
     /// Must succeed, like a gap fill.
@@ -53,28 +53,6 @@ struct RankedFetchKind: IntentKind {
         throws(StoreFailure) -> StepResult<CreateRoomStep, KeyPayload>
     {
         .succeeded
-    }
-
-    /// Every rejection is a failure.
-    func interpret(_ rejection: ErrorCode, at step: CreateRoomStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: the step is idempotent and confirmed by its response.
-    func verify(_ step: CreateRoomStep, _ payload: KeyPayload, trace: TraceID) async -> VerificationOutcome<String> {
-        .absent
-    }
-
-    /// Not observed.
-    func isObserved(_ step: CreateRoomStep, _ payload: KeyPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// Resent.
-    func resumption(of step: CreateRoomStep) -> Resumption<CreateRoomStep> {
-        .resendCommittedBytes
     }
 
     /// The board's ranking.

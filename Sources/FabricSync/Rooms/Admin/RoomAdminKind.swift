@@ -96,6 +96,8 @@ package struct RoomAdminKind: IntentKind {
     }
 
     /// The request.
+    ///
+    /// When a rejection can mean the effect already holds, read it back here. Rejections reaching the engine fail.
     package func runRemote(_ step: RoomAdminStep, _ payload: RoomAdminPayload, trace: TraceID) async throws(RemoteFailure) -> RoomAdminAnswer {
         try await requests.send(payload.command.action, trace: trace)
     }
@@ -109,12 +111,6 @@ package struct RoomAdminKind: IntentKind {
         case .upgraded(let replacement): .next(.settle, RoomAdminPayload(command: payload.command, stage: .upgraded(replacement)))
         case .replacedByOther(let replacement): .next(.settle, RoomAdminPayload(command: payload.command, stage: .replacedByOther(replacement)))
         }
-    }
-
-    /// A definitive rejection is a failure the user sees; the cases whose rejection can mean "already so" were
-    /// read back in `runRemote`.
-    package func interpret(_ rejection: ErrorCode, at step: RoomAdminStep) -> RejectionMeaning {
-        .failure
     }
 
     /// Reads the effect back (see `RoomAdminRequests.readBack`).

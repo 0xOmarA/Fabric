@@ -312,11 +312,6 @@ struct FixtureStepKind: IntentKind {
         return .next(held.done < held.hold ? .hold : .finish, held)
     }
 
-    /// Nothing is ever rejected.
-    func interpret(_ rejection: ErrorCode, at step: FixtureStepPhase) -> RejectionMeaning {
-        .failure
-    }
-
     /// A held step leaves nothing to read back.
     func verify(_ step: FixtureStepPhase, _ payload: FixtureStepState, trace: TraceID) async -> VerificationOutcome<FixtureStepHeld> {
         .absent

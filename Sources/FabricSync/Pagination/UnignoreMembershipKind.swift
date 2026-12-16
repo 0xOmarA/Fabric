@@ -31,7 +31,7 @@ package import FabricWork
 /// try kinds.register(UnignoreMembershipKind(sender: sender, account: key, kinds: registry, time: time, versions: stored))
 /// _ = try UnignoreMembershipKind.enqueue(bob, candidates: rooms, creator: creator, trace: trace, in: &txn)
 /// ```
-package struct UnignoreMembershipKind: IntentKind {
+package struct UnignoreMembershipKind: ReplayableIntentKind {
     /// `sync.unignoreMembership`.
     package static var id: IntentKindID { IntentKindID("sync.unignoreMembership") }
     /// The refetches it decides must happen eventually.
@@ -133,30 +133,6 @@ package struct UnignoreMembershipKind: IntentKind {
             let rest = payload.dropping(count)
             return rest.candidates.isEmpty ? .succeeded : .next(.check, rest)
         }
-    }
-
-    /// Never asked: refusals are answers of the reads.
-    package func interpret(_ rejection: ErrorCode, at step: UnignoreMembershipStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: the reads are confirmed by their responses.
-    package func verify(_ step: UnignoreMembershipStep, _ payload: UnignoreMembershipPayload, trace: TraceID) async
-        -> VerificationOutcome<UnignoreMembershipAnswer>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: UnignoreMembershipStep, _ payload: UnignoreMembershipPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// A read is simply sent again.
-    package func resumption(of step: UnignoreMembershipStep) -> Resumption<UnignoreMembershipStep> {
-        .resendCommittedBytes
     }
 
     /// Queues the refetch of each candidate.

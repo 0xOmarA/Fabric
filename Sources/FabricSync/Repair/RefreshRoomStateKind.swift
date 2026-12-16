@@ -23,7 +23,7 @@ package import FabricWork
 /// try kinds.register(RefreshRoomStateKind(steps: steps))
 /// _ = try RefreshRoomStateKind.enqueue(room, creator: IntentCreator(kinds: kinds), trace: trace, in: &txn)
 /// ```
-package struct RefreshRoomStateKind: IntentKind {
+package struct RefreshRoomStateKind: ReplayableIntentKind {
     /// `sync.refreshRoomState`.
     package static var id: IntentKindID { IntentKindID("sync.refreshRoomState") }
     /// Must eventually succeed: encryption recipients and names depend on complete state.
@@ -135,28 +135,6 @@ package struct RefreshRoomStateKind: IntentKind {
         case (.fetchState, _, _), (.capture, _, _), (.applyState, _, _), (.discardSpill, _, _):
             return .failed(.localFault)
         }
-    }
-
-    /// Never asked: `fetchState` returns definitive rejections as responses.
-    package func interpret(_ rejection: ErrorCode, at step: RefreshStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: the read is confirmed by its response.
-    package func verify(_ step: RefreshStep, _ payload: RefreshRoomStatePayload, trace: TraceID) async -> VerificationOutcome<RepairResponse> {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: RefreshStep, _ payload: RefreshRoomStatePayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The read is simply read again.
-    package func resumption(of step: RefreshStep) -> Resumption<RefreshStep> {
-        .resendCommittedBytes
     }
 }
 

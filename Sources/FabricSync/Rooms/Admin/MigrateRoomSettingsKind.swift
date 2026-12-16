@@ -129,11 +129,6 @@ package struct MigrateRoomSettingsKind: IntentKind {
     }
 
     /// Nothing remote.
-    package func interpret(_ rejection: ErrorCode, at step: MigrateRoomSettingsStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Nothing remote.
     package func verify(_ step: MigrateRoomSettingsStep, _ payload: MigrateRoomSettingsPayload, trace: TraceID) async
         -> VerificationOutcome<MigrateRoomSettingsAnswer>
     {

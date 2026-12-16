@@ -95,7 +95,7 @@ package enum HistoryFillLimitError: Error, Sendable, Equatable {
 /// ```swift
 /// try kinds.register(FillHistoryKind(controller: controller, readers: readers))
 /// ```
-package struct FillHistoryKind: IntentKind {
+package struct FillHistoryKind: ReplayableIntentKind {
     /// `sync.fillHistory`.
     package static let id = IntentKindID("sync.fillHistory")
     /// The reader waits for it, and it gives up.
@@ -121,6 +121,8 @@ package struct FillHistoryKind: IntentKind {
     }
 
     /// The demand's pages are requests, confirmed by their commits.
+    ///
+    /// Each attempt uses the gap's current tokens.
     package func placement(of step: FillHistoryStep) -> StepPlacement {
         .remote(.idempotent, .response)
     }
@@ -170,28 +172,6 @@ package struct FillHistoryKind: IntentKind {
         throws(StoreFailure) -> StepResult<FillHistoryStep, FillHistoryPayload>
     {
         .succeeded
-    }
-
-    /// Never asked: the controller records rejections on the gap.
-    package func interpret(_ rejection: ErrorCode, at step: FillHistoryStep) -> RejectionMeaning {
-        .failure
-    }
-
-    /// Never asked: each page is confirmed by its commit.
-    package func verify(_ step: FillHistoryStep, _ payload: FillHistoryPayload, trace: TraceID) async -> VerificationOutcome<FillHistoryResponse> {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: FillHistoryStep, _ payload: FillHistoryPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The demand is simply run again, from the gap's tokens then.
-    package func resumption(of step: FillHistoryStep) -> Resumption<FillHistoryStep> {
-        .resendCommittedBytes
     }
 
     /// A fill that gave up is removed, never kept failed for a Retry no one sees; the command's kept end says it failed.

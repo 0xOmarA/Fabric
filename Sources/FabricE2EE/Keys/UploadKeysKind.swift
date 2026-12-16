@@ -28,7 +28,7 @@ internal import os
 /// ```swift
 /// try kinds.register(UploadKeysKind(device: own, sender: coordinator, custody: mirror))
 /// ```
-package struct UploadKeysKind: IntentKind {
+package struct UploadKeysKind: ReplayableIntentKind {
     /// `e2ee.uploadKeys`.
     package static let id = IntentKindID("e2ee.uploadKeys")
     /// Keys must eventually be published.
@@ -237,25 +237,6 @@ package struct UploadKeysKind: IntentKind {
             "key upload refused (\(refusal.text, privacy: .public)), \(refusals, privacy: .public) in a row; a new batch follows in \(pause.components.seconds, privacy: .public) s"
         )
         return .nextAfter(.generate, UploadKeysPayload(purpose: purpose, stage: .planned, refusals: refusals), pause: pause)
-    }
-
-    /// Never asked: the upload is idempotent.
-    package func verify(_ step: UploadKeysStep, _ payload: UploadKeysPayload, trace: TraceID) async
-        -> VerificationOutcome<UploadKeysAnswer>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: UploadKeysStep, _ payload: UploadKeysPayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The frozen bytes are resent as they are.
-    package func resumption(of step: UploadKeysStep) -> Resumption<UploadKeysStep> {
-        .resendCommittedBytes
     }
 
     /// Plans and generates the batch for `purpose`, after `refusals` refused batches of this intent.

@@ -29,7 +29,7 @@ internal import os
 /// try kinds.register(SendToDeviceKind(device: own, sender: coordinator, custody: mirror, readers: readers))
 /// let ids = try outbox.sendEncrypted(type: roomKey, content: content, to: recipients, in: &txn)
 /// ```
-package struct SendToDeviceKind: IntentKind {
+package struct SendToDeviceKind: ReplayableIntentKind {
     /// `e2ee.sendToDevice`.
     package static let id = IntentKindID("e2ee.sendToDevice")
     /// Key shares must eventually arrive.
@@ -61,6 +61,8 @@ package struct SendToDeviceKind: IntentKind {
     }
 
     /// `freeze` commits the request; `send` is the idempotent `PUT`.
+    ///
+    /// On every attempt `runRemote` excludes devices that lost trust from the recipients of a secret or forwarded key.
     package func placement(of step: SendToDeviceStep) -> StepPlacement {
         switch step {
         case .freeze: .local(.freezesRequest)
@@ -199,26 +201,6 @@ package struct SendToDeviceKind: IntentKind {
     package func interpret(_ rejection: ErrorCode, at step: SendToDeviceStep) -> RejectionMeaning {
         Log.crypto.error("to-device request rejected: \(rejection.rawValue, privacy: .public)")
         return .failure
-    }
-
-    /// Never asked: the `PUT` is idempotent by transaction ID.
-    package func verify(_ step: SendToDeviceStep, _ payload: SendToDevicePayload, trace: TraceID) async
-        -> VerificationOutcome<ToDeviceDelivery>
-    {
-        .absent
-    }
-
-    /// Not an observation kind.
-    package func isObserved(_ step: SendToDeviceStep, _ payload: SendToDevicePayload, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> ObservationState
-    {
-        .notYet
-    }
-
-    /// The frozen bytes are resent as they are; a secret or forwarded key leaves out, at each attempt, the devices no
-    /// longer trusted (`runRemote`).
-    package func resumption(of step: SendToDeviceStep) -> Resumption<SendToDeviceStep> {
-        .resendCommittedBytes
     }
 
     /// `{"messages": {user: {device: content}}}` of plaintext messages, users and devices in the given order.
