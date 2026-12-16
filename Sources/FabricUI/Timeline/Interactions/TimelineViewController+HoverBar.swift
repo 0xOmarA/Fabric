@@ -664,29 +664,20 @@ extension TimelineViewController {
     /// scrolled into view and has a row view (the thread card's ⋯ opens the root's while the card shows its newest
     /// replies); nil when the row is not shown or offers nothing.
     package func messageMenu(of id: TimelineRowID) -> NSMenu? {
-        guard let model, let item = TimelineItem.row(id, in: displayed) else {
-            return nil
-        }
-        let actions = TimelineRowAction.available(for: item, in: rowContext)
-        let timeline = model.key
-        let menu =
-            MessageMenu.menu(of: actions, target: self, selector: #selector(itemMenuAction(_:))) { ItemMenuChoice(action: $0, item: item, timeline: timeline) }
-            ?? NSMenu()
-        addReceipts(to: menu, for: item)
-        return menu.items.isEmpty ? nil : menu
+        guard model != nil, let item = TimelineItem.row(id, in: displayed) else { return nil }
+        return rowMenu(for: item).menu()
     }
 
     /// The growth of `menu`, the message menu of the shown row `id` (`messageMenu(of:)`): it gains, as its last group,
     /// what the room's rules allow when they are read while it shows (DESIGN.md C65).
     func itemMenuGrowth(of id: TimelineRowID, menu: NSMenu) -> MessageMenuGrowth? {
-        guard let model, let item = displayed.first(where: { $0.id == id }) else {
-            return nil
-        }
-        let timeline = model.key
-        return MessageMenuGrowth(
-            item: id, menu: menu, offered: TimelineRowAction.available(for: item, in: rowContext), rulesRead: rowContext.room.rulesRead,
-            target: self, selector: #selector(itemMenuAction(_:))
-        ) { ItemMenuChoice(action: $0, item: item, timeline: timeline) }
+        guard model != nil, let item = displayed.first(where: { $0.id == id }) else { return nil }
+        return rowMenu(for: item).growth(of: menu)
+    }
+
+    /// An offscreen message has no row view, so this controller supplies its handler.
+    private func rowMenu(for item: TimelineItem) -> MessageMenu.Row {
+        MessageMenu.Row(item: item, context: rowContext) { [weak self] in self }
     }
 
     /// The room's rules were read while a message menu card shows: the menu gains what they allow (DESIGN.md C65).
@@ -856,16 +847,6 @@ extension TimelineViewController {
         open(.mention(.user(person.user)))
     }
 
-    /// An item of a menu `messageMenu(of:)` built was chosen.
-    /// It acts only while the timeline shows the conversation the menu was opened in: a menu that outlived it (opened in
-    /// one room, chosen after another took its place) does nothing rather than pair a message of one room with another.
-    @objc func itemMenuAction(_ sender: NSMenuItem) {
-        guard let choice = sender.representedObject as? ItemMenuChoice, model?.key == choice.timeline else {
-            return
-        }
-        perform(choice.action, on: choice.item)
-    }
-
     /// Return or Space on the selected message (3.8.5): Return on a thread root opens its thread in the thread card,
     /// Return and Space on an image or a video open it in the media viewer (C71), Space on other media opens it in its
     /// viewer; false for any other row, so Space types into the composer.
@@ -973,23 +954,6 @@ package enum PointerPlace: Equatable {
     case row(TimelineRowID)
     /// Neither: outside the list, or where no row is.
     case nothing
-}
-
-/// A message menu item's action, the item it acts on and the timeline the menu was opened in.
-private final class ItemMenuChoice: NSObject {
-    /// The action.
-    let action: TimelineRowAction
-    /// The item.
-    let item: TimelineItem
-    /// The timeline (account, room and thread) shown when the menu was built.
-    let timeline: TimelineKey
-
-    /// A choice of `action` on `item`, opened in `timeline`.
-    init(action: TimelineRowAction, item: TimelineItem, timeline: TimelineKey) {
-        self.action = action
-        self.item = item
-        self.timeline = timeline
-    }
 }
 
 extension TimelineViewController {

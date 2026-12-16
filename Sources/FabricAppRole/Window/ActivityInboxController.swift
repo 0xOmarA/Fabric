@@ -673,7 +673,6 @@ final class ActivityInboxController: ProgrammaticViewController {
             search = text
             changedQuery(keepingMatches: true)
         case .setDensity(let density): setDensity(density)
-        case .sort: showSort()
         case .reset: select(selected, keepingPage: true)
         case .retry:
             let retry = actionFailure?.retry
@@ -1225,13 +1224,6 @@ extension ActivityInboxController {
         rowMenu = MenuCard.show(menu, from: feed.settingsAnchor) { [weak self] _ in self?.rowMenu = nil }
     }
 
-    private func showSort() {
-        let menu = NSMenu()
-        add(L10n.activityInboxNewest(), to: menu, selected: !query.oldestFirst) { [weak self] in self?.sort(oldest: false) }
-        add(L10n.activityInboxOldest(), to: menu, selected: query.oldestFirst) { [weak self] in self?.sort(oldest: true) }
-        menu.popUp(positioning: nil, at: .zero, in: feed.sortAnchor)
-    }
-
     private func sort(oldest: Bool) {
         query.oldestFirst = oldest
         let label = tabs().first { $0.id == selected }?.title ?? L10n.activityInboxAll()
@@ -1439,7 +1431,7 @@ extension ActivityInboxController {
     }
 
     private func add(_ title: String, to menu: NSMenu, selected: Bool = false, action: @escaping () -> Void) {
-        menu.addItem(ActivityMenuAction.item(title, selected: selected, action: action))
+        menu.addItem(NSMenuItem(title: title, selected: selected, perform: action))
     }
 }
 
@@ -1495,31 +1487,11 @@ private final class ActivityViewNameController: ProgrammaticViewController {
     }
 }
 
-private final class ActivityMenuAction: NSObject {
-    private let perform: () -> Void
-
-    init(perform: @escaping () -> Void) {
-        self.perform = perform
-    }
-
-    @objc func pick() { perform() }
-
-    /// Keeps the action retained by this item and lets MenuCard use its native selection machinery.
-    static func item(_ title: String, selected: Bool = false, action: @escaping () -> Void) -> NSMenuItem {
-        let handler = ActivityMenuAction(perform: action)
-        let item = NSMenuItem(title: title, action: #selector(pick), keyEquivalent: "")
-        item.target = handler
-        item.representedObject = handler
-        item.state = selected ? .on : .off
-        return item
-    }
-}
-
 extension AccountSession {
     /// The thread header and Activity row offer the same account's follow choice.
     func activityThreadItem(root: EventId, room: RoomId, follows: Bool, onFailure: @escaping @MainActor () -> Void) -> NSMenuItem {
         let title = follows ? L10n.activityInboxUnfollowThread() : L10n.activityInboxFollowThread()
-        return ActivityMenuAction.item(title) { [weak self] in
+        return NSMenuItem(title: title) { [weak self] in
             guard let self else { return }
             let owner = surface.owner
             ui.spawn { _ in

@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -78,11 +79,7 @@ extension ThreadListViewController {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for (title, perform) in cardEntries(of: root) {
-            let target = ThreadsTabMenuTarget(perform)
-            let item = NSMenuItem(title: title, action: #selector(ThreadsTabMenuTarget.choose(_:)), keyEquivalent: "")
-            item.target = target
-            item.representedObject = target
-            menu.addItem(item)
+            menu.addItem(NSMenuItem(title: title, perform: perform))
         }
         return menu
     }
@@ -119,21 +116,5 @@ extension ThreadListViewController {
         case .head, .top, .more, .bottom: return cardMenu(of: rows[row].id.root)
         case .row, .reply, .gap: return nil
         }
-    }
-}
-
-/// A card menu item's action.
-private final class ThreadsTabMenuTarget: NSObject {
-    /// What the item does.
-    let perform: () -> Void
-
-    /// A target performing `perform`.
-    init(_ perform: @escaping () -> Void) {
-        self.perform = perform
-    }
-
-    /// Performs the item's action.
-    @objc func choose(_ sender: NSMenuItem) {
-        perform()
     }
 }

@@ -42,13 +42,13 @@ package enum DockMenuBuilder {
         case .header(let section):
             return NSMenuItem.sectionHeader(title: title(of: section))
         case .conversation(let conversation, let section, let subtitle):
-            let item = DockMenuTarget.item(title: conversation.name) {
+            let item = AccountPhotoMenuItem(title: conversation.name) {
                 actions.open(conversation.account, conversation.room, section)
             }
             item.subtitle = subtitle
             return item
         case .showAllMentions(.single(let account, let enabled)):
-            let item = DockMenuTarget.item(title: L10n.dockShowAllMentions()) {
+            let item = AccountPhotoMenuItem(title: L10n.dockShowAllMentions()) {
                 actions.showMentions(account)
             }
             item.isEnabled = enabled
@@ -59,7 +59,7 @@ package enum DockMenuBuilder {
             submenu.identifier = menuIdentifier
             submenu.autoenablesItems = false
             for choice in choices {
-                let account = DockMenuTarget.item(title: choice.name) {
+                let account = AccountPhotoMenuItem(title: choice.name) {
                     actions.showMentions(choice.account)
                 }
                 account.subtitle = choice.subtitle
@@ -77,7 +77,7 @@ package enum DockMenuBuilder {
             item.isEnabled = false
             return item
         case .newMessage(let enabled):
-            let item = DockMenuTarget.item(title: L10n.menuNewMessage()) {
+            let item = AccountPhotoMenuItem(title: L10n.menuNewMessage()) {
                 actions.newMessage()
             }
             item.isEnabled = enabled
@@ -128,32 +128,6 @@ package enum DockMenuAnnouncement {
             parts.append(L10n.dockDimmedAnnouncement())
         }
         return parts.joined(separator: ", ")
-    }
-}
-
-/// The target of one Dock menu item: it holds the item's action, and the item holds it as its represented object, so
-/// the target lives exactly as long as the item.
-final class DockMenuTarget: NSObject {
-    /// What choosing the item does.
-    private let action: () -> Void
-
-    /// A target running `action`.
-    private init(action: @escaping () -> Void) {
-        self.action = action
-    }
-
-    /// An enabled item titled `title` that runs `action` when chosen.
-    static func item(title: String, action: @escaping () -> Void) -> AccountPhotoMenuItem {
-        let target = DockMenuTarget(action: action)
-        let item = AccountPhotoMenuItem(title: title, action: #selector(choose(_:)), keyEquivalent: "")
-        item.target = target
-        item.representedObject = target
-        return item
-    }
-
-    /// The item was chosen.
-    @objc func choose(_ sender: NSMenuItem) {
-        action()
     }
 }
 

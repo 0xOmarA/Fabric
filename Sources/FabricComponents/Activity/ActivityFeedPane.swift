@@ -24,8 +24,6 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     package var addViewAnchor: NSView { addView }
     package var settingsAnchor: NSView { settings }
     package var rowActions: NSView { hoverBar }
-    package var sortAnchor: NSView { settings }
-    package var selectAnchor: NSView { select }
     package var surfaceFill: NSColor { style.surface }
 
     /// The page header the host supplies, drawn under the title row's controls and the tabs.
@@ -833,7 +831,6 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     @objc private func toggleUnreads() { onAction(.toggleUnreads) }
     @objc private func revealSearch() { focusSearch() }
     @objc private func resetQuery() { onAction(.reset) }
-    @objc private func openSort() { onAction(.sort) }
     @objc private func loadOlderMentions() { onAction(state.retryTitle == nil ? .loadOlderMentions : .retry) }
     @objc private func detailed() { onAction(.setDensity(.detailed)) }
     @objc private func dense() { onAction(.setDensity(.dense)) }

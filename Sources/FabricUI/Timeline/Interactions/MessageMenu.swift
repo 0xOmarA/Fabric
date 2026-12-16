@@ -114,9 +114,46 @@ nonisolated package enum MessageMenu {
         }
     }
 
-    /// The menu of `actions`, each item sending `selector` to `target` with its action boxed as the represented object.
+    /// A visible row or an offscreen message can open the same menu. Keep the original message and
+    /// conversation, but resolve the handler again at selection time because rows and controllers are reused.
     @MainActor
-    package static func menu(of actions: [TimelineRowAction], target: AnyObject, selector: Selector, box: (TimelineRowAction) -> Any) -> NSMenu? {
+    struct Row {
+        /// The message the user opened.
+        let item: TimelineItem
+        /// Its permissions and display context.
+        let context: TimelineRowContext
+        /// Finds the current handler without retaining the row or controller.
+        let handler: () -> (any TimelineRowHandling)?
+
+        /// A menu opened in one account, room or thread cannot act in another.
+        var perform: (TimelineRowAction) -> Void {
+            let timeline = handler()?.shownTimeline
+            return { [handler, item] action in
+                guard let current = handler(), current.shownTimeline == timeline else { return }
+                current.perform(action, on: item)
+            }
+        }
+
+        /// Append receipts even when the message has no ordinary actions.
+        func menu(leaving: Set<TimelineRowAction> = []) -> NSMenu? {
+            var actions = TimelineRowAction.available(for: item, in: context)
+            if !leaving.isEmpty { actions.removeAll(where: leaving.contains) }
+            let menu = MessageMenu.menu(of: actions, perform: perform) ?? NSMenu()
+            handler()?.addReceipts(to: menu, for: item)
+            return menu.items.isEmpty ? nil : menu
+        }
+
+        /// Include every initial offer when comparing with the new rules, even a choice displayed elsewhere.
+        func growth(of menu: NSMenu) -> MessageMenuGrowth {
+            MessageMenuGrowth(
+                item: item.id, menu: menu, offered: TimelineRowAction.available(for: item, in: context),
+                rulesRead: context.room.rulesRead, perform: perform)
+        }
+    }
+
+    /// The menu of the offered actions, in display order.
+    @MainActor
+    package static func menu(of actions: [TimelineRowAction], perform: @escaping (TimelineRowAction) -> Void) -> NSMenu? {
         let groups = groups(of: actions)
         guard !groups.isEmpty else {
             return nil
@@ -127,25 +164,23 @@ nonisolated package enum MessageMenu {
                 menu.addItem(.separator())
             }
             for entry in group {
-                menu.addItem(item(of: entry, target: target, selector: selector, box: box))
+                menu.addItem(item(of: entry, perform: perform))
             }
         }
         return menu
     }
 
-    /// The item of `entry`, sending `selector` to `target` with its action boxed as the represented object; a
-    /// destructive one drawn in red.
+    /// An action with its shortcut, icon and destructive styling.
     @MainActor
-    static func item(of entry: Entry, target: AnyObject?, selector: Selector, box: (TimelineRowAction) -> Any) -> NSMenuItem {
-        let item = styledItem(title: entry.title, symbol: entry.symbol, action: selector, key: entry.key)
+    static func item(of entry: Entry, perform: @escaping (TimelineRowAction) -> Void) -> NSMenuItem {
+        let item = styledItem(title: entry.title, symbol: entry.symbol, key: entry.key)
+        item.onChoose { [action = entry.action] in perform(action) }
         if let glyph = slackGlyph(of: entry.action) {
             item.image = MenuCard.glyphImage(glyph.image(side: glyphSide))
         } else if [.delete, .deleteUnsent].contains(entry.action) {
             item.image = nil
         }
         item.keyEquivalentModifierMask = entry.modifiers
-        item.target = target
-        item.representedObject = box(entry.action)
         if entry.destructive {
             item.identifier = MenuCard.destructive
             item.attributedTitle = NSAttributedString(string: entry.title, attributes: [.foregroundColor: FabricColor.color(.destructive), .font: font])
@@ -211,7 +246,7 @@ nonisolated package enum MessageMenu {
 /// it goes to the server, which decides, as every action does.
 ///
 /// ```swift
-/// let growth = MessageMenuGrowth(item: id, menu: menu, offered: actions, rulesRead: context.room.rulesRead, target: self, selector: #selector(act(_:))) { $0 }
+/// let growth = MessageMenuGrowth(item: id, menu: menu, offered: actions, rulesRead: context.room.rulesRead, perform: perform)
 /// growth.rulesArrived(offering: TimelineRowAction.available(for: item, in: newContext))   // the timeline, as the rules land
 /// ```
 @MainActor
@@ -224,26 +259,19 @@ package final class MessageMenuGrowth {
     package private(set) var offered: [TimelineRowAction]
     /// Whether the room's rules were known when the menu offered what it offers.
     package private(set) var rulesRead: Bool
-    /// Where the menu's items send their action.
-    private weak var target: AnyObject?
-    /// The action's selector.
-    private let selector: Selector
-    /// The represented object of an action's item.
-    private let box: (TimelineRowAction) -> Any
+    /// The same dispatch used by the items present when the menu opened.
+    private let perform: (TimelineRowAction) -> Void
 
-    /// The growth of `menu`, the menu of `item` offering `offered`, opened with the room's rules read or not; items it
-    /// gains send `selector` to `target` with `box`'s object, as the menu's own items do.
+    /// Keeps the open menu and its initial offers until the room's rules arrive.
     package init(
-        item: TimelineRowID, menu: NSMenu, offered: [TimelineRowAction], rulesRead: Bool, target: AnyObject?, selector: Selector,
-        box: @escaping (TimelineRowAction) -> Any
+        item: TimelineRowID, menu: NSMenu, offered: [TimelineRowAction], rulesRead: Bool,
+        perform: @escaping (TimelineRowAction) -> Void
     ) {
         self.item = item
         self.menu = menu
         self.offered = offered
         self.rulesRead = rulesRead
-        self.target = target
-        self.selector = selector
-        self.box = box
+        self.perform = perform
     }
 
     /// The room's rules were read, and the row now offers `now`: a menu opened before them adds what they allow as its
@@ -262,9 +290,10 @@ package final class MessageMenuGrowth {
             menu.addItem(.separator())
         }
         for entry in gained {
-            menu.addItem(MessageMenu.item(of: entry, target: target, selector: selector, box: box))
+            menu.addItem(MessageMenu.item(of: entry, perform: perform))
         }
-        offered += gained.map(\.action)
-        return gained.map(\.action)
+        let actions = gained.map(\.action)
+        offered += actions
+        return actions
     }
 }

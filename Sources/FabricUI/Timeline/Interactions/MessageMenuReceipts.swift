@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -140,11 +141,8 @@ package final class MessageMenuReceipts {
             // (never a dim disabled one), its reason under it, and choosing it starts verifying this Mac (the critic's A125).
             if case .sentFromUnverifiedMac = person.reason {
                 let words = Self.words(of: person)
-                let target = VerifyThisMacTarget(perform: verifyThisMac)
-                let item = MessageMenu.styledItem(title: words.title, symbol: .exclamationmarkShield, action: #selector(VerifyThisMacTarget.choose(_:)))
-                item.target = target
-                // The menu holds its items, and an item holds its target only weakly: the represented object keeps it.
-                item.representedObject = target
+                let item = MessageMenu.styledItem(title: words.title, symbol: .exclamationmarkShield)
+                if let verifyThisMac { item.onChoose(verifyThisMac) }
                 item.subtitle = words.fix
                 item.isEnabled = verifyThisMac != nil
                 item.setAccessibilityLabel(words.title + ". " + words.fix)
@@ -478,21 +476,5 @@ package final class SeenByShowAll: NSObject {
         self.sender = sender
         self.action = action
         self.target = target
-    }
-}
-
-/// What the message menu's row about a message sent from this unverified Mac does when chosen: starts verifying this Mac.
-package final class VerifyThisMacTarget: NSObject {
-    /// The start of the verification; nil leaves the row informative only.
-    private let perform: (() -> Void)?
-
-    /// A target that runs `perform`.
-    package init(perform: (() -> Void)?) {
-        self.perform = perform
-    }
-
-    /// The row was chosen.
-    @objc package func choose(_ sender: Any?) {
-        perform?()
     }
 }

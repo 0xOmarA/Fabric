@@ -64,13 +64,13 @@ struct MessageMenuGrowthTests {
         TimelineRowAction.available(for: item, capabilities: .member, room: room)
     }
 
-    /// The menu of `item` opened under `room`, and its growth, its items sending to `target`.
-    static func open(_ item: TimelineItem, under room: RowRoomCapabilities, target: MenuTarget) throws -> MessageMenuGrowth {
+    /// Initial and late-arriving actions dispatch through the same menu.
+    static func open(
+        _ item: TimelineItem, under room: RowRoomCapabilities, perform: @escaping (TimelineRowAction) -> Void = { _ in }
+    ) throws -> MessageMenuGrowth {
         let offered = actions(of: item, under: room)
-        let menu = try #require(MessageMenu.menu(of: offered, target: target, selector: #selector(MenuTarget.act(_:))) { $0 })
-        return MessageMenuGrowth(
-            item: item.id, menu: menu, offered: offered, rulesRead: room.rulesRead, target: target, selector: #selector(MenuTarget.act(_:))
-        ) { $0 }
+        let menu = try #require(MessageMenu.menu(of: offered, perform: perform))
+        return MessageMenuGrowth(item: item.id, menu: menu, offered: offered, rulesRead: room.rulesRead, perform: perform)
     }
 
     /// The menu's rows as they read: a title, or "—" for a separator.
@@ -84,15 +84,15 @@ struct MessageMenuGrowthTests {
     @Test func aMenuOpenWhenTheRulesArriveGainsWhatTheyAllowLastAndInOrder() async throws {
         // Arrange
         let item = try Self.message("$mine:example.org", from: Self.me)
-        let target = MenuTarget()
-        let growth = try Self.open(item, under: .notRead, target: target)
+        var chosen: [TimelineRowAction] = []
+        let growth = try Self.open(item, under: .notRead) { chosen.append($0) }
         let before = Self.rows(growth.menu)
 
         // Act
         let gained = growth.rulesArrived(offering: Self.actions(of: item, under: try Self.moderator()))
         let after = Self.rows(growth.menu)
         let delete = try #require(growth.menu.items.last)
-        _ = (delete.target as? MenuTarget)?.act(delete)
+        growth.menu.performActionForItem(at: growth.menu.index(of: delete))
 
         // Assert
         #expect(!before.contains(L10n.messageMenuDelete()) && !before.contains(L10n.messageMenuPin()))
@@ -100,7 +100,7 @@ struct MessageMenuGrowthTests {
         #expect(Array(after.prefix(before.count)) == before)
         #expect(Array(after.dropFirst(before.count)) == ["—", L10n.messageMenuPin(), L10n.messageMenuDelete()])
         #expect(delete.identifier == MenuCard.destructive)
-        #expect(target.chosen == [.delete])
+        #expect(chosen == [.delete])
     }
 
     /// A moderator's menu on another person's message, opened before the rules were read, gains Delete (the removal a
@@ -108,7 +108,7 @@ struct MessageMenuGrowthTests {
     @Test func aModeratorsMenuOnAnotherPersonsMessageGainsDeleteWhenTheRulesArrive() async throws {
         // Arrange
         let item = try Self.message("$theirs:example.org", from: Self.alice)
-        let growth = try Self.open(item, under: .notRead, target: MenuTarget())
+        let growth = try Self.open(item, under: .notRead)
         let before = Self.rows(growth.menu)
 
         // Act
@@ -125,7 +125,7 @@ struct MessageMenuGrowthTests {
     @Test func aMenuOpenedWithTheRulesReadGainsNothing() async throws {
         // Arrange
         let item = try Self.message("$mine:example.org", from: Self.me)
-        let growth = try Self.open(item, under: try Self.refusing(), target: MenuTarget())
+        let growth = try Self.open(item, under: try Self.refusing())
         let before = Self.rows(growth.menu)
 
         // Act
@@ -142,7 +142,7 @@ struct MessageMenuGrowthTests {
     @Test func rulesThatRefuseAddNothing() async throws {
         // Arrange
         let item = try Self.message("$mine:example.org", from: Self.me)
-        let growth = try Self.open(item, under: .notRead, target: MenuTarget())
+        let growth = try Self.open(item, under: .notRead)
         let before = Self.rows(growth.menu)
 
         // Act
@@ -225,20 +225,6 @@ extension MessageMenuGrowthTests {
         #expect(!before.contains(L10n.messageMenuDelete()))
         #expect(Array(after.prefix(before.count)) == before)
         #expect(after.last == L10n.messageMenuDelete())
-    }
-}
-
-/// Where a test menu's items send their action.
-@MainActor
-final class MenuTarget: NSObject {
-    /// The actions chosen, in order.
-    private(set) var chosen: [TimelineRowAction] = []
-
-    /// Records the item's action.
-    @objc func act(_ sender: NSMenuItem) {
-        if let action = sender.representedObject as? TimelineRowAction {
-            chosen.append(action)
-        }
     }
 }
 

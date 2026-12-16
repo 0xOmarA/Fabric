@@ -1616,14 +1616,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         if let fixes = fixMenu {
             return fixes
         }
-        let actions = TimelineRowAction.available(for: configuration.item, in: configuration.context).filter { !leaving.contains($0) }
-        let item = configuration.item
-        let timeline = configuration.handler?.shownTimeline
-        let menu =
-            MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0, item: item, timeline: timeline) }
-            ?? NSMenu()
-        configuration.handler?.addReceipts(to: menu, for: configuration.item)
-        return menu.items.isEmpty ? nil : menu
+        return rowMenu(for: configuration).menu(leaving: leaving)
     }
 
     /// The growth of `menu`, this row's message menu (`messageMenu()`): it gains, as its last group, what the room's
@@ -1632,12 +1625,12 @@ package final class TimelineRowView: TranscriptRowChrome {
         guard let configuration, fixMenu == nil else {
             return nil
         }
-        let item = configuration.item
-        let timeline = configuration.handler?.shownTimeline
-        return MessageMenuGrowth(
-            item: item.id, menu: menu, offered: TimelineRowAction.available(for: item, in: configuration.context),
-            rulesRead: configuration.context.room.rulesRead, target: self, selector: #selector(menuAction(_:))
-        ) { TimelineMenuAction(action: $0, item: item, timeline: timeline) }
+        return rowMenu(for: configuration).growth(of: menu)
+    }
+
+    /// Resolve the live handler weakly so the row never owns its controller through an open menu.
+    private func rowMenu(for configuration: TimelineRowConfiguration) -> MessageMenu.Row {
+        MessageMenu.Row(item: configuration.item, context: configuration.context) { [weak self] in self?.configuration?.handler }
     }
 
     /// Whether the row has a message menu: an unsent message's fix menu, or any action on the item. Asked when an
@@ -1660,10 +1653,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// A menu item that performs `action` on the row.
     private func menuItem(for action: TimelineRowAction) -> NSMenuItem {
         let title = configuration.map { SendingFixes.title(of: action, on: $0.item) } ?? action.title
-        let entry = NSMenuItem(title: title, action: #selector(menuAction(_:)), keyEquivalent: "")
-        entry.target = self
-        entry.representedObject = configuration.map { TimelineMenuAction(action: action, item: $0.item, timeline: $0.handler?.shownTimeline) }
-        return entry
+        let perform = configuration.map { rowMenu(for: $0).perform }
+        return NSMenuItem(title: title) { perform?(action) }
     }
 
     /// The row's label, built when an assistive application asks; a picture still on its placeholder ends it with
@@ -2168,16 +2159,6 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 2), in: button)
     }
-
-    /// A menu entry was chosen: it acts on the message it was built for, and only while the timeline still shows the
-    /// conversation it was built in. A menu card left open while another conversation took the timeline's place (or while
-    /// this row view was reused for another message) never pairs its message with the room shown now.
-    @objc private func menuAction(_ sender: NSMenuItem) {
-        guard let chosen = sender.representedObject as? TimelineMenuAction, let handler = configuration?.handler, handler.shownTimeline == chosen.timeline else {
-            return
-        }
-        handler.perform(chosen.action, on: chosen.item)
-    }
 }
 
 /// Everything a row shows: the item, its text and image, the row context and where its actions go.
@@ -2450,23 +2431,6 @@ extension TimelineRowView: NSMenuDelegate {
             configuration?.handler?.messageMenuClosed(contextGrowth)
             self.contextGrowth = nil
         }
-    }
-}
-
-/// A context-menu entry's action, boxed for `representedObject`.
-private final class TimelineMenuAction: NSObject {
-    /// The action.
-    let action: TimelineRowAction
-    /// The message it acts on.
-    let item: TimelineItem
-    /// The timeline shown when the menu was built (nil for a handler that shows none).
-    let timeline: TimelineKey?
-
-    /// A box of `action` on `item`, built while `timeline` showed.
-    init(action: TimelineRowAction, item: TimelineItem, timeline: TimelineKey?) {
-        self.action = action
-        self.item = item
-        self.timeline = timeline
     }
 }
 

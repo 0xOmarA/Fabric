@@ -193,7 +193,6 @@ nonisolated package enum ActivityFeedAction: Equatable, Sendable {
     case toggleUnreads
     case search(String)
     case setDensity(ActivityFeedDensity)
-    case sort
     case reset
     case retry
     case open(String)

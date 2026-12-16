@@ -42,23 +42,22 @@ struct UnreadableMenuRowsTests {
 
     /// The same row with a way to verify (the critic's A125): an ordinary working item, drawn in the menu's ink rather than
     /// dimmed, whose choice starts verifying this Mac.
-    @Test func theUnverifiedMacRowIsAWorkingItemThatStartsVerifying() {
+    @Test func theUnverifiedMacRowIsAWorkingItemThatStartsVerifying() throws {
         // Arrange
         var verifies = 0
         let people = [Self.person("me", .sentFromUnverifiedMac)]
 
         // Act
         let rows = MessageMenuReceipts.rows(of: people) { verifies += 1 }
-        let row = rows.first
-        let target = row?.target as? VerifyThisMacTarget
-        target?.choose(row)
+        let row = try #require(rows.first)
+        let menu = NSMenu()
+        menu.addItem(row)
+        menu.performActionForItem(at: 0)
 
         // Assert
         #expect(rows.count == 1, "the account itself is never counted as one more person: \(rows.map(\.title))")
-        #expect(row?.isEnabled == true)
-        #expect(row?.action == #selector(VerifyThisMacTarget.choose(_:)))
-        #expect(target != nil)
-        #expect(row.map { Self.plain($0.title) } == "Some people may not see this message")
+        #expect(row.isEnabled)
+        #expect(Self.plain(row.title) == "Some people may not see this message")
         #expect(verifies == 1)
     }
 

@@ -302,7 +302,7 @@ struct MessageActionsTests {
 
         // Act
         let groups = MessageMenu.groups(of: actions)
-        let menu = try #require(MessageMenu.menu(of: actions, target: NSObject(), selector: #selector(NSObject.copy)) { $0 })
+        let menu = try #require(MessageMenu.menu(of: actions) { _ in })
         let items = menu.items.filter { !$0.isSeparatorItem }
 
         // Assert

@@ -11,17 +11,18 @@ struct SelectTests {
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func commandSelectClearsPressAndKeepsItsSpokenValue(appearance: ComponentGalleryAppearance) throws {
         // Arrange
-        let menu = CommandMenu([.command(NativeMenuCommand(id: "everyone", title: "Everyone", isSelected: true) {})])
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem(title: "Everyone", selected: true) {})
         let title = NSTextField(labelWithString: "")
         title.font = .systemFont(ofSize: 15)
-        let select = CommandSelectView(choice: "Everyone", choices: menu.native, label: "Audience", title: title, glyph: nil) { _, state in
+        let select = CommandSelectView(choice: "Everyone", choices: menu, label: "Audience", title: title, glyph: nil) { _, state in
             SelectColours(fill: state == .pressed ? .red : .blue, edge: .black, ink: .white)
         }
         var presentations = 0
         var pressFill: CGColor?
         var menuOrigin: CGPoint?
         select.menuPresenter = { native, point, view in
-            if native === menu.native && view === select {
+            if native === menu && view === select {
                 presentations += 1
             }
             pressFill = select.layer?.backgroundColor
@@ -87,30 +88,32 @@ struct SelectTests {
         #expect(popups == 0 && select.committedChoice == "Everyone")
     }
 
-    /// A disabled, replaced or incorrectly indexed menu command fails without entering AppKit's tracking loop.
-    @Test func menuRebindsItsSelectionAndAvailableActions() throws {
+    /// A reused native item must keep its current handler alive, release the previous one and honour disabled state.
+    @Test func aReboundItemOnlyRunsItsCurrentEnabledAction() throws {
         // Arrange
-        let actions = MenuTestActions()
-        let model = CommandMenu([
-            .command(NativeMenuCommand(id: "edit", title: "Edit", key: "e", isSelected: true) { actions.edit() }),
-            .separator,
-            .submenu(title: "More", entries: [.command(NativeMenuCommand(id: "remove", title: "Remove", perform: nil))]),
-        ])
+        let app = NSApplication.shared
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        var chosen: [String] = []
+        let item = NSMenuItem(title: "Move") { chosen.append("original") }
+        menu.addItem(item)
+        weak var original: AnyObject?
 
         // Act
-        let edit = try #require(model.native.items.first)
-        let remove = try #require(model.native.items.last?.submenu?.items.first)
-        let action = try #require(edit.action)
-        let invoked = NSApplication.shared.sendAction(action, to: edit.target, from: edit)
-        model.show([.command(NativeMenuCommand(id: "remove", title: "Remove") { actions.remove() })])
-        let newRemove = try #require(model.native.items.first)
+        autoreleasepool {
+            original = item.target
+            menu.performActionForItem(at: 0)
+            item.onChoose { chosen.append("replacement") }
+        }
+        menu.performActionForItem(at: 0)
+        item.isEnabled = false
+        let action = try #require(item.action)
+        let dispatched = app.sendAction(action, to: item.target, from: item)
 
         // Assert
-        #expect(edit.state == .on && edit.keyEquivalent == "e" && edit.identifier?.rawValue == "edit")
-        #expect(!remove.isEnabled && remove.target == nil)
-        #expect(invoked && actions.values == ["Edit"])
-        #expect(newRemove.isEnabled && newRemove.state == .off && newRemove.identifier?.rawValue == "remove")
-        #expect(model.native.numberOfItems == 1)
+        #expect(dispatched)
+        #expect(original == nil)
+        #expect(chosen == ["original", "replacement"])
     }
 
     /// Reads a pixel away from the title or symbol.
@@ -125,17 +128,4 @@ struct SelectTests {
         try #require(offset + 4 <= data.count)
         return Array(data[offset..<(offset + 4)])
     }
-}
-
-/// Records commands invoked through AppKit without retaining a popup.
-@MainActor
-private final class MenuTestActions {
-    /// The commands invoked in order.
-    private(set) var values: [String] = []
-
-    /// Records the edit command.
-    func edit() { values.append("Edit") }
-
-    /// Records the remove command.
-    func remove() { values.append("Remove") }
 }

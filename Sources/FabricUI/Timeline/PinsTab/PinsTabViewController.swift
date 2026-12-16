@@ -508,13 +508,7 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
     package func menu(of event: EventId, follow: NSMenuItem? = nil) -> NSMenu {
         let actions = actions(of: event)
         let performs = Dictionary(actions.map { ($0.action, $0.perform) }, uniquingKeysWith: { first, _ in first })
-        let menu =
-            MessageMenu.menu(of: actions.map(\.action), target: self, selector: #selector(PinMenuTarget.choose(_:))) { action in
-                PinMenuTarget(performs[action] ?? {})
-            } ?? NSMenu()
-        for item in menu.items {
-            item.target = item.representedObject as? PinMenuTarget
-        }
+        let menu = MessageMenu.menu(of: actions.map(\.action)) { performs[$0]?() } ?? NSMenu()
         if let follow {
             MessageMenu.insertReplies(follow, in: menu)
         }
@@ -828,21 +822,5 @@ package final class PinCardView: KeyViewLeaf {
         default:
             super.keyDown(with: event)
         }
-    }
-}
-
-/// A menu item's action.
-private final class PinMenuTarget: NSObject {
-    /// What the item does.
-    let perform: () -> Void
-
-    /// A target performing `perform`.
-    init(_ perform: @escaping () -> Void) {
-        self.perform = perform
-    }
-
-    /// Performs the item's action.
-    @objc func choose(_ sender: NSMenuItem) {
-        perform()
     }
 }
