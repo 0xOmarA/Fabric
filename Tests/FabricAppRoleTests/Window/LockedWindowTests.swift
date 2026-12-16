@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricUI
 import Foundation
 import Testing
@@ -31,7 +32,7 @@ struct LockedWindowTests {
         // Arrange
         let first = try RoomId("!room0:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2, messages: 2) { scene, account in
-            let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
+            let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
             try await agent.storeLock(AccountLock(reason: UserText(Self.reason)), for: account.key)
             try await scene.select(first, of: account.key)
             let body = RestrictionSurfaceCompositionTests.lockedBody(reason: Self.reason)
@@ -255,7 +256,7 @@ struct LockedWindowTests {
         let before = window.lockedSlots.state
         let paths = open.scene.paths
         let agent = try await open.scene.settled(throwing: {
-            try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: NoProcessSignals())
+            try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
         })
 
         // Act
@@ -419,16 +420,5 @@ struct LockedWindowTests {
             window.sidebar.view.subviews.contains { $0 === views.sidebar } && !views.sidebar.isHiddenOrHasHiddenAncestor,
             window.pane.view.subviews.contains { $0 === views.pane } && !views.pane.isHiddenOrHasHiddenAncestor,
         ]
-    }
-}
-
-/// Signals that go nowhere: the agent's registry in a test that has no agent process.
-private struct NoProcessSignals: ProcessSignals {
-    /// Drops `signal`.
-    func post(_ signal: ProcessSignal) {}
-
-    /// No other process.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
     }
 }

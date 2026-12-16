@@ -4,6 +4,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import Foundation
 import Testing
@@ -74,14 +75,14 @@ struct SignOutEndsTheSessionTests {
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
         await fixture.time.settle()
-        let postsWhileSending = fixture.signals.signals.count
+        let postsWhileSending = fixture.signals.posted.count
         let listedWhileSending = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user)
 
         // Act
         sent.open()
         await fixture.time.settle()
         let listedWhileOffline = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user)
-        let postedByTheFailure = Array(fixture.signals.signals.dropFirst(postsWhileSending))
+        let postedByTheFailure = Array(fixture.signals.posted.dropFirst(postsWhileSending))
         await fixture.time.advance(by: .seconds(2))
         let progress = await resuming.value
 

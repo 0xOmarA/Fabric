@@ -3,6 +3,7 @@ import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import Testing
 

@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Testing
 
 /// An agent host that only observes an account the app host owns ends when told to quit (agent access 17.3; backbone
@@ -21,7 +22,7 @@ struct ObservingAgentQuitTests {
     func agentHostObservingTheAppsAccountExitsOnQuit(_ serving: AgentHostServing) async throws {
         try await ProcessRig.with { rig in
             // Arrange
-            let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+            let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
             try await preferences.setAgentAccess(.on)
             let app = try await rig.launch(.app)
             let alice = try await rig.signIn("alice", through: app)

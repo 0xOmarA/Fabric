@@ -5,6 +5,7 @@ import FabricCore
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
@@ -75,8 +76,8 @@ private struct LockRig {
     /// A registry with an active account.
     static func make() async throws -> LockRig {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "stored-locks"))
-        let registry = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: RecordedPlatform())
-        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedPlatform())
+        let registry = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: RecordedSignals())
+        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let row = try await app.create(
             NewRegistration(

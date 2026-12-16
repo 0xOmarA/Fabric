@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Synchronization
 import Testing
@@ -167,7 +168,7 @@ enum AccessLoadReportRun {
         _ body: @escaping @Sendable (SystemScenario, SystemHost, [MCPClientPeer], Baseline<Value>) async throws -> Result
     ) async throws -> Result {
         try await SystemScenario.with { scenario in
-            let preferences = try await DevicePreferences.open(FabricPaths(root: scenario.root), profile: .host, signals: SilentSignals())
+            let preferences = try await DevicePreferences.open(FabricPaths(root: scenario.root), profile: .host, signals: LocalOnlySignals())
             try await preferences.setAgentAccess(.on)
             let agent = try await scenario.launch(.agent, arguments: IdleAccess.on.arguments + (lifted ? ["--rate-limits", "lifted"] : []))
             let account = try await scenario.signIn("alice", through: agent)

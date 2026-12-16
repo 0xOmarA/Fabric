@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
 import FabricWork
 import Foundation
 import Synchronization

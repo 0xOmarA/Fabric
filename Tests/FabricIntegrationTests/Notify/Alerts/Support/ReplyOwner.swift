@@ -8,6 +8,7 @@ import FabricStore
 import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestStore
 import FabricTestTime
 import FabricVoIP
 import FabricWork
@@ -97,7 +98,7 @@ enum ReplyOwner {
         try pipeline.register(into: &handlers, kinds: kinds)
         try handlers.register(PinCommandHandler(release: BlockedSendRelease(context: encryptionContext, kinds: kinds)))
         let inbox = try await InboxWriter.open(fixture.store.paths, profile: ConnectionProfile(.app), sealing: fixture.keys, modules: .inbox)
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: net.account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: net.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
         return SendOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,

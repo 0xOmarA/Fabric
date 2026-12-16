@@ -55,17 +55,3 @@ package final class LoopbackSignals: ProcessSignals {
         }
     }
 }
-
-/// Signals that reach no other process (a test host's single process, and tests).
-package struct LocalOnlySignals: ProcessSignals {
-    /// The signals.
-    package init() {}
-
-    /// Drops the post (the loopback delivers it locally).
-    package func post(_ signal: ProcessSignal) {}
-
-    /// No signals from other processes.
-    package func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
-    }
-}

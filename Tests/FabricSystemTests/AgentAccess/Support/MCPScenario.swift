@@ -5,6 +5,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestStore
 import FabricWork
 import Foundation
 import Synchronization
@@ -90,7 +91,7 @@ final class MCPScenario: Sendable {
             if let second {
                 rig.addServer(named: second.serverName, second)
             }
-            let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+            let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
             try await preferences.setAgentAccess(.on)
             let agent: ProcessRigHost
             let world: StandardWorld
@@ -568,7 +569,7 @@ final class MCPScenario: Sendable {
 
     /// Writes this Mac's background-delivery preference into the rig's `registry.sqlite` as the app's Settings pane does.
     func writeBackgroundDelivery(_ preference: BackgroundDeliveryPreference) async throws {
-        let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+        let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
         try await preferences.setBackgroundDelivery(preference)
     }
 
@@ -954,19 +955,6 @@ struct StepSheetReading: Sendable, Equatable {
 struct RequestMark: Sendable {
     /// The next log index of each host's listener.
     let byHost: [String: Int]
-}
-
-/// Signals nobody hears: a scenario writes a device preference as the app would, before any host listens.
-final class SilentSignals: ProcessSignals {
-    /// Posts nothing.
-    func post(_ signal: FabricStore.ProcessSignal) {}
-
-    /// Nothing arrives.
-    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
-        let pair = TrackedStream.makeStream(of: FabricStore.ProcessSignal.self)
-        pair.continuation.finish()
-        return pair.stream
-    }
 }
 
 /// How a test's grant is stored: as this build writes it, or in the options' first form, as a build before the six asks

@@ -6,6 +6,7 @@ import FabricPlatform
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricWork
 import Testing
 

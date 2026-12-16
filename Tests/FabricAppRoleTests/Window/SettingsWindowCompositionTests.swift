@@ -11,6 +11,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTextLayout
 import FabricUI
 import FabricVoIP

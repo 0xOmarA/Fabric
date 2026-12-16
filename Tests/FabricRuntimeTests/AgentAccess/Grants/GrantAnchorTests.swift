@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricWork
 import Testing
 

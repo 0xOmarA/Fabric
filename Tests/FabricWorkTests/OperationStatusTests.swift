@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 @testable import FabricWork
 import Synchronization
@@ -281,7 +282,7 @@ struct StatusRig {
         let owner = try await fixture.owner()
         let inbox = try await fixture.inbox()
         let kinds = try TestRegistry.kinds(server: FakeServer())
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let importer = CommandImporter(
             inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds), time: ManualTimeSource().timeSource, pageSize: try ImportPageSize(pageSize))
         let registered = try RegisteredKinds([KindRegistration(SendCommand.self, intentKinds: [SendKind.id]), KindRegistration(WithdrawCommand.self, intentKinds: [])])

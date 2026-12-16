@@ -2,6 +2,7 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Testing
@@ -146,7 +147,7 @@ struct MarkerCommandsOverEngine {
         try MarkerImport(account: LocalEngine.me, kinds: kinds).register(into: &handlers)
         let inbox = try await InboxWriter.open(local.fixture.store.paths, profile: ConnectionProfile(.app), sealing: local.fixture.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: local.fixture.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: local.fixture.store.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let importer = CommandImporter(inbox: inbox, writer: local.writer, handlers: handlers, time: local.time.timeSource)
         return MarkerCommandsOverEngine(local: local, submitter: submitter, importer: importer)
     }

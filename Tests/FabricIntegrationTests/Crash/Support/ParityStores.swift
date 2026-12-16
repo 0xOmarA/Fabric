@@ -84,7 +84,7 @@ enum ParityStore: String, Sendable, CaseIterable {
         let inbox = try await InboxWriter.open(
             try ParityAccount.location(root).paths, profile: .app, sealing: try ParityKeys(), modules: .inbox)
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: try ParityAccount.key(), role: .app, signals: ParitySignals(),
+            inbox: inbox, account: try ParityAccount.key(), role: .app, signals: LocalOnlySignals(),
             localImports: ImportTrigger())
         for command in try ParityAccount.sends() {
             _ = try await submitter.submit(command)
@@ -95,7 +95,7 @@ enum ParityStore: String, Sendable, CaseIterable {
     /// (`active`), the write in flight at the kill.
     private static func createTwoAccounts(_ root: URL) async throws {
         let registry = try await AccountRegistry.open(
-            FabricPaths(root: root), writer: .app, profile: .app, signals: ParitySignals())
+            FabricPaths(root: root), writer: .app, profile: .app, signals: LocalOnlySignals())
         let first = try await registry.create(try ParityAccount.registration(.first))
         let storing = try await registry.transition(first.key, from: first.sequence, to: .creating(.creatingStore))
         guard case .applied(let creatingStore) = storing else {
@@ -209,17 +209,6 @@ final class ParityKeys: SealingKeyProvider {
     /// The key.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
-    }
-}
-
-/// Signals that go nowhere: no other process listens in these tests.
-struct ParitySignals: ProcessSignals {
-    /// Drops the signal.
-    func post(_ signal: ProcessSignal) {}
-
-    /// No signals arrive.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
     }
 }
 

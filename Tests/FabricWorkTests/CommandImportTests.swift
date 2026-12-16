@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Testing
@@ -17,7 +18,7 @@ import Testing
         let origin = try originCase.origin()
         let submitter = InboxCommandSubmitter(
             inbox: try await fixture.inbox(role: .agent), account: fixture.account, role: .agent,
-            signals: SilentSignals(), localImports: ImportTrigger())
+            signals: LocalOnlySignals(), localImports: ImportTrigger())
         let room = try TestRooms.r()
         let command = try Command(
             SendCommand(room: room, body: "reply", txnId: .generate()), lane: .serial(.room(room)), origin: origin)
@@ -47,7 +48,7 @@ import Testing
         let fixture = try await WorkFixture.fresh()
         let origin = try OriginCase.agentAccess.origin()
         let inbox = try await fixture.inbox()
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: fixture.account, role: .agent, signals: SilentSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: fixture.account, role: .agent, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let room = try TestRooms.r()
         let blocker = try Command(FutureCommand(room: room, body: "holds the lane"), lane: .serial(.room(room)), origin: .ui)
         let withdrawn = try Command(SendCommand(room: room, body: "withdrawn", txnId: .generate()), lane: .serial(.room(room)), origin: origin)
@@ -87,7 +88,7 @@ import Testing
         let roomS = try TestRooms.s()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let future = try Command(FutureCommand(room: roomR, body: "future"), lane: .serial(.room(roomR)), origin: .ui)
         let sendR = try Command(
             SendCommand(room: roomR, body: "after future", txnId: .generate()), lane: .serial(.room(roomR)), origin: .ui)
@@ -133,7 +134,7 @@ import Testing
         let time = ManualTimeSource()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let room = try TestRooms.r()
         let send = try Command(
             SendCommand(room: room, body: "once", txnId: .generate()), lane: .serial(.room(room)), origin: .ui)
@@ -192,7 +193,7 @@ import Testing
         let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let command = try Command(CreateRoomCommand(key: "counted"), lane: .independent, origin: .ui)
         _ = try await submitter.submit(command)
         let owner = try await fixture.owner()
@@ -237,7 +238,7 @@ import Testing
         let page = try ImportPageSize(2)
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let commands = try (0...page.rows).map { index in
             try Command(CreateRoomCommand(key: "room-\(index)"), lane: .independent, origin: .ui)
         }
@@ -294,7 +295,7 @@ import Testing
         let roomS = try TestRooms.s()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let futures = try (1...page.rows).map { index in
             try Command(FutureCommand(room: roomR, body: "future \(index)"), lane: .serial(.room(roomR)), origin: .ui)
         }
@@ -344,7 +345,7 @@ import Testing
         let page = try ImportPageSize(2)
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let commands = try (1...page.rows).map { index in
             try Command(CreateRoomCommand(key: "room-\(index)"), lane: .independent, origin: .ui)
         }

@@ -3,6 +3,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Synchronization

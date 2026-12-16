@@ -3,6 +3,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Testing
 
 /// The agent's applier of Clear History…, Forget All Apps… and Remove… (agent access 4.6, 11, CR-W12-108): a request

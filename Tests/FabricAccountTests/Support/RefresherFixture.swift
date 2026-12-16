@@ -54,7 +54,7 @@ struct RefresherFixture {
                 try txn.execute(InFlightMark.mark, NoBindings(), effect: .bookkeeping)
             }
         }
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         try await ActiveAccount.register(account, in: registry, access: access)
         let sender = ScriptedSender()
         let estimate = ServerClockEstimate(time: time.timeSource)

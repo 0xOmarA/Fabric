@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import Synchronization
 import Testing
@@ -85,7 +86,7 @@ struct ChangeFeedTrackingTests {
         // Arrange
         let feed = ChangeFeed()
         let time = ManualTimeSource()
-        let signals = RecordingSignals()
+        let signals = RecordedSignals()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let poster = CommitSignalPoster(feed: feed, signals: signals, account: account, clock: .continuous(of: time.timeSource))
         for seq in 1...3 {
@@ -125,7 +126,7 @@ struct ChangeFeedTrackingTests {
         let watched = ChangeFeed()
         let subscription = watched.subscribeToEveryCommit()
         let watcher = CrossProcessCommitWatcher(
-            readers: readers, feed: watched, signals: RecordingSignals(), account: fixture.account, time: time.timeSource,
+            readers: readers, feed: watched, signals: RecordedSignals(), account: fixture.account, time: time.timeSource,
             baseline: baseline)
         let running = time.activity.root("test.watcher") { await watcher.run() }
         await time.settle()
@@ -156,29 +157,5 @@ struct ChangeFeedTrackingTests {
     /// A record at `seq` of generation 1 that changed every kind.
     private static func record(_ seq: Int64) throws -> CommitRecord {
         CommitRecord(commitSeq: try CommitSeq(seq), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
-    }
-}
-
-/// Process signals that record every post and deliver nothing.
-private final class RecordingSignals: ProcessSignals {
-    /// The posts in order.
-    private let posts = Mutex<[ProcessSignal]>([])
-
-    /// Nothing posted yet.
-    init() {}
-
-    /// The posts so far.
-    var posted: [ProcessSignal] {
-        posts.withLock { $0 }
-    }
-
-    /// Records the post.
-    func post(_ signal: ProcessSignal) {
-        posts.withLock { $0.append(signal) }
-    }
-
-    /// Nothing ever arrives.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
     }
 }

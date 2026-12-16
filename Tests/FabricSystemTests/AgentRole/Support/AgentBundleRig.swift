@@ -5,6 +5,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import Foundation
 import Testing
 

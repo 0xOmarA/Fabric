@@ -8,6 +8,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricUI
 import Foundation
 import Testing
@@ -632,4 +633,3 @@ private final class GuestStandingScript {
     /// The answer.
     var next = GuestRemovalConfirmation.guest(leaveConversations: .offered)
 }
-

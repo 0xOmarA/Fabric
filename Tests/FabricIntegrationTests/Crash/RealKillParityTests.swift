@@ -4,6 +4,7 @@ import FabricCore
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -80,7 +81,7 @@ struct RealKillParityTests {
         let killedDigest = try parity.digest(of: parity.childRoot)
         let haltedDigest = try parity.digest(of: parity.haltRoot)
         let registry = try await AccountRegistry.open(
-            FabricPaths(root: parity.childRoot), writer: .app, profile: .app, signals: ParitySignals())
+            FabricPaths(root: parity.childRoot), writer: .app, profile: .app, signals: LocalOnlySignals())
         let survivors = try await registry.accounts()
         let interrupted = try #require(survivors.first { $0.key == first })
         let resumed = try await registry.transition(first, from: interrupted.sequence, to: .active)

@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Testing
@@ -20,7 +21,7 @@ import Testing
         let roomS = try TestRooms.s()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let plain = try Command(VersionedCommand(room: roomR, body: "plain", gated: false), lane: .serial(.room(roomR)), origin: .ui)
         let gated = try Command(VersionedCommand(room: roomR, body: "gated", gated: true), lane: .serial(.room(roomR)), origin: .ui)
         let behind = try Command(VersionedCommand(room: roomR, body: "behind", gated: false), lane: .serial(.room(roomR)), origin: .ui)
@@ -114,7 +115,7 @@ import Testing
         let roomS = try TestRooms.s()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let miswritten = try Command(MiswrittenCommand(room: roomR), lane: .serial(.room(roomR)), origin: .ui)
         let behind = try Command(VersionedCommand(room: roomR, body: "behind", gated: false), lane: .serial(.room(roomR)), origin: .ui)
         let other = try Command(VersionedCommand(room: roomS, body: "other", gated: false), lane: .serial(.room(roomS)), origin: .ui)

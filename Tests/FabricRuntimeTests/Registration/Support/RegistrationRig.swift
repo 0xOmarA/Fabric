@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -345,27 +346,6 @@ final class ScriptedProbe: HolderProbe {
 
     /// Never called by the registrar.
     func terminate(pid: Int32) async {}
-}
-
-/// Signals recorded instead of posted.
-final class RecordedSignals: ProcessSignals {
-    /// The posts.
-    private let posts = Mutex<[ProcessSignal]>([])
-
-    /// The posts so far.
-    var posted: [ProcessSignal] {
-        posts.withLock { $0 }
-    }
-
-    /// Records the post.
-    func post(_ signal: ProcessSignal) {
-        posts.withLock { $0.append(signal) }
-    }
-
-    /// No signals from other processes.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
-    }
 }
 
 /// Why the rig could not be set up.

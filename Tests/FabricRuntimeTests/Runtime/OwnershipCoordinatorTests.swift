@@ -3,6 +3,7 @@ import FabricCore
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Synchronization
@@ -39,7 +40,7 @@ struct OwnershipCoordinatorTests {
         await running.value
 
         // Assert
-        #expect(unit.platform.signals.contains(.yieldRequested(account.key)))
+        #expect(unit.platform.posted.contains(.yieldRequested(account.key)))
         #expect(history.filter(\.isOwning).isEmpty)
         #expect(history.last == .observing(.blocked(.stageNotOwnable)))
         #expect(lockFree)
@@ -115,7 +116,7 @@ struct OwnershipCoordinatorTests {
 
         // Assert
         #expect(origin == .ownLockHandedOver)
-        #expect(!unit.platform.signals.contains(.yieldRequested(account.key)))
+        #expect(!unit.platform.posted.contains(.yieldRequested(account.key)))
         #expect(!freeWhileHeld)
         #expect(freeAfterRelease)
     }

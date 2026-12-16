@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricUI
 import FabricWork
 import Foundation
@@ -110,7 +111,7 @@ struct RestrictionSurfaceCompositionTests {
         // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
-            let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
+            let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
             try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: account.key)
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: Self.lockedBody(reason: "Locked while you were away"))
             AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: scene.transport, body: Self.lockedBody(reason: "Locked while you were away"))
@@ -148,7 +149,7 @@ struct RestrictionSurfaceCompositionTests {
         // Arrange
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
-            let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
+            let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
             try await agent.storeLock(AccountLock(reason: nil), for: account.key)
             scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 503, body: "{}")
             AccountRestrictionCompositionTests.refuseTheOwnersStart(on: scene.transport, status: 503, body: SceneAnswer.unavailableBody)
@@ -312,16 +313,5 @@ struct RestrictionSurfaceCompositionTests {
             return lock.map(accept) ?? false
         })
         return lock
-    }
-}
-
-/// Signals that go nowhere: the agent's registry in a test that has no agent process.
-private struct NoProcessSignals: ProcessSignals {
-    /// Drops `signal`.
-    func post(_ signal: ProcessSignal) {}
-
-    /// No other process.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
     }
 }

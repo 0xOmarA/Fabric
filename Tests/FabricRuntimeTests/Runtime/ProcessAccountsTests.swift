@@ -4,6 +4,7 @@ import FabricJSON
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Testing
@@ -38,6 +39,6 @@ struct ProcessAccountsTests {
 
         // Assert
         #expect(receipt?.id == command.id)
-        #expect(unit.platform.signals.contains(.commandsSubmitted(account.key)))
+        #expect(unit.platform.posted.contains(.commandsSubmitted(account.key)))
     }
 }

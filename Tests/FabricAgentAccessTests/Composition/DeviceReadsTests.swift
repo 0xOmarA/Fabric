@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
@@ -17,7 +18,7 @@ import Testing
 struct DeviceReadsTests {
     /// Opened device preferences in a new data root.
     private static func preferences() async throws -> DevicePreferences {
-        try await DevicePreferences.open(FabricPaths(root: try TestScratch.newFolder(named: "device")), profile: .host, signals: SilentSignals())
+        try await DevicePreferences.open(FabricPaths(root: try TestScratch.newFolder(named: "device")), profile: .host, signals: LocalOnlySignals())
     }
 
     /// A body reads the background-delivery preference the app wrote, through the dispatcher's context, and reads it

@@ -282,7 +282,7 @@ final class SessionFixture: Sendable {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "session"))
         let account = try AccountKey("a43a43a43a43a43a43a43a43a43a43a4")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: QuietSignals())
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
         let credentials = CredentialStore(registry: registry)
         let rejections = CountWaiters()
         let clocks = TestTimeSource()
@@ -547,16 +547,5 @@ private struct SessionHost: HostIdentitySource {
     /// A fixed boot session.
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: Array(repeating: 0x66, count: 16))
-    }
-}
-
-/// A process-signal sink that drops what is posted.
-private struct QuietSignals: ProcessSignals {
-    /// Drops `signal`.
-    func post(_ signal: FabricStore.ProcessSignal) {}
-
-    /// No incoming signals.
-    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
-        .ended()
     }
 }

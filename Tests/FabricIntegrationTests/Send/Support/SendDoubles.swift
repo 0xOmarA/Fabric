@@ -316,14 +316,3 @@ struct RecordedPut: Sendable, Equatable {
     /// The exact body bytes.
     let body: [UInt8]
 }
-
-/// Process signals nobody listens to.
-struct SendQuietSignals: ProcessSignals {
-    /// Drops the signal.
-    func post(_ signal: FabricStore.ProcessSignal) {}
-
-    /// No signals arrive.
-    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
-        .ended()
-    }
-}

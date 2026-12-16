@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
@@ -111,7 +112,7 @@ enum AccessIdleReportRun {
         access: IdleAccess, clients: Int, accounts: IdleAccount, window: Duration, idleFirst: Duration? = nil
     ) async throws -> AccessIdleReport {
         try await SystemScenario.with { scenario in
-            let preferences = try await DevicePreferences.open(FabricPaths(root: scenario.root), profile: .host, signals: SilentSignals())
+            let preferences = try await DevicePreferences.open(FabricPaths(root: scenario.root), profile: .host, signals: LocalOnlySignals())
             try await preferences.setAgentAccess(.on)
             if case .signedInByAnAppWithDeliveryOff = accounts {
                 try await preferences.setBackgroundDelivery(.off)

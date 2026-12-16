@@ -10,6 +10,7 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricUI
 import FabricVoIP
 import Foundation

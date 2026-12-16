@@ -17,6 +17,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricTextLayout
 import FabricUI

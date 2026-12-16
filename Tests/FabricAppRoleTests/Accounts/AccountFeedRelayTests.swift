@@ -4,6 +4,7 @@ import FabricCore
 @testable import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -216,24 +217,4 @@ private struct ScriptedOwnershipState: Sendable {
     var owner = OwnerFeedLookup.notOwning
     /// The subscribers of changes.
     var subscribers: [TrackedStream<OwnershipChange>.Continuation] = []
-}
-
-/// Signals another process posts: delivered to the subscriptions that exist when posted, as the distributed center
-/// does; a post while nobody listens is lost.
-private final class BroadcastSignals: ProcessSignals {
-    /// The subscriptions.
-    private let subscribers = TrackedFanOut<ProcessSignal>(buffering: .unbounded)
-
-    /// No subscriber.
-    init() {}
-
-    /// Delivers `signal` to every current subscription.
-    func post(_ signal: ProcessSignal) {
-        subscribers.publish(signal)
-    }
-
-    /// A fresh subscription.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        subscribers.subscribe()
-    }
 }

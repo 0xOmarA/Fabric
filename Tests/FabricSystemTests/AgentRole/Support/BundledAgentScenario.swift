@@ -3,6 +3,7 @@ import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestHarness
+import FabricTestStore
 import Foundation
 
 /// A system scenario whose account is owned by the bundled agent role started by launchd (`AgentBundleRig`): tuwunel

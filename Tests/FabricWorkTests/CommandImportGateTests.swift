@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 @testable import FabricWork
 import Synchronization
@@ -21,7 +22,7 @@ struct CommandImportGateTests {
         // Arrange
         let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: fixture.account, role: .agent, signals: SilentSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: fixture.account, role: .agent, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let origin = try OriginCase.agentAccess.origin()
         let roomR = try TestRooms.r()
         let roomS = try TestRooms.s()

@@ -142,7 +142,7 @@ struct ProfileEditRig {
         var handlers = CommandHandlerRegistry()
         try handlers.register(AccountOperationHandler<ProfileEditOperation>(creator: IntentCreator(kinds: intentKinds)))
         let inbox = try await InboxWriter.open(store.paths, profile: ConnectionProfile(.app), sealing: FixedKey(), modules: .inbox)
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .agent, signals: RecordingSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .agent, signals: RecordedSignals(), localImports: ImportTrigger())
         let importer = CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: ManualTimeSource().timeSource)
         let kinds = try RegisteredKinds([KindRegistration(AccountOperationCommand<ProfileEditOperation>.self, intentKinds: [ProfileEditOperation.kindID])])
         return ProfileEditRig(writer: writer, readers: readers, intentKinds: intentKinds, kinds: kinds, submitter: submitter, importer: importer, inbox: inbox)

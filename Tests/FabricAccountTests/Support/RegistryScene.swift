@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricStore
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import Foundation
 
@@ -24,7 +25,7 @@ struct RegistryScene {
     /// The registry, written as the app.
     let registry: AccountRegistry
     /// The loopback signals every registry of the scene posts to.
-    let signals: LoopbackTestSignals
+    let signals: BroadcastSignals
     /// The custodian's part, without a store.
     let secrets: KeychainFixture
 
@@ -32,7 +33,7 @@ struct RegistryScene {
     static func make() async throws -> RegistryScene {
         let secrets = try KeychainFixture.make()
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "registry"))
-        let signals = LoopbackTestSignals()
+        let signals = BroadcastSignals()
         let database = try await SharedDatabase.open(
             paths.registry, kind: .registry, modules: try SchemaModuleSet.registry, profile: .host
         ).database

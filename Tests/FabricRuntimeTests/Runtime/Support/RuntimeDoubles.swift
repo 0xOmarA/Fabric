@@ -269,27 +269,3 @@ struct RecentInput: InputIdleSource {
         .seconds(1)
     }
 }
-
-/// The platform side of the process signals: records every post, delivers nothing from other processes.
-final class RecordedPlatform: ProcessSignals {
-    /// The posted signals.
-    private let posted = Mutex<[ProcessSignal]>([])
-
-    /// Nothing posted yet.
-    init() {}
-
-    /// The signals posted so far.
-    var signals: [ProcessSignal] {
-        posted.withLock { $0 }
-    }
-
-    /// Records `signal`.
-    func post(_ signal: ProcessSignal) {
-        posted.withLock { $0.append(signal) }
-    }
-
-    /// No other process.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
-    }
-}

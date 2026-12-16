@@ -6,6 +6,7 @@ import FabricJSON
 import FabricNet
 import FabricStore
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -125,7 +126,7 @@ struct CredentialWakeFixture: Sendable {
 
     /// The registry of `paths` with `account` registered and moved to `active`, as login leaves it.
     private static func activeRegistry(_ paths: FabricPaths, account: AccountKey) async throws -> AccountRegistry {
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: SilentSignals())
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
         let row = try await registry.create(
             NewRegistration(
                 key: account, userId: try UserId("@carol:example.org"), deviceId: try DeviceId("CAROLDEVICE"),
@@ -295,17 +296,6 @@ private struct FixedHost: HostIdentitySource {
     /// A fixed boot session.
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: Array(repeating: 0x44, count: 16))
-    }
-}
-
-/// A process-signal sink that drops what is posted.
-private struct SilentSignals: ProcessSignals {
-    /// Drops `signal`.
-    func post(_ signal: ProcessSignal) {}
-
-    /// No incoming signals.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
     }
 }
 

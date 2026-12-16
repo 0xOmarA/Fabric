@@ -6,6 +6,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -62,7 +63,7 @@ struct DocumentFixture {
         try SharedDocumentImport(kinds: kinds).register(into: &handlers)
         let inbox = try await InboxWriter.open(store.paths, profile: ConnectionProfile(.app), sealing: keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: net.account, role: .app, signals: IgnoredDocumentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: net.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         return DocumentFixture(
             net: net, secondDevice: secondDevice, writer: writer, readers: try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys),
             feed: feed, kinds: kinds, submitter: submitter, importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: net.clocks.timeSource))
@@ -200,17 +201,6 @@ private struct ReachableNetwork: WorkConditions {
 
     /// No changes.
     func events() -> TrackedStream<WorkConditionEvent> {
-        .ended()
-    }
-}
-
-/// Process signals nobody listens to.
-private struct IgnoredDocumentSignals: ProcessSignals {
-    /// Drops the signal.
-    func post(_ signal: FabricStore.ProcessSignal) {}
-
-    /// No signals arrive.
-    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
         .ended()
     }
 }

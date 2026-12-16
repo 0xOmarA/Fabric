@@ -7,9 +7,9 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricWork
 import Foundation
-import Synchronization
 import Testing
 
 /// The production grant directory over the registry's anchored grants (agent access 4.3, 5.9 step 2) and the persisted
@@ -28,7 +28,7 @@ struct RegistryGrantDirectoryTests {
         let anchor = MemoryAnchor()
         let sealing = OneKeySealing()
         let grants = AgentAccessGrants(registry: registry, anchor: anchor, sealing: sealing, rooms: EveryRoom())
-        let writer = AccessGrantWriter(registry: registry, anchor: anchor, sealing: sealing, signals: SilentSignals())
+        let writer = AccessGrantWriter(registry: registry, anchor: anchor, sealing: sealing, signals: LocalOnlySignals())
         return DirectoryWorld(
             paths: paths, grants: grants, writer: writer, sealing: sealing,
             directory: RegistryGrantDirectory(grants: grants, users: KnownUsers(users: [AccessWorld.aliceKey: AccessWorld.alice])))
@@ -219,17 +219,6 @@ private struct KnownUsers: GrantedAccountUsers {
     /// The user of `account`.
     func user(of account: AccountKey) async -> UserId? {
         users[account]
-    }
-}
-
-/// Signals posted nowhere.
-struct SilentSignals: ProcessSignals {
-    /// Drops the post.
-    func post(_ signal: ProcessSignal) {}
-
-    /// None.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
     }
 }
 

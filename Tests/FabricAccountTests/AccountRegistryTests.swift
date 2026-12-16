@@ -5,6 +5,7 @@ import FabricSQLite
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
@@ -20,7 +21,7 @@ struct AccountRegistryTests {
     @Test func registryRejectsAgentOnlyForbiddenTransitions() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let signals = RecordingSignals()
+        let signals = RecordedSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let agent = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: signals)
         let key = try AccountKey("00112233445566778899aabbccddeeff")
@@ -63,7 +64,7 @@ struct AccountRegistryTests {
         #expect(applied.map(\.sequence.value) == Array(1...9))
         #expect(removal == .removed)
         #expect(afterRemoval == .confirmedAbsent)
-        #expect(signals.signals == Array(repeating: ProcessSignal.accountsChanged, count: 11))
+        #expect(signals.posted == Array(repeating: ProcessSignal.accountsChanged, count: 11))
     }
 
     /// A transition naming a sequence another process already moved past loses the race: it writes nothing and
@@ -71,7 +72,7 @@ struct AccountRegistryTests {
     @Test func staleSequenceLosesTheRaceAndWritesNothing() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let key = try AccountKey("ffeeddccbbaa99887766554433221100")
         let created = try await app.create(
             NewRegistration(
@@ -99,7 +100,7 @@ struct AccountRegistryTests {
     @Test func stageWrittenByANewerBuildReadsAsUnknown() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let newer = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         let newerReason = try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
         try RawRegistry.insert(newer, stage: 9, detail: [7, 7], into: paths.registry)
@@ -138,7 +139,7 @@ struct AccountRegistryTests {
             .loggingOut(.stoppingOwners), .loggingOut(.savingServerLogout), .loggingOut(.wipingLocal),
             .loggingOut(.serverLogout),
         ]
-        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let keys = try stages.indices.map { try AccountKey(String(repeating: "0", count: 30) + ($0 < 10 ? "0" : "") + String($0)) }
         for (key, stage) in zip(keys, stages) {
             try RawRegistry.insert(key, stage: RawRegistry.code(of: stage), detail: RawRegistry.detail(of: stage), into: paths.registry)
@@ -159,7 +160,7 @@ struct AccountRegistryTests {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let census = ResourceCensus.standalone()
         let connections = CensusMeasure.live(CensusName("sqlite.connections"))
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals(), census: census)
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals(), census: census)
         let logouts = try await PendingServerLogouts.open(paths, profile: .host, census: census)
         let key = try AccountKey("00112233445566778899aabbccddeeff")
         let opened = census.snapshot()[connections]

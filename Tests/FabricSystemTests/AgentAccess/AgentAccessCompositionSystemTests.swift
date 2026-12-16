@@ -7,6 +7,7 @@ import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
@@ -22,7 +23,7 @@ struct AgentAccessCompositionSystemTests {
     /// Agent access turned on and background delivery turned off, as the app's Settings writes them, before the agent
     /// starts.
     private static func turnOnWithDeliveryOff(_ root: URL) async throws {
-        let preferences = try await DevicePreferences.open(FabricPaths(root: root), profile: .host, signals: QuietSignals())
+        let preferences = try await DevicePreferences.open(FabricPaths(root: root), profile: .host, signals: LocalOnlySignals())
         try await preferences.setAgentAccess(.on)
         try await preferences.setBackgroundDelivery(.off)
     }
@@ -57,18 +58,5 @@ struct AgentAccessCompositionSystemTests {
             }
             #expect(published.tools.map(\.name) == tools)
         }
-    }
-}
-
-/// Signals nobody hears: the test writes the preference as the app would, before any host listens.
-private final class QuietSignals: ProcessSignals {
-    /// Posts nothing.
-    func post(_ signal: FabricStore.ProcessSignal) {}
-
-    /// Nothing arrives.
-    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
-        let pair = TrackedStream.makeStream(of: FabricStore.ProcessSignal.self)
-        pair.continuation.finish()
-        return pair.stream
     }
 }

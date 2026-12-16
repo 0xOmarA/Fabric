@@ -86,7 +86,7 @@ final class GateDevice: Sendable {
         let keychain = MemoryKeychain()
         let namespace = KeychainNamespace.testRun("w74-gate")
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: ManualTimeSource().timeSource)
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: QuietGateSignals())
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
         let device = GateDevice(
             own: own, paths: paths, modules: modules, keychain: keychain, item: namespace.sealingKeyItem(own.account),
             custodian: custodian, host: SwitchableHost(), registry: registry, sender: sender, homeserver: homeserver, time: time)

@@ -13,6 +13,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation

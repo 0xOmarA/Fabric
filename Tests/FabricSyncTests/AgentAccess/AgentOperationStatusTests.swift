@@ -5,6 +5,7 @@ import FabricProtocol
 import FabricStore
 @testable import FabricSync
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import Foundation
 @testable import FabricWork
@@ -251,7 +252,7 @@ struct AgentSide {
         let readers = try ReaderPool(store: schema.store, connections: ReaderCount(1), profile: .agent, sealing: schema.keys)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: .agent, sealing: schema.keys, modules: .inbox)
         let kinds = try RegisteredKinds(RoomKindRegistrations.all + [KindRegistration(WithdrawCommand.self, intentKinds: [])])
-        let writes = submitter ?? InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .agent, signals: NoSignals(), localImports: ImportTrigger())
+        let writes = submitter ?? InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .agent, signals: LocalOnlySignals(), localImports: ImportTrigger())
         return AgentSide(readers: readers, inbox: inbox, reader: OperationStatusReader(kinds: kinds), submitter: writes, submissions: submissions)
     }
 

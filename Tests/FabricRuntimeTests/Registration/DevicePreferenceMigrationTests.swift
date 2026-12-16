@@ -4,6 +4,7 @@ import FabricCore
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Testing
 
 /// `device_preference`'s step from version 1 to 2 (agent access 2.3, CR-W12-52): a registry created before agent access

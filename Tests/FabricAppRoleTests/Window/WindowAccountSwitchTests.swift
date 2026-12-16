@@ -11,6 +11,7 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricUI
 import Foundation

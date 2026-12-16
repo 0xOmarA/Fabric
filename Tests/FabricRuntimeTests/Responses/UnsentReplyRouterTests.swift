@@ -6,6 +6,7 @@ import FabricStore
 import FabricJSON
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricSync
 import FabricWork

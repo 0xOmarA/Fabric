@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Testing
@@ -68,7 +69,7 @@ import Testing
         let room = try TestRooms.r()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let alias = CommandKindID("test.laterSend")
         let send = SendCommand(room: room, body: "later kind", txnId: .generate())
         let command = Command(

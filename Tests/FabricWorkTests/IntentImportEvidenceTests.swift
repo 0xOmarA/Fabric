@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Testing
@@ -17,7 +18,7 @@ import Testing
         let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let room = try TestRooms.r()
         let send = try Command(SendCommand(room: room, body: "once", txnId: .generate()), lane: .serial(.room(room)), origin: .ui)
         let other = try Command(SendCommand(room: room, body: "never recorded", txnId: .generate()), lane: .serial(.room(room)), origin: .ui)

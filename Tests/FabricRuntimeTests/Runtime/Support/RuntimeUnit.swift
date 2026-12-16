@@ -36,7 +36,7 @@ final class RuntimeUnit: Sendable {
     /// The pending server logouts.
     let logouts: PendingServerLogouts
     /// The other processes' side of the signals.
-    let platform: RecordedPlatform
+    let platform: RecordedSignals
     /// The homeserver.
     let server: SilentHomeserver
     /// The presenter.
@@ -87,7 +87,7 @@ final class RuntimeUnit: Sendable {
             namespace = givenNamespace
         }
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time)
-        let platform = RecordedPlatform()
+        let platform = RecordedSignals()
         let signals: any ProcessSignals =
             switch unitSignals {
             case .loopback: LoopbackSignals(platform: platform)
@@ -133,7 +133,7 @@ final class RuntimeUnit: Sendable {
     /// A unit of its parts.
     private init(
         paths: FabricPaths, keychain: GatedKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry,
-        logouts: PendingServerLogouts, platform: RecordedPlatform, server: SilentHomeserver, presenter: CountingPresenter,
+        logouts: PendingServerLogouts, platform: RecordedSignals, server: SilentHomeserver, presenter: CountingPresenter,
         environment: RuntimeEnvironment
     ) {
         self.paths = paths
@@ -161,7 +161,7 @@ final class RuntimeUnit: Sendable {
         let signals: any ProcessSignals =
             switch link {
             case .shared: base.signals
-            case .cutOff: LoopbackSignals(platform: RecordedPlatform())
+            case .cutOff: LoopbackSignals(platform: RecordedSignals())
             case .held(let hold): HeldSignals(base: base.signals, hold: hold)
             }
         let network = RuntimeNetwork(
@@ -390,7 +390,7 @@ enum UnitAccountSet: Sendable {
 
 /// The process signals of a unit's process.
 enum UnitSignals: Sendable {
-    /// A `LoopbackSignals` over the unit's `RecordedPlatform`, as every composition root wraps its platform.
+    /// A `LoopbackSignals` over the unit's `RecordedSignals`, as every composition root wraps its platform.
     case loopback
     /// A `LoopbackSignals` over this platform, the other processes' side.
     case loopbackOver(any ProcessSignals)

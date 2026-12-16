@@ -1,8 +1,8 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
-import Synchronization
 import Testing
 
 /// The owner's coalesced `storeCommitted` signal for commits of a real writer (backbone 2.5), on a manual clock: the
@@ -19,7 +19,7 @@ struct CommitSignalPosterTests {
         let feed = ChangeFeed()
         let writer = try await fixture.writer(feed: feed)
         let time = ManualTimeSource()
-        let signals = PostedSignals()
+        let signals = RecordedSignals()
         let poster = CommitSignalPoster(feed: feed, signals: signals, account: fixture.account, clock: .continuous(of: time.timeSource))
         let running = time.activity.root("test.poster") { await poster.run() }
         await time.settle()
@@ -57,7 +57,7 @@ struct CommitSignalPosterTests {
         let feed = ChangeFeed()
         let writer = try await fixture.writer(feed: feed)
         let time = ManualTimeSource()
-        let signals = PostedSignals()
+        let signals = RecordedSignals()
         let poster = CommitSignalPoster(feed: feed, signals: signals, account: fixture.account, clock: .continuous(of: time.timeSource))
         let running = time.activity.root("test.poster") { await poster.run() }
         await time.settle()
@@ -78,29 +78,5 @@ struct CommitSignalPosterTests {
         #expect(beforeTheWindowEnds.isEmpty)
         #expect(atTheWindowEnd == [.storeCommitted(fixture.account)])
         #expect(time.sleeperCount == 0)
-    }
-}
-
-/// Process signals that record every post and deliver nothing.
-private final class PostedSignals: ProcessSignals {
-    /// The posts in order.
-    private let posts = Mutex<[ProcessSignal]>([])
-
-    /// Nothing posted yet.
-    init() {}
-
-    /// The posts so far.
-    var posted: [ProcessSignal] {
-        posts.withLock { $0 }
-    }
-
-    /// Records the post.
-    func post(_ signal: ProcessSignal) {
-        posts.withLock { $0.append(signal) }
-    }
-
-    /// Nothing ever arrives.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
     }
 }

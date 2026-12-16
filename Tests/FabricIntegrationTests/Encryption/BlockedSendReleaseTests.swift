@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricTestDoubles
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -49,7 +50,7 @@ struct BlockedSendReleaseTests {
         var handlers = CommandHandlerRegistry()
         try handlers.register(PinCommandHandler(release: BlockedSendRelease(context: context, kinds: kinds)))
         let inbox = try await InboxWriter.open(store.location.paths, profile: ConnectionProfile(.app), sealing: TestSealingKey(), modules: .inbox)
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let importer = CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: ManualTimeSource().timeSource)
         let first = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         let second = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
@@ -98,7 +99,7 @@ struct BlockedSendReleaseTests {
         var handlers = CommandHandlerRegistry()
         try handlers.register(PinCommandHandler(release: BlockedSendRelease(context: context, kinds: kinds)))
         let inbox = try await InboxWriter.open(store.location.paths, profile: ConnectionProfile(.app), sealing: TestSealingKey(), modules: .inbox)
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let importer = CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: ManualTimeSource().timeSource)
         let identities = try (0..<3).map { _ in try TestIdentity(user: Self.bob) }
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[0]], own: Self.alice), to: [Self.bob], in: store)

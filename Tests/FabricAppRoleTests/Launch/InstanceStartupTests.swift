@@ -6,9 +6,9 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import Foundation
-import Synchronization
 import Testing
 
 /// The UI role's `instanceLock` phase (PN 1.13, 1.8.7 step 3; C100) over the real `app.lock` of a scratch root.
@@ -278,30 +278,6 @@ final class RecordedYielder: InterfaceYielding {
         onYield()
         yields += 1
         return .handedOver(pid: 4242)
-    }
-}
-
-/// Records the process signals posted.
-final class RecordedSignals: ProcessSignals {
-    /// The signals, in order.
-    private let signals = Mutex<[ProcessSignal]>([])
-
-    /// None yet.
-    init() {}
-
-    /// The signals posted so far.
-    var posted: [ProcessSignal] {
-        signals.withLock { $0 }
-    }
-
-    /// Records `signal`.
-    func post(_ signal: ProcessSignal) {
-        signals.withLock { $0.append(signal) }
-    }
-
-    /// No other process.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
     }
 }
 

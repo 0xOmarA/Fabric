@@ -5,6 +5,7 @@ import FabricSQLite
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
@@ -19,7 +20,7 @@ struct GuestRegistryTests {
     @Test func replacementRetiresTheReplacedRowOnlyWhileItIsStillAGuest() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let upgradedInPlace = try await Self.activeGuest(1, in: registry)
         let stillGuest = try await Self.activeGuest(2, in: registry)
         let firstDevice = try await Self.replacing(upgradedInPlace, number: 3, in: registry)
@@ -59,7 +60,7 @@ struct GuestRegistryTests {
     @Test func guestLogoutStepsAreStoredUnderCodesAnOlderBuildCannotDecode() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let guest = try await Self.activeGuest(1, in: app)
         let member = try await Self.activeMember(2, in: app)
 
@@ -102,12 +103,12 @@ struct GuestRegistryTests {
     @Test func accessMigrationKeepsEveryExistingRegistryRowAMember() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let member = try await Self.activeMember(1, in: current)
         try Self.downgradeToVersionOne(paths.registry)
 
         // Act
-        let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let migrated = try await reopened.account(member)
         let guest = try await Self.activeGuest(2, in: reopened)
         let catalog = try Self.registryCatalog(paths.registry)
@@ -130,12 +131,12 @@ struct GuestRegistryTests {
     @Test func signInMethodIsKeptRecordedByTheUpgradeAndNotRecordedAfterMigration() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let existing = try await Self.activeMember(1, in: current)
         try Self.downgradeToVersionTwo(paths.registry)
 
         // Act
-        let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let member = try await Self.activeMember(2, in: reopened)
         let guest = try await Self.activeGuest(3, in: reopened)
         let asGuest = try await reopened.accounts().first { $0.key == guest }
@@ -159,14 +160,14 @@ struct GuestRegistryTests {
     @Test func recordSignInFillsOnlyARowThatRecordsNone() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        let current = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordedSignals())
         let legacy = try await Self.activeMember(1, in: current)
         try Self.downgradeToVersionTwo(paths.registry)
-        let signals = RecordingSignals()
+        let signals = RecordedSignals()
         let reopened = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let recorded = try await Self.activeMember(2, in: reopened)
         let before = try await reopened.accounts()
-        let posted = signals.signals.count
+        let posted = signals.posted.count
 
         // Act
         let unchanged = try await reopened.recordSignIn(legacy, .notRecorded)
@@ -181,7 +182,7 @@ struct GuestRegistryTests {
         #expect(after.first { $0.key == legacy }?.signIn == .withoutPassword)
         #expect(after.first { $0.key == legacy }?.sequence == before.first { $0.key == legacy }?.sequence)
         #expect(after.first { $0.key == recorded }?.signIn == .password)
-        #expect(signals.signals.count == posted + 1)
+        #expect(signals.posted.count == posted + 1)
     }
 
     /// What a server's sign-in methods tell of a row that records none: only a server that offers no password says the

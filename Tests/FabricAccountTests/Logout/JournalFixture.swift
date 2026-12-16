@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricStore
+import FabricTestStore
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -24,7 +25,7 @@ struct JournalFixture {
     /// The lease provider double.
     let leases: RecordingLeases
     /// The signals the journal posted.
-    let signals: RecordingSignals
+    let signals: RecordedSignals
     /// The clocks of the server logout's backoff.
     let time: ManualTimeSource
 
@@ -84,7 +85,7 @@ struct JournalFixture {
             }
         }
         let custody = open.fixture
-        let signals = RecordingSignals()
+        let signals = RecordedSignals()
         let registry = try await custody.activeRegistry(as: .app, signals: signals)
         let events = JournalEvents()
         let sender = ScriptedSender()

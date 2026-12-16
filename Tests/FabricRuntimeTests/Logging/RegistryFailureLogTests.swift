@@ -5,6 +5,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Testing
 
 // The check reads `LogTap`, which exists in debug builds only (backbone 7.6).
@@ -19,7 +20,7 @@ struct RegistryFailureLogTests {
     @Test func unrecordedRetirementLogsTheAccountKeyHashed() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "registry-log"))
-        let registry = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: RecordedPlatform())
+        let registry = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: RecordedSignals())
         let planted = try AccountKey("feedface8d1e0000feedface8d1e0000")
         let sink = RegistryRetirements(registry: registry, account: planted)
 

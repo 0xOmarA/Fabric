@@ -4,6 +4,7 @@ import FabricE2EE
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 

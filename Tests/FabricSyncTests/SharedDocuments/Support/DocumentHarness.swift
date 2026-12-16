@@ -61,7 +61,7 @@ struct DocumentHarness {
         try SharedDocumentImport(kinds: kinds).register(into: &handlers)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: schema.store.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         return DocumentHarness(
             schema: schema, writer: writer, readers: try schema.readers(), feed: feed, server: server, kinds: kinds, inbox: inbox, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), time: time)

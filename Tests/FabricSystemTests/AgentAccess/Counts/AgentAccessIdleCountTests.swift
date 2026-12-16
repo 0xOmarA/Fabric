@@ -3,6 +3,7 @@ import FabricJSON
 @testable import FabricHostKit
 import FabricRuntime
 import FabricStore
+import FabricTestStore
 import FabricTestTime
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -104,7 +105,7 @@ struct IdleAgentRun: Sendable {
             case .owned:
                 break
             case .signedInByAnAppWithDeliveryOff:
-                let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+                let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
                 try await preferences.setBackgroundDelivery(.off)
                 let app = try await rig.launch(.app)
                 let signedIn = try await rig.signIn("alice", through: app)

@@ -103,25 +103,6 @@ struct AccountDepartureTests {
     }
 }
 
-/// Process signals that deliver every post to this process's subscribers, as `LoopbackSignals` does in a process.
-final class LoopbackTestSignals: ProcessSignals {
-    /// The subscribers.
-    private let subscribers = TrackedFanOut<ProcessSignal>(buffering: .unbounded)
-
-    /// No subscribers yet.
-    init() {}
-
-    /// Delivers `signal` to every subscriber.
-    func post(_ signal: ProcessSignal) {
-        subscribers.publish(signal)
-    }
-
-    /// Every later post.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        subscribers.subscribe()
-    }
-}
-
 /// A runner whose intent's success is never recorded: it waits like a follower on an unfinished intent until its task
 /// is cancelled, then answers as `OwnerOperations.run` does then, with how far the request got.
 final class StrandedRunner: TicketlessRunner {

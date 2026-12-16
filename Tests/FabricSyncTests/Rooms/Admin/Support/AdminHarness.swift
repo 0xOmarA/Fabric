@@ -5,6 +5,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -61,7 +62,7 @@ struct AdminHarness {
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         return AdminHarness(
             store: store, kinds: kinds, server: server, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: time.timeSource), inbox: inbox, time: time)

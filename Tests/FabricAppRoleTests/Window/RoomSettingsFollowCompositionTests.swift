@@ -8,6 +8,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricUI
 import FabricWork
 import Foundation

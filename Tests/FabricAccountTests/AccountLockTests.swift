@@ -4,6 +4,7 @@ import FabricCore
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
@@ -19,7 +20,7 @@ struct AccountLockTests {
     @Test func lockTheAgentStoresReadsBackAfterReopenAndGoesWithTheAccount() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "locks"))
-        let signals = RecordingSignals()
+        let signals = RecordedSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let agent = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: signals)
         let key = try AccountKey("00112233445566778899aabbccddeeff")
@@ -49,7 +50,7 @@ struct AccountLockTests {
     @Test func completingTheServerLogoutRemovesOnlyThatAccountsLock() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "locks"))
-        let signals = RecordingSignals()
+        let signals = RecordedSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let agent = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: signals)
         let key = try AccountKey("00112233445566778899aabbccddeeff")
@@ -77,15 +78,15 @@ struct AccountLockTests {
     @Test func clearingALockRemovesItAndPostsOnlyWhenOneWasStored() async throws {
         // Arrange
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "locks"))
-        let signals = RecordingSignals()
+        let signals = RecordedSignals()
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let key = try AccountKey("00112233445566778899aabbccddeeff")
         try await Self.register(key, in: app)
-        let before = signals.signals.count
+        let before = signals.posted.count
 
         // Act
         try await app.clearLock(of: key)
-        let afterEmptyClear = signals.signals.count
+        let afterEmptyClear = signals.posted.count
         try await app.storeLock(AccountLock(reason: UserText("first")), for: key)
         try await app.storeLock(AccountLock(reason: nil), for: key)
         let replaced = try await app.lock(of: key)
@@ -96,7 +97,7 @@ struct AccountLockTests {
         #expect(afterEmptyClear == before)
         #expect(replaced == .locked(AccountLock(reason: nil)))
         #expect(cleared == .unlocked)
-        #expect(signals.signals.count == before + 3)
+        #expect(signals.posted.count == before + 3)
     }
 
     /// Registers `key` and makes it active, as login does.

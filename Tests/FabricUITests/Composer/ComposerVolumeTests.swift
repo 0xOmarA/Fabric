@@ -6,6 +6,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricUI
 import FabricWork
@@ -30,7 +31,7 @@ struct ComposerVolumeTests {
         try FileManager.default.createDirectory(at: paths.account(ComposerFixture.account).directory, withIntermediateDirectories: true)
         let inbox = try await InboxWriter.open(paths.account(ComposerFixture.account), profile: .app, sealing: ComposerBenchKey(), modules: try .inbox)
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: ComposerFixture.account, role: .app, signals: ComposerSilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: ComposerFixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let sender = SendSubmitter(submitter: submitter, submissions: OutgoingSubmissions())
         let time = ManualTimeSource()
         let controller = ComposerController(

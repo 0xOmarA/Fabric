@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Testing
@@ -143,7 +144,7 @@ private struct PolicyInbox {
         try OwnerAssembly.registerTrustCommands(into: &handlers, release: BlockedSendRelease(context: unit.context, kinds: unit.core.kinds))
         let inbox = try await InboxWriter.open(unit.core.writer.store.paths, profile: ConnectionProfile(.app), sealing: CoreSealingKey(), modules: .inbox)
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: unit.core.writer.store.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: unit.core.writer.store.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         return PolicyInbox(submitter: submitter, importer: CommandImporter(inbox: inbox, writer: unit.core.writer, handlers: handlers, time: ManualTimeSource().timeSource))
     }
 
@@ -161,17 +162,6 @@ private struct PolicyInbox {
 private enum PolicyInboxError: Error {
     /// The import did not take exactly the one command.
     case notImported(ImportReport)
-}
-
-/// Process signals nobody listens to.
-private struct SilentSignals: ProcessSignals {
-    /// Drops the signal.
-    func post(_ signal: ProcessSignal) {}
-
-    /// No signals arrive.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
-    }
 }
 
 /// One share row as the cases compare it.

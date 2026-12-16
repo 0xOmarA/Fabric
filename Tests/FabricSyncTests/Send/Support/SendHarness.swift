@@ -11,7 +11,6 @@ import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
-import Synchronization
 
 /// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules and EI's `e2ee` module (a sent
 /// in-room verification request becomes a flow) with the relations index, EI's history share (an invite to an encrypted
@@ -158,7 +157,7 @@ struct SendHarness {
         try pipeline.register(into: &handlers, kinds: kinds)
         try HistoryFills.register(into: &handlers, kinds: kinds)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let bound = TestBoundClock(time: time.timeSource)
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,

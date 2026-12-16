@@ -58,17 +58,6 @@ private struct HostState {
     var boot: [UInt8]
 }
 
-/// A process-signal sink that drops what is posted.
-struct QuietGateSignals: ProcessSignals {
-    /// Drops `signal`.
-    func post(_ signal: FabricStore.ProcessSignal) {}
-
-    /// No incoming signals.
-    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
-        .ended()
-    }
-}
-
 /// A copy of a folder taken while nothing has it open, as a backup tool, Finder or a sync folder takes one.
 struct FolderSnapshot: Sendable {
     /// Where the copy lives.

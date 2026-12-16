@@ -107,17 +107,6 @@ enum TestRegistry {
     }
 }
 
-/// Signals that go nowhere: the tests import directly.
-struct SilentSignals: ProcessSignals {
-    /// Drops the signal.
-    func post(_ signal: ProcessSignal) {}
-
-    /// No signals arrive.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
-    }
-}
-
 /// Test identifiers.
 enum TestRooms {
     /// Room R.

@@ -6,6 +6,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestServer
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -382,7 +383,7 @@ struct EffectsOwner: Sendable {
 
     /// Submits the account's messages to the outbound room as the UI does: each an echo, then an inbox command.
     func submitOutboundMessages(_ script: CryptoEffectsScript) async throws {
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: PipelineOwner.account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: PipelineOwner.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let room = try RoomId(script.outboundRoom)
         for body in CryptoEffectsScript.outboundBodies {
             let content = JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))])

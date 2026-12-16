@@ -162,7 +162,7 @@ struct CustodyFixture {
 
     /// The registry of this root, opened as `writer`, with the account registered and moved to `active` by the
     /// app (login completed).
-    func activeRegistry(as writer: RegistryWriter, signals: RecordingSignals = RecordingSignals()) async throws
+    func activeRegistry(as writer: RegistryWriter, signals: RecordedSignals = RecordedSignals()) async throws
         -> AccountRegistry
     {
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
@@ -334,30 +334,6 @@ enum WatermarkRead: StoreQuery, AccountStatement {
     var sql: StaticString { "SELECT watermark FROM identity_binding WHERE id = 1" }
 }
 
-/// A process-signal sink that records what was posted.
-final class RecordingSignals: ProcessSignals {
-    /// The posted signals.
-    private let posted = Mutex<[ProcessSignal]>([])
-
-    /// No signals yet.
-    init() {}
-
-    /// What was posted, in order.
-    var signals: [ProcessSignal] {
-        posted.withLock { $0 }
-    }
-
-    /// Records `signal`.
-    func post(_ signal: ProcessSignal) {
-        posted.withLock { $0.append(signal) }
-    }
-
-    /// No incoming signals.
-    func incoming() -> TrackedStream<ProcessSignal> {
-        .ended()
-    }
-}
-
 /// CryptoKit computations of EI's documented formulas, independent of FabricAccount's code.
 enum CryptoOracle {
     /// HMAC-SHA-256(key, "fabric.sealing.check" ‖ store ID).
@@ -367,4 +343,3 @@ enum CryptoOracle {
         return Array(mac)
     }
 }
-

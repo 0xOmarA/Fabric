@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Testing
 
 /// AA-G15's leg over `LargeAccount` (agent access 7.1, 17.5): the seeded account of 3,000 rooms, 200 of them encrypted
@@ -58,7 +59,7 @@ enum LargeAccountAccess {
     /// catches up; the client's first call records its request and is refused; an app host whose runtime is held
     /// approves it at Read and Send through the app's writer and quits; the client connects again.
     static func approvedClient(on rig: OwnedServerProcessRig, account: TestAccount, era: MCPClientEra) async throws -> MCPClientPeer {
-        let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+        let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
         try await preferences.setAgentAccess(.on)
         let agent = try await rig.launch(.agent, arguments: ServedCatalog.withFixtures.arguments)
         let signedIn = try await rig.signIn(account, through: agent)

@@ -5,6 +5,7 @@ import FabricJSON
 import FabricRuntime
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Testing
 
 /// AA-B2 and AA-B11 (agent access 14) as counted tests over the production composition in an agent-role host on the
@@ -290,7 +291,7 @@ struct ConnectedIdleRun: Sendable {
     /// and returns once the agent owns the account again.
     static func start(_ rig: HostRig) async throws -> ConnectedIdleRun {
         IdleServer.answer(rig.server)
-        let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: SilentSignals())
+        let preferences = try await DevicePreferences.open(FabricPaths(root: rig.root), profile: .host, signals: LocalOnlySignals())
         try await preferences.setAgentAccess(.on)
         let requests = MemberRequests()
         let agent = try await rig.launch(.agent, IdleAccess.on.arguments, through: { requests.transport(over: $0) })

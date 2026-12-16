@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Testing
@@ -105,7 +106,7 @@ private struct PusherRemovalUnit {
         try removal.register(into: &handlers, kinds: kinds)
         let time = ManualTimeSource()
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
-        let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
+        let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         return PusherRemovalUnit(
             schema: schema, writer: writer, feed: feed, kinds: kinds, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), server: server, time: time)

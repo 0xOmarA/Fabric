@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Synchronization
@@ -16,7 +17,7 @@ import Testing
         let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let commands = try (1...3).map { index in
             try Command(CreateRoomCommand(key: "paged-\(index)"), lane: .independent, origin: .ui)
         }
@@ -62,7 +63,7 @@ import Testing
         let inbox = try await fixture.inbox()
         let trigger = ImportTrigger()
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: trigger)
+            inbox: inbox, account: fixture.account, role: .app, signals: LocalOnlySignals(), localImports: trigger)
         let owner = try await fixture.owner()
         let importer = CommandImporter(
             inbox: inbox, writer: owner.writer,

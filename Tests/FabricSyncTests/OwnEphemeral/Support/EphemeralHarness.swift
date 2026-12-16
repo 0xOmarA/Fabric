@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -43,7 +44,7 @@ struct EphemeralHarness {
         let inbox = try await InboxWriter.open(
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
-            inbox: inbox, account: fixture.schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
+            inbox: inbox, account: fixture.schema.store.account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
         let time = ManualTimeSource()
         let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers, time: time.timeSource)
         return EphemeralHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer, time: time)
