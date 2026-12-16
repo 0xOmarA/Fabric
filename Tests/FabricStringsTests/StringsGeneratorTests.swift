@@ -187,6 +187,9 @@ struct StringsGeneratorTests {
 
             /* A fixed line. */
             "fixed" = "Fixed";
+
+            /* An escaped percent sign is literal even before a position. */
+            "example" = "Use %%1$@";
             """
         try strings.write(to: input, atomically: true, encoding: .utf8)
 
@@ -203,6 +206,7 @@ struct StringsGeneratorTests {
         #expect(swift.contains("resolver.render(.tally, arguments: [.user(who), .plain(file), .integer(count)])"))
         #expect(swift.contains("package static func fixed(resolver: L10nResolver = .main) -> String {"))
         #expect(swift.contains("resolver.render(.fixed, arguments: [])"))
+        #expect(swift.contains("case .example: return .literal(\"Use %1$@\")"))
         #expect(swift.contains(".placeholder(L10nPlaceholder(position: .p3, kind: .integer)),"))
         #expect(swift.contains(".literal(\" x \\\"\"),"))
         #expect(swift.contains(".literal(\", 100%\\n\\u{2068}\"),"))

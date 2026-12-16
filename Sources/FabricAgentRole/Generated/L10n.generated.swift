@@ -27,26 +27,11 @@ enum L10nKey: String, CaseIterable, Sendable, L10nKeyed {
     /// The English template of the key, parsed at generation time.
     var base: L10nTemplate {
         switch self {
-        case .a11ySpoiler:
-            return L10nTemplate(segments: [
-                .literal("spoiler"),
-            ])
-        case .a11yHiddenSpoiler:
-            return L10nTemplate(segments: [
-                .literal("spoiler, hidden"),
-            ])
-        case .a11yQuote:
-            return L10nTemplate(segments: [
-                .literal("quote"),
-            ])
-        case .a11yCodeBlock:
-            return L10nTemplate(segments: [
-                .literal("code block"),
-            ])
-        case .a11yListItem:
-            return L10nTemplate(segments: [
-                .literal("list item"),
-            ])
+        case .a11ySpoiler: return .literal("spoiler")
+        case .a11yHiddenSpoiler: return .literal("spoiler, hidden")
+        case .a11yQuote: return .literal("quote")
+        case .a11yCodeBlock: return .literal("code block")
+        case .a11yListItem: return .literal("list item")
         }
     }
 
@@ -67,6 +52,7 @@ extension L10nResolver {
 
 /// Typed entry points to every string, one function per key with typed positional parameters.
 ///
+/// Pass a resolver to choose translations or use the default from the main bundle.
 /// Each function formats the key's template for the language the resolver chose, in one pass, with the
 /// arguments inserted and never re-scanned; a translation whose placeholders differ from the base is not
 /// used (C98, C104).
@@ -76,41 +62,26 @@ extension L10nResolver {
 /// ```
 enum L10n {
     /// Word VoiceOver reads for revealed spoiler text.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func a11ySpoiler(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11ySpoiler, arguments: [])
     }
 
     /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func a11yHiddenSpoiler(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yHiddenSpoiler, arguments: [])
     }
 
     /// Word VoiceOver reads before a quote in a message.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func a11yQuote(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yQuote, arguments: [])
     }
 
     /// Word VoiceOver reads before a code block in a message.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func a11yCodeBlock(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yCodeBlock, arguments: [])
     }
 
     /// Word VoiceOver reads before a list item in a message.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func a11yListItem(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yListItem, arguments: [])
     }

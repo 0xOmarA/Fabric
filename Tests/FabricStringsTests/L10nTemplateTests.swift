@@ -4,6 +4,19 @@ import FabricStrings
 
 /// Parsing of translated templates.
 struct L10nTemplateTests {
+    /// The generator resolves escapes before emitting the template.
+    @Test func literalTextKeepsPlaceholderSpelling() throws {
+        // Arrange
+        let expected = try L10nTemplate(parsing: "Use %%1$@")
+
+        // Act
+        let template = L10nTemplate.literal("Use %1$@")
+
+        // Assert
+        #expect(template == expected)
+        #expect(template.placeholders.isEmpty)
+    }
+
     /// One malformed translation and the error it must produce.
     struct Malformed: Sendable, CustomTestStringConvertible {
         /// The translation text.

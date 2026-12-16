@@ -523,7 +523,16 @@ class SwiftWriter
 
   def keys
     cases = @entries.map { |entry| "#{doc(entry.description, 4)}\n    case #{entry.key}" }.join("\n\n")
-    bases = @entries.map { |entry| "        case .#{entry.key}:\n#{template(entry.segments, 12, prefix: 'return ')}" }.join("\n")
+    bases = @entries.map do |entry|
+      label = "        case .#{entry.key}:"
+      if entry.args.empty?
+        # Validation leaves exactly one literal for a key with no arguments.
+        _, text = entry.segments.fetch(0)
+        "#{label} return .literal(#{literal(text)})"
+      else
+        "#{label}\n#{template(entry.segments, 12, prefix: 'return ')}"
+      end
+    end.join("\n")
     <<~SWIFT
       #{keys_doc}
       #{@access}enum L10nKey: String, CaseIterable, Sendable#{@module ? ', L10nKeyed' : ''} {
@@ -579,6 +588,7 @@ class SwiftWriter
     <<~SWIFT
       /// Typed entry points to every string, one function per key with typed positional parameters.
       ///
+      /// Pass a resolver to choose translations or use the default from the main bundle.
       /// Each function formats the key's template for the language the resolver chose, in one pass, with the
       /// arguments inserted and never re-scanned; a translation whose placeholders differ from the base is not
       /// used (C98, C104).
@@ -595,11 +605,11 @@ class SwiftWriter
   def function(entry)
     parameters = entry.args.map { |arg| "#{arg.name}: #{SWIFT_TYPE[arg.kind]}" } + ['resolver: L10nResolver = .main']
     values = entry.args.map { |arg| "#{SWIFT_CASE[arg.kind]}(#{arg.name})" }
-    lines = entry.description.map { |line| "/// #{line}" } + ['///', '/// - Parameters:']
+    lines = entry.description.map { |line| "/// #{line}" }
+    lines.concat(['///', '/// - Parameters:']) unless entry.args.empty?
     entry.args.each_with_index do |arg, index|
       lines << "///   - #{arg.name}: #{format(ARG_NOTE[arg.kind], index + 1)}"
     end
-    lines << "///   - resolver: The translations to use; the main bundle's by default."
     lines << "#{@access}static func #{entry.key}(#{parameters.join(', ')}) -> String {"
     lines << "    resolver.render(.#{entry.key}, arguments: [#{values.join(', ')}])"
     lines << '}'

@@ -138,18 +138,9 @@ enum L10nKey: String, CaseIterable, Sendable, L10nKeyed {
     /// The English template of the key, parsed at generation time.
     var base: L10nTemplate {
         switch self {
-        case .notificationHiddenTitle:
-            return L10nTemplate(segments: [
-                .literal("Fabric"),
-            ])
-        case .notificationNewActivity:
-            return L10nTemplate(segments: [
-                .literal("New activity"),
-            ])
-        case .notificationNewMessage:
-            return L10nTemplate(segments: [
-                .literal("New message"),
-            ])
+        case .notificationHiddenTitle: return .literal("Fabric")
+        case .notificationNewActivity: return .literal("New activity")
+        case .notificationNewMessage: return .literal("New message")
         case .notificationGroupSenderAndAccount:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -161,10 +152,7 @@ enum L10nKey: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("Unconfirmed sender, via "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
-        case .notificationNotEncrypted:
-            return L10nTemplate(segments: [
-                .literal("Not encrypted"),
-            ])
+        case .notificationNotEncrypted: return .literal("Not encrypted")
         case .notificationFromUnverifiedDevice:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -177,26 +165,11 @@ enum L10nKey: String, CaseIterable, Sendable, L10nKeyed {
                 .literal(" "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
-        case .previewImage:
-            return L10nTemplate(segments: [
-                .literal("Photo"),
-            ])
-        case .previewVideo:
-            return L10nTemplate(segments: [
-                .literal("Video"),
-            ])
-        case .previewAudio:
-            return L10nTemplate(segments: [
-                .literal("Audio message"),
-            ])
-        case .previewSticker:
-            return L10nTemplate(segments: [
-                .literal("Sticker"),
-            ])
-        case .previewLocation:
-            return L10nTemplate(segments: [
-                .literal("Location"),
-            ])
+        case .previewImage: return .literal("Photo")
+        case .previewVideo: return .literal("Video")
+        case .previewAudio: return .literal("Audio message")
+        case .previewSticker: return .literal("Sticker")
+        case .previewLocation: return .literal("Location")
         case .previewFile:
             return L10nTemplate(segments: [
                 .literal("File: "),
@@ -259,64 +232,37 @@ enum L10nKey: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
                 .literal(" mentions"),
             ])
-        case .roomSummaryMoreMessages:
-            return L10nTemplate(segments: [
-                .literal("More messages"),
-            ])
-        case .verificationRequestOwnDevice:
-            return L10nTemplate(segments: [
-                .literal("Another of your devices wants to verify"),
-            ])
+        case .roomSummaryMoreMessages: return .literal("More messages")
+        case .verificationRequestOwnDevice: return .literal("Another of your devices wants to verify")
         case .verificationRequestUser:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify"),
             ])
-        case .verificationRequestOwnDeviceUnsupported:
-            return L10nTemplate(segments: [
-                .literal("Another of your devices wants to verify, but it doesn't offer a method Fabric supports."),
-            ])
+        case .verificationRequestOwnDeviceUnsupported: return .literal("Another of your devices wants to verify, but it doesn't offer a method Fabric supports.")
         case .verificationRequestUserUnsupported:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify, but their device doesn't offer a method Fabric supports."),
             ])
-        case .responseNotSent:
-            return L10nTemplate(segments: [
-                .literal("Your reply was not sent. Open Fabric to send it again."),
-            ])
-        case .responseNotSentGuestsNotAllowed:
-            return L10nTemplate(segments: [
-                .literal("This room doesn't allow guests."),
-            ])
-        case .quarantinedActivity:
-            return L10nTemplate(segments: [
-                .literal("New activity. Fabric is repairing this room."),
-            ])
+        case .responseNotSent: return .literal("Your reply was not sent. Open Fabric to send it again.")
+        case .responseNotSentGuestsNotAllowed: return .literal("This room doesn't allow guests.")
+        case .quarantinedActivity: return .literal("New activity. Fabric is repairing this room.")
         case .healthNoticeAccountPaused:
             return L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(". Open Fabric to fix this."),
             ])
-        case .healthNoticeAgentPaused:
-            return L10nTemplate(segments: [
-                .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this."),
-            ])
-        case .healthNoticeAgentUpdated:
-            return L10nTemplate(segments: [
-                .literal("Fabric was updated. Open Fabric once to keep notifications working when it is closed."),
-            ])
+        case .healthNoticeAgentPaused: return .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this.")
+        case .healthNoticeAgentUpdated: return .literal("Fabric was updated. Open Fabric once to keep notifications working when it is closed.")
         case .agentRequestTitle:
             return L10nTemplate(segments: [
                 .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” wants to use Fabric"),
             ])
-        case .agentRequestUnsignedTitle:
-            return L10nTemplate(segments: [
-                .literal("An unsigned program wants to use Fabric"),
-            ])
+        case .agentRequestUnsignedTitle: return .literal("An unsigned program wants to use Fabric")
         case .agentRequestBody:
             return L10nTemplate(segments: [
                 .literal("Review the request in Fabric. Code "),
@@ -329,10 +275,7 @@ enum L10nKey: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("” needs your answer"),
             ])
-        case .agentStepBody:
-            return L10nTemplate(segments: [
-                .literal("Review the request in Fabric before anything happens."),
-            ])
+        case .agentStepBody: return .literal("Review the request in Fabric before anything happens.")
         case .agentAttentionBody:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -381,6 +324,7 @@ extension L10nResolver {
 
 /// Typed entry points to every string, one function per key with typed positional parameters.
 ///
+/// Pass a resolver to choose translations or use the default from the main bundle.
 /// Each function formats the key's template for the language the resolver chose, in one pass, with the
 /// arguments inserted and never re-scanned; a translation whose placeholders differ from the base is not
 /// used (C98, C104).
@@ -390,25 +334,16 @@ extension L10nResolver {
 /// ```
 enum L10n {
     /// Title shown for every notification when the privacy setting hides all content.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func notificationHiddenTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationHiddenTitle, arguments: [])
     }
 
     /// Body of a notification when the privacy setting hides the content of the activity.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func notificationNewActivity(resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationNewActivity, arguments: [])
     }
 
     /// Body of a notification for a message whose text is withheld or that cannot be shown yet.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func notificationNewMessage(resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationNewMessage, arguments: [])
     }
@@ -418,7 +353,6 @@ enum L10n {
     /// - Parameters:
     ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - account: Text for `%2$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func notificationGroupSenderAndAccount(sender: UserText, account: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationGroupSenderAndAccount, arguments: [.user(sender), .plain(account)])
     }
@@ -427,15 +361,11 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - owner: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func notificationUnconfirmedSenderVia(owner: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationUnconfirmedSenderVia, arguments: [.user(owner)])
     }
 
     /// First line of a notification body for a message that arrived without encryption in an encrypted conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func notificationNotEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationNotEncrypted, arguments: [])
     }
@@ -444,7 +374,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func notificationFromUnverifiedDevice(sender: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationFromUnverifiedDevice, arguments: [.user(sender)])
     }
@@ -454,47 +383,31 @@ enum L10n {
     /// - Parameters:
     ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - action: User text for `%2$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func previewEmote(sender: UserText, action: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.previewEmote, arguments: [.user(sender), .user(action)])
     }
 
     /// Body of a notification for an image message.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func previewImage(resolver: L10nResolver = .main) -> String {
         resolver.render(.previewImage, arguments: [])
     }
 
     /// Body of a notification for a video message.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func previewVideo(resolver: L10nResolver = .main) -> String {
         resolver.render(.previewVideo, arguments: [])
     }
 
     /// Body of a notification for an audio message.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func previewAudio(resolver: L10nResolver = .main) -> String {
         resolver.render(.previewAudio, arguments: [])
     }
 
     /// Body of a notification for a sticker.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func previewSticker(resolver: L10nResolver = .main) -> String {
         resolver.render(.previewSticker, arguments: [])
     }
 
     /// Body of a notification for a shared location.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func previewLocation(resolver: L10nResolver = .main) -> String {
         resolver.render(.previewLocation, arguments: [])
     }
@@ -503,7 +416,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - fileName: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func previewFile(fileName: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.previewFile, arguments: [.plain(fileName)])
     }
@@ -512,7 +424,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - question: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func previewPoll(question: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.previewPoll, arguments: [.user(question)])
     }
@@ -521,7 +432,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - inviter: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func inviteBody(inviter: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.inviteBody, arguments: [.user(inviter)])
     }
@@ -530,7 +440,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - caller: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func incomingVoiceCall(caller: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.incomingVoiceCall, arguments: [.user(caller)])
     }
@@ -539,7 +448,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - caller: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func incomingVideoCall(caller: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.incomingVideoCall, arguments: [.user(caller)])
     }
@@ -548,7 +456,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - caller: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func callWaiting(caller: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.callWaiting, arguments: [.user(caller)])
     }
@@ -557,7 +464,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - caller: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func missedVoiceCall(caller: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.missedVoiceCall, arguments: [.user(caller)])
     }
@@ -566,7 +472,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - caller: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func missedVideoCall(caller: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.missedVideoCall, arguments: [.user(caller)])
     }
@@ -575,7 +480,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - caller: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func unsupportedCall(caller: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.unsupportedCall, arguments: [.user(caller)])
     }
@@ -585,7 +489,6 @@ enum L10n {
     /// - Parameters:
     ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - count: The integer for `%2$d`.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func roomSummary(room: UserText, count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomSummary, arguments: [.user(room), .integer(count)])
     }
@@ -596,23 +499,16 @@ enum L10n {
     ///   - room: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - count: The integer for `%2$d`.
     ///   - mentions: The integer for `%3$d`.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func roomSummaryWithMentions(room: UserText, count: Int, mentions: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomSummaryWithMentions, arguments: [.user(room), .integer(count), .integer(mentions)])
     }
 
     /// Additional line of a catch-up summary when more messages may be in a gap.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func roomSummaryMoreMessages(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomSummaryMoreMessages, arguments: [])
     }
 
     /// Body of the notification for a request to verify another of the account's own devices.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func verificationRequestOwnDevice(resolver: L10nResolver = .main) -> String {
         resolver.render(.verificationRequestOwnDevice, arguments: [])
     }
@@ -621,15 +517,11 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - requester: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func verificationRequestUser(requester: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.verificationRequestUser, arguments: [.user(requester)])
     }
 
     /// Body of the notification for a request to verify from another of the account's own devices that offers no method Fabric supports.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func verificationRequestOwnDeviceUnsupported(resolver: L10nResolver = .main) -> String {
         resolver.render(.verificationRequestOwnDeviceUnsupported, arguments: [])
     }
@@ -638,31 +530,21 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - requester: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func verificationRequestUserUnsupported(requester: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.verificationRequestUserUnsupported, arguments: [.user(requester)])
     }
 
     /// Body of the notification that tells the user a reply sent from a notification is waiting in the app.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func responseNotSent(resolver: L10nResolver = .main) -> String {
         resolver.render(.responseNotSent, arguments: [])
     }
 
     /// Body of the notification that tells a guest account the invitation it accepted from a notification failed because the room does not allow guests.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func responseNotSentGuestsNotAllowed(resolver: L10nResolver = .main) -> String {
         resolver.render(.responseNotSentGuestsNotAllowed, arguments: [])
     }
 
     /// Body of the notification for activity in a room whose latest update is being repaired.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func quarantinedActivity(resolver: L10nResolver = .main) -> String {
         resolver.render(.quarantinedActivity, arguments: [])
     }
@@ -671,23 +553,16 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - account: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func healthNoticeAccountPaused(account: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.healthNoticeAccountPaused, arguments: [.plain(account)])
     }
 
     /// Body of the notification that tells the user new messages cannot be delivered while the background agent is paused.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func healthNoticeAgentPaused(resolver: L10nResolver = .main) -> String {
         resolver.render(.healthNoticeAgentPaused, arguments: [])
     }
 
     /// Body of the notification shown when Fabric's background item stopped for an update and the updated one did not start within 20 seconds.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func healthNoticeAgentUpdated(resolver: L10nResolver = .main) -> String {
         resolver.render(.healthNoticeAgentUpdated, arguments: [])
     }
@@ -696,15 +571,11 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func agentRequestTitle(client: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.agentRequestTitle, arguments: [.plain(client)])
     }
 
     /// Title of the notice that an unsigned program asks to use Fabric through agent access (agent access 4.4 step 3); its own name and icon are never shown.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func agentRequestUnsignedTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentRequestUnsignedTitle, arguments: [])
     }
@@ -713,7 +584,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - code: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func agentRequestBody(code: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.agentRequestBody, arguments: [.plain(code)])
     }
@@ -722,15 +592,11 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func agentStepTitle(client: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.agentStepTitle, arguments: [.plain(client)])
     }
 
     /// Body of the agent-access step notice.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func agentStepBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentStepBody, arguments: [])
     }
@@ -739,7 +605,6 @@ enum L10n {
     ///
     /// - Parameters:
     ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func agentAttentionBody(client: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.agentAttentionBody, arguments: [.plain(client)])
     }
@@ -749,7 +614,6 @@ enum L10n {
     /// - Parameters:
     ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - room: User text for `%2$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
     static func agentSentBody(client: String, room: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.agentSentBody, arguments: [.plain(client), .user(room)])
     }

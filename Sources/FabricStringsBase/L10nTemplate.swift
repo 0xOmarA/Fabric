@@ -36,6 +36,11 @@ package struct L10nTemplate: Sendable, Equatable {
         self.segments = segments
     }
 
+    /// Fixed text from the catalog. The generator has already resolved escaped percent signs.
+    package static func literal(_ text: String) -> Self {
+        Self(segments: [.literal(text)])
+    }
+
     /// Parses the text of a translation.
     ///
     /// - Throws: `L10nTemplateError` for any percent sign that does not begin `%%`, `%N$@` or `%N$d`.
