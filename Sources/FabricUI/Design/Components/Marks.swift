@@ -79,9 +79,6 @@ package final class CountPillView: CountBadgeView {
     /// The display options' contrast.
     package let contrast: ContrastSetting
 
-    /// The measured gap between a mention symbol and its digits.
-    package static var atGap: CGFloat { CountBadgeView.glyphGap }
-
     /// The native digits for callers and render checks that inspect the existing list adapter.
     package var label: NSTextField { digitsLabel }
     /// The decorative symbol in the rendered badge.
@@ -344,9 +341,6 @@ package final class TypingDotsView: TypingIndicatorView {
             FabricColor.resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color
         }
     }
-
-    /// The moment the leading dot reaches full opacity.
-    package static var stillMoment: CFTimeInterval { timing.sampleTime }
 
     /// The dot's opacity in the design system's wave.
     package static func opacity(ofDot index: Int, at time: CFTimeInterval) -> Float {

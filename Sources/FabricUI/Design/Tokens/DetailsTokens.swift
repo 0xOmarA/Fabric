@@ -44,9 +44,6 @@ nonisolated package enum DetailsMetrics {
     /// A label row's smallest height: the label's and the value's 22 pt lines with the padding, Slack's 76 pt between a
     /// card's lines (`channel-header/039`).
     package static let labelRowMinimum = DetailsRowMetrics.labelRowMinimum
-    /// The line a card draws under each row and over its first, which Slack draws outside the rows' 76 pt (its card is
-    /// 1 + 76 + 1 pt for one label row, `channel-header/039`).
-    package static let cardLine = DetailsSectionMetrics.rule
     /// The space above and below a row's text.
     package static let labelRowPadding = DetailsRowMetrics.labelRowPadding
     /// A line of a row's 15 pt text.
@@ -69,16 +66,12 @@ nonisolated package enum DetailsMetrics {
     package static let conversationRow = DetailsRowMetrics.conversationRow
     /// A conversation row's avatar.
     package static let conversationAvatar = DetailsRowMetrics.conversationAvatar
-    /// The member row's hover ⋯ button.
-    package static let memberMore = DetailsMemberRowMetrics.accessory
     /// The initial size of the profile pane before the host supplies its viewport.
     static let profilePanelInitialSize = CGSize(width: 400, height: 700)
     /// The profile body's side insets.
     package static let panelInset = ProfileDocumentMetrics.paneInset
     /// The profile photo's largest side in DESIGN §3.13.3.
     package static let photoMaximum = PersonPictureTokens.profileMaximum
-    /// What the photo leaves of the panel's width.
-    package static let photoMargin = PersonPictureTokens.profileMargin
     /// The space above the photo, under the title row.
     package static let photoTop = ProfileDocumentMetrics.photoTop
     /// The profile photo's corner radius (DESIGN 3.13.3).
@@ -90,9 +83,6 @@ nonisolated package enum DetailsMetrics {
     package static let profileButtonHeight = ProfileSplitActionMetrics.height
     /// The profile's buttons' corner radius: Slack's 8 pt (`people/027`: 16 px at 2x).
     package static let profileButtonRadius = ProfileSplitActionMetrics.radius
-    /// How many buttons share the profile's row, the overflow aside: Slack's two (Message and Huddle, `people/033`; Set a
-    /// status and View as, the gallery's profile), each about 45 percent of the pane, so a lone button keeps that width.
-    package static let profileButtonShares = 2
 
     /// The sheet's height in a window `windowHeight` tall: Slack's dialog height, less where the overlay's margins need it.
     package static func sheetHeight(windowHeight: CGFloat) -> CGFloat {
@@ -153,14 +143,8 @@ nonisolated enum DetailsHeaderTokens {
     static let numberGlyph: CGFloat = 22
     /// The symbol inside a titled details action.
     static let pillGlyph: CGFloat = 14
-    /// The close glyph of the profile pane inside its glass circle.
-    static let profileCloseGlyph: CGFloat = 12.5
     /// The verification seal beside a 22 pt profile name.
     static let profileSealGlyph: CGFloat = 15
-    /// The inline box that contains the verified seal.
-    static let profileSealBox: CGFloat = 17
-    /// Optical offset for the seal on the name's baseline.
-    static let profileSealBaseline: CGFloat = -1
     /// The search magnifier’s symbol size, giving 12.5 pt of visible ink.
     static let membersSearchGlyph: CGFloat = 13.5
     /// The Settings tab’s upgrade mark.

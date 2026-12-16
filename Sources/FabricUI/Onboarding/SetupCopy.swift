@@ -150,14 +150,6 @@ nonisolated package enum SetupCopy {
     package static func userLimit(_ server: String) -> String {
         "Your account on \(server) has reached a limit."
     }
-    /// The limit's second sentence when `can_upgrade` is true.
-    package static func userLimitUpgrade(_ server: String) -> String {
-        "\(server) may let you raise this limit."
-    }
-    /// `M_USER_LIMIT_EXCEEDED` refusing a registration: no account exists yet.
-    package static func cannotCreateAccounts(_ server: String) -> String {
-        "\(server) can't create more accounts right now."
-    }
     /// The browser sheet is open.
     package static let continueInTheBrowser = "Continue in the browser."
     /// Sign In Again: the server accepted, and Fabric checks that the session is still this Mac's device.
@@ -463,8 +455,6 @@ nonisolated package enum SetupCopy {
     package static let awaitingNotificationPermission = "Waiting for your answer in macOS…"
     /// The notification request failed and can be retried from the same step.
     package static let notificationPermissionUnavailable = "Couldn’t finish asking macOS about notifications. Choose Turn On Notifications to ask again, or Not Now."
-    /// Distinguishes the overview retry from the retry of the permission action.
-    package static let firstRunRetrySecurity = "Retry Security Check"
     /// The user's permission decision shown on the next step.
     package static let notificationPermissionAllowed = "Notifications are on."
     /// The user's permission decision shown on the next step.

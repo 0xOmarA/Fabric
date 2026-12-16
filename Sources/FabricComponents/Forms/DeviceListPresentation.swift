@@ -35,8 +35,6 @@ nonisolated package enum DeviceListMetrics {
     static let failureHeight: CGFloat = 64
     /// Distance between the card and its actions.
     package static let actionGap: CGFloat = 8
-    /// The second line of actions sits slightly lower.
-    package static let utilityInset: CGFloat = 4
     /// Height of the skeleton bars.
     static let longBar = CGSize(width: 140, height: 10)
     /// Size of the shorter detail bar.

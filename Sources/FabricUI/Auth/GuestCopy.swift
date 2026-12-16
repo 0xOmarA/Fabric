@@ -16,8 +16,6 @@ nonisolated package enum GuestCopy {
     package static let createAccount = "Create Account…"
     /// The help text of a disabled Remove Guest Account… while an upgrade attempt or its recovery runs.
     package static let creatingYourAccount = "Creating your account…"
-    /// The line of the "Leave conversations" checkbox.
-    package static let leaveConversationsLine = "Other people will see that you left."
 
     /// The sentence of a guest's failed join; `nil` for a failure worded as a member's (`memberRefusal`,
     /// `notGuestSpecific`), which the join's own copy words.
@@ -54,14 +52,6 @@ nonisolated package enum GuestCopy {
             return "\(name) removed you: \(reason.revealForDisplay())"
         case .left:
             return "You left this conversation."
-        }
-    }
-
-    /// Whether a departure line offers Create Account… (only the room stopping guests does, ES 1.4.7).
-    package static func departureOffersAccount(_ line: DepartureLine) -> Bool {
-        switch line.departure {
-        case .roomStoppedAllowingGuests: true
-        case .left, .removed: false
         }
     }
 
@@ -141,15 +131,6 @@ nonisolated package enum GuestCopy {
         "\(server.rawValue) doesn't show its room directory to guests."
     }
 
-    /// The sentence shown in place of a token-less read the server refused; `nil` where the surface shows what it has
-    /// instead, without an error (a profile card from the member event, a preview from the listed state reads).
-    package static func tokenlessRefusal(_ refusal: GuestTokenlessRefusal) -> String? {
-        switch refusal {
-        case .directoryHidden(let server): directoryHidden(server)
-        case .profileFromMemberEvent, .summaryFromState: nil
-        }
-    }
-
     /// The line of a room the guest left because it stopped allowing guests; `nil` for a departure worded as a member's.
     package static func departure(_ departure: RoomDeparture) -> String? {
         switch departure {
@@ -157,10 +138,6 @@ nonisolated package enum GuestCopy {
         case .left, .removed: nil
         }
     }
-
-    /// The invite sheet's hint under someone on another server than the guest's own.
-    package static let inviteAcrossServersHint =
-        "Invitations from a guest account may not reach people on other servers. A full account can invite them reliably."
 
     /// The confirmation sentence of a guest's removal on `server` for `user`; `nil` where the member removal applies.
     package static func removal(_ confirmation: GuestRemovalConfirmation, user: UserId, server: ServerName) -> String? {

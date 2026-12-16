@@ -70,8 +70,6 @@ nonisolated package enum AppCopy {
     package static let startupFailed = "Fabric couldn't open its data. Your data is unchanged. Export Logs from the Help menu to report this."
     /// The sidebar while the room list loads.
     package static let loadingRooms = "Loading rooms…"
-    /// The banner of a running data migration.
-    package static let migrationRunning = "Updating your messages for this version of Fabric. You can keep using Fabric meanwhile."
     /// The title of the Export Logs sheet's close button.
     package static let done = "Done"
     /// The title of the Settings window.
@@ -109,12 +107,8 @@ nonisolated package enum AppCopy {
             }
         return "\(opening) \(reason)"
     }
-    /// The placeholder of the search field of Edit › Search All Rooms.
-    package static let searchPlaceholder = "Search all rooms"
     /// The inspector while it shows nothing.
     package static let inspectorEmpty = "Choose Members, Threads or Room Info from the View and Room menus."
-    /// The first line of the Help window.
-    package static let helpIntroduction = "Every command of Fabric is in its menus. These are their keyboard shortcuts:"
     /// The accessibility label of the thread list.
     package static let threadsLabel = "Threads"
     /// A thread whose root cannot be shown.
@@ -139,14 +133,6 @@ nonisolated package enum AppCopy {
 
     /// The question of a row's Delete.
     package static let deleteQuestion = "Delete this message?"
-    /// The question of Forward…'s conversation chooser (DESIGN.md 3.8.5).
-    package static let forwardQuestion = "Forward this message to…"
-    /// What the chooser's Forward does.
-    package static let forwardDetail = "A copy of the message is sent to the conversation you choose. It mentions nobody."
-    /// The chooser's confirming button.
-    package static let forwardConfirm = "Forward"
-    /// The chooser's first line, before a conversation is chosen.
-    package static let forwardChoose = "Choose a conversation"
     /// Pin to Conversation or Unpin from Conversation that the room's power levels refuse (DESIGN.md 3.8.5).
     package static let pinRefused = "You can't change the pinned messages of this conversation."
     /// What a row's Delete does.
@@ -253,8 +239,6 @@ nonisolated package enum AppCopy {
                 .joined(separator: "\n"),
             confirmTitle: "Look Up", defaultButton: .cancel)
     }
-    /// The server a question names when a room's ID names none and the link gives no server to ask.
-    package static let anotherServer = "another server"
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
     /// What joining a linked room does.
@@ -326,12 +310,6 @@ nonisolated package enum AppCopy {
     package static let roomNickUnreadable = "Fabric can't read your membership of this room right now. Try again in a moment."
     /// `/myroomnick` in a joined room whose own member event is missing or cannot be read.
     package static let roomNickMemberEventUnreadable = "Fabric can't read your membership details in this room, so it can't change your name here."
-    /// The profile's button that writes to the user.
-    package static let profileMessage = "Send Message"
-    /// The profile's button that verifies the user.
-    package static let profileVerify = "Verify"
-    /// The label of the profile in the inspector.
-    package static let profileLabel = "Profile"
     /// The profile's button that reports the user.
     package static let reportUser = "Report User…"
     /// A file whose send could not be recorded.
@@ -370,20 +348,9 @@ nonisolated package enum AppCopy {
             }
         return Confirmation(message: "Open “\(name)”?", detail: detail, confirmTitle: "Open")
     }
-
-    /// The Appearance pane's text size label.
-    package static let textSizeLabel = "Text size:"
     /// A text size in points.
     package static func points(_ points: Double) -> String {
         points == 15 ? "15 pt (Actual Size)" : "\(Int(points)) pt"
-    }
-    /// The Media pane's line while the cache is measured.
-    package static let mediaCacheMeasuring = "Measuring the media cache…"
-    /// The Media pane's line when the cache could not be measured.
-    package static let mediaCacheUnreadable = "Fabric couldn't read the media cache's size."
-    /// The media cache's use.
-    package static func mediaCacheUse(_ bytes: Int64) -> String {
-        "Downloaded media uses \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) on this Mac."
     }
     /// The Media pane's clear button.
     package static let clearMediaCache = "Clear Media Cache…"
@@ -470,16 +437,6 @@ nonisolated package enum AppCopy {
 
     /// A guest removal that could not start.
     package static let removeGuestFailed = "Fabric couldn't remove this guest account. Try again."
-    /// The Media pane's automatic download label.
-    package static let automaticDownloadLabel = "Download pictures automatically:"
-    /// An automatic download limit.
-    package static func automaticDownload(_ bytes: Int64) -> String {
-        bytes == 0 ? "Never" : "Up to \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
-    }
-    /// The Calls pane's camera label.
-    package static let cameraLabel = "Camera:"
-    /// The camera menu's first item.
-    package static let systemDefaultCamera = "System Default"
     /// The button that opens the privacy pane of a capture permission.
     package static let openPrivacySettings = "Open Privacy Settings…"
     /// A capture permission's line.
@@ -496,8 +453,6 @@ nonisolated package enum AppCopy {
         case .notDetermined: "\(device): Fabric asks when a call first needs it"
         }
     }
-    /// A Settings pane of an account while no account is signed in.
-    package static let paneNeedsAccount = "Sign in to change these settings."
 
     /// Sign In Again found the account signed in already.
     package static let reauthenticationNotNeeded = "This account is signed in already."

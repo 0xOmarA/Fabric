@@ -14,8 +14,6 @@ nonisolated package enum MediaViewerMetrics {
     package static let inset: CGFloat = 16
     /// Reserved space on each side of the picture.
     package static let sideRoom: CGFloat = 72
-    /// Reserved space below the picture.
-    package static let footRoom: CGFloat = 60
     /// Sender portrait side.
     package static let avatarSide: CGFloat = 36
     /// Portrait-to-text gap.
@@ -68,12 +66,8 @@ nonisolated package enum MediaViewerMetrics {
     package static let arrowSide: CGFloat = 36
     /// Separation between the action capsule and More.
     static let actionGap: CGFloat = 8
-    /// Inner spacing at either end of the zoom capsule.
-    static let zoomInset: CGFloat = 4
     /// Title and failure heading size.
     package static let primaryType: CGFloat = 15
-    /// Subtitle and failure reason size.
-    package static let secondaryType: CGFloat = 13
     /// The header's second line's size, as Slack's.
     package static let subtitleType: CGFloat = 12
     /// The side of the hash or lock before the conversation's name in the second line.
@@ -132,8 +126,6 @@ nonisolated package enum MediaViewerMetrics {
     package static let visibleOpacity: CGFloat = 1
     /// Strengthens the backing when Increase Contrast is active.
     static let increasedFailureVeilOpacity: CGFloat = 0.82
-    /// Keyboard pan distance in points.
-    package static let keyboardPan: CGFloat = 40
     /// Offset from a viewer button to its native menu.
     package static let menuGap: CGFloat = 4
 }

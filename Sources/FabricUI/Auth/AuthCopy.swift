@@ -15,8 +15,6 @@ internal import FabricStrings
 /// Text(AuthCopy.notice(.wrongCredentials))
 /// ```
 nonisolated package enum AuthCopy {
-    /// Title of the server step.
-    package static let serverTitle = "Sign in to Matrix"
     /// Label of the server field.
     package static let serverField = "Server or Matrix ID"
     /// The button that looks the server up.
@@ -33,62 +31,24 @@ nonisolated package enum AuthCopy {
     package static let signingIn = "Signing in…"
     /// Progress text while the account is created locally.
     package static let creatingAccount = "Setting up your account…"
-    /// Label of the user name field.
-    package static let userField = "User name"
     /// Label of the password field.
     package static let passwordField = "Password"
-    /// The password sign-in button.
-    package static let signInButton = "Sign In"
-    /// The OAuth button.
-    package static let browserButton = "Continue in Browser"
-    /// The OAuth account creation button.
-    package static let createAccountButton = "Create Account"
-    /// The device grant button.
-    package static let anotherDeviceButton = "Sign In with Another Device"
     /// The back button of the methods screen.
     package static let chooseAnotherServer = "Use a Different Server"
     /// Warning about a plain http server on the local network.
     package static let insecureWarning = "This server is on your local network and does not use an encrypted connection."
     /// Title of the device grant step.
     package static let deviceGrantTitle = "Approve on Another Device"
-    /// Instruction of the device grant step.
-    package static let deviceGrantInstruction = "Open the address below on a device where you are signed in and enter this code."
-    /// What a screen reader says about the device grant's QR image.
-    package static let deviceGrantQRLabel = "QR code of the approval address"
-    /// Progress text while the grant waits for approval.
-    package static let deviceGrantWaiting = "Waiting for approval…"
     /// Label of the registration token field.
     package static let tokenField = "Registration token"
-    /// Label of the email field.
-    package static let emailField = "Email address"
-    /// Label of the phone stage's country field.
-    package static let countryField = "Country code"
-    /// Label of the phone number field.
-    package static let phoneField = "Phone number"
-    /// Label of the text message's code field.
-    package static let phoneCodeField = "Code"
-    /// Button that sends the text message again.
-    package static let resendCodeButton = "Resend Code"
     /// Title of the confirm-address step.
     package static let confirmTitle = "Check the Server Address"
-    /// Title of the registration form.
-    package static let registrationTitle = "Create an Account"
     /// Label of the confirmation field.
     package static let confirmationField = "Confirm password"
-    /// The registration button.
-    package static let registerButton = "Register"
     /// Progress text while the name is checked.
     package static let checkingName = "Checking the name…"
     /// Progress text while the registration runs.
     package static let registering = "Creating the account…"
-
-    /// The button label of a single sign-on choice; the provider's name is user text and only an argument.
-    package static func singleSignOnButton(_ choice: SingleSignOnChoice) -> String {
-        switch choice {
-        case .homeserverChoice: "Continue with Single Sign-On"
-        case .provider(_, let name): "Continue with \(name.revealForDisplay())"
-        }
-    }
 
     /// What to tell the user about an unusable server entry or discovery result.
     package static func serverProblem(_ problem: ServerProblem) -> String {
@@ -276,14 +236,6 @@ nonisolated package enum AuthCopy {
     /// translation or a usable address): the spec says registration stops with an error presented to the user.
     package static let termsUnusable =
         "The server sent terms Fabric can't show, so registration stopped. Try again later or contact the server's administrator."
-
-    /// What to tell the user about a phone number that cannot be sent.
-    package static func phoneNumberProblem(_ problem: PhoneNumberError) -> String {
-        switch problem {
-        case .countryNotTwoLetters: "Enter the two-letter country code, such as GB or US."
-        case .numberEmpty: "Enter a phone number."
-        }
-    }
 
     /// What to tell the user about a validation code that cannot be sent.
     package static func validationCodeProblem(_ problem: ValidationCodeError) -> String {

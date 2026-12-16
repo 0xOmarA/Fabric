@@ -36,8 +36,6 @@ nonisolated package struct PollCard: Equatable {
     static let questionLine: CGFloat = 20
     /// The hint and footer lines.
     static let metaLine: CGFloat = 16
-    /// An answer's row.
-    package static let optionHeight = PollResultSpacing.pitch
     /// Between two answer rows.
     static let optionGap: CGFloat = 4
     /// The mark's side.

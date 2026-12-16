@@ -283,17 +283,6 @@ nonisolated package struct RoomActions: Sendable {
         }
     }
 
-    /// Takes back the reaction a pill shows as the account's: redacts its annotation, or withdraws the item on its way;
-    /// returns the removal, which `refusal(of:)` follows.
-    @discardableResult
-    package func removeReaction(_ own: OwnReactionMark, in room: RoomId) async throws(CommandSubmitFailure) -> SubmittedRemoval? {
-        switch own {
-        case .none: return nil
-        case .reacted(let annotation): return try await submitRedaction(of: .event(annotation), in: room)
-        case .sending(let transaction): return try await submitRedaction(of: .pending(transaction), in: room)
-        }
-    }
-
     /// Try Again on an unsent message ([S12]): its failed or parked send runs again with its attempts reset and the same
     /// transaction ID and bytes (`sync.retryOutgoing`, C54), and the row shows "Sending…". `unencrypted` is the person's
     /// answer to Send…'s question, the only way a message kept unencrypted goes.

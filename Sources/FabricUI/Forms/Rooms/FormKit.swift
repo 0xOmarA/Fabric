@@ -265,8 +265,6 @@ package class FormButton: ContentButtonView, PointerHoverable {
         get { showsExteriorFocus }
         set { showsExteriorFocus = newValue }
     }
-    /// The ring's measured reach outside the button.
-    package static let focusRingOutset = ContentButtonView.focusOutset
     /// The button face without the exterior focus ring.
     package var surface: CGRect { faceBounds }
 
@@ -692,7 +690,6 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         onReturn()
         return true
     }
-
 }
 
 /// One choice of a radio list ([C69], Slack's visibility list `channel-management/006`): Slack's 13 pt radio

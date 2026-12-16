@@ -19,8 +19,6 @@ package import Foundation
 /// let code = Typeface.monospaced(size: 12)                                // Roboto Mono, 12 pt
 /// ```
 nonisolated package enum Typeface {
-    /// Lato's family name, as Core Text reports it.
-    package static let latoFamily = "Lato"
 
     /// The PostScript name of the face Fabric draws code in: Slack's Roboto Mono, which ships beside Lato.
     package static let monospacedName = "RobotoMono-Regular"

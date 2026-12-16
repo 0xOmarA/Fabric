@@ -25,10 +25,6 @@ nonisolated package enum DetailsGlyphMetrics {
 /// run).
 @MainActor
 package enum DetailsGlyphs {
-    /// Puts a clock in a decorative native slot. The host supplies ink from its text role.
-    package static func clockView(side: CGFloat) -> NSImageView {
-        decorativeView(clock(side: side))
-    }
 
     /// A native image slot read as part of its surrounding label.
     package static func decorativeView(_ image: NSImage?) -> NSImageView {

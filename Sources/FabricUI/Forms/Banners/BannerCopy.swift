@@ -17,8 +17,6 @@ package import FabricSync
 /// Text(BannerCopy.text(of: content.banner))
 /// ```
 nonisolated package enum BannerCopy {
-    /// The complete recovery consequence at the sidebar's narrower measure.
-    package static var recoverySidebar: String { L10n.bannerRecoverySidebar() }
 
     /// The sentence of a banner, naming the cause.
     package static func text(of banner: HealthBanner) -> String {
@@ -104,8 +102,6 @@ nonisolated package enum BannerCopy {
 
     /// Title of the quit alert (DESIGN.md 3.30.4).
     package static let quitTitle = "Fabric can't notify you while it's closed"
-    /// The quit sheet's "Fix" button.
-    package static let quitFix = "Fix"
     /// The quit sheet's "Quit Anyway" button.
     package static let quitAnyway = "Quit Anyway"
     /// The per-reason checkbox of the quit alert.

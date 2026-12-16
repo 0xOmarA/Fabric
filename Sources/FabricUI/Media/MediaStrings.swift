@@ -6,8 +6,6 @@ nonisolated enum MediaStrings {
     static var filesTab: String { L10n.headerTabFiles() }
     /// The Files tab's accessible placeholder while the first page loads.
     static var loading: String { L10n.designLoading() }
-    /// The VoiceOver name of the Files tab's switch.
-    static var fileKinds: String { L10n.filesTabKinds() }
     /// The Files tab's segment of photos and videos.
     static var photosAndVideos: String { L10n.filesTabPhotosAndVideos() }
     /// The Files tab's segment of documents.
@@ -34,10 +32,6 @@ nonisolated enum MediaStrings {
     static var filterVisualVideos: String { L10n.filesTabFilterVideos() }
     /// The filter menu's All.
     static var filterVisualAll: String { L10n.filesTabFilterAll() }
-    /// The count of `count` photos.
-    static func photoCount(_ count: Int) -> String { L10n.filesTabPhotoCount(count: count) }
-    /// The count of `count` videos.
-    static func videoCount(_ count: Int) -> String { L10n.filesTabVideoCount(count: count) }
     /// The count of `count` photos and videos.
     static func itemCount(_ count: Int) -> String { L10n.filesTabItemCount(count: count) }
     /// The count of `count` documents.

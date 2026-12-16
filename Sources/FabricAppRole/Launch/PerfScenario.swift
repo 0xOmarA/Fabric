@@ -117,14 +117,6 @@ nonisolated package enum PerfScenarioName: String, Sendable, CaseIterable {
     case threadOpen = "app.threadOpen"
     /// ES-B18.
     case firstSyncLargeAccount = "app.firstSyncLargeAccount"
-
-    /// Whether the scenario's result needs the window's refreshes timed (`FrameMeter`).
-    package var measuresFrames: Bool {
-        switch self {
-        case .scroll10k, .typing: true
-        case .coldLaunch, .roomSwitchWarm, .roomSwitchCold, .sendEcho, .idleCPU, .memory, .mediaScroll, .threadOpen, .firstSyncLargeAccount: false
-        }
-    }
 }
 
 /// The scenario a bench bundle's composition drives after the first frame.

@@ -58,16 +58,6 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     package var duration: Duration {
         .milliseconds(Int((seconds * 1000).rounded()))
     }
-
-    /// Whether the token times an animation (eased) rather than a delay.
-    package var isAnimation: Bool {
-        switch self {
-        case .quick, .standard, .reactionAdd, .typingCycle, .jumpFlash: true
-        case .datePillLinger, .newLineLinger, .hoverBarLinger, .tooltipDelay, .timeTooltipDelay, .railPeekDelay, .loadingDelay, .threadRepliesWait, .pendingDelay, .offlineDelay,
-            .controlsHide:
-            false
-        }
-    }
 }
 
 /// The layer properties Fabric animates; `MotionRecorder` reads them back as animation keys.
@@ -102,8 +92,6 @@ nonisolated package enum FabricMotion {
     package static let typingOpacity: ClosedRange<Float> = 0.35...1
     /// The typing dots' opacity while they hold still under Reduce Motion.
     package static let reducedTypingOpacity: Float = 0.6
-    /// The scale a new reaction pill starts from.
-    package static let reactionFromScale: CGFloat = ReactionPillView.startScale
 
     /// The animation of `property` timed by `token`, or a fade over `quick` under Reduce Motion when it moves.
     package static func animation(for token: MotionToken, property: AnimatedProperty, options: DisplayOptions) -> CABasicAnimation {

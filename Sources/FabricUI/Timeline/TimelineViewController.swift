@@ -2024,11 +2024,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         jumpPills[.unreadAbove]?.isOffered == true ? abovePills.unread : nil
     }
 
-    /// The count the mentions-above pill shows, or nil while it is hidden (tests and diagnostics).
-    package var mentionsAbovePillCount: Int? {
-        jumpPills[.mentionsAbove]?.isOffered == true ? abovePills.mentions.count : nil
-    }
-
     /// Shows the jump pill with `count` more messages below. The pill is in the view only while it shows, so nothing
     /// that walks the view tree finds a hidden glass view.
     func showJumpPill(adding count: Int) {

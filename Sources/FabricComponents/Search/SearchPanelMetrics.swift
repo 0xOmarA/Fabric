@@ -8,8 +8,6 @@ nonisolated package enum SearchPanelMetrics {
     package static let preferredWidth: CGFloat = 640
     /// The horizontal inset around the editor.
     package static let fieldInset: CGFloat = 12
-    /// Combined horizontal room reserved for both sides of the search editor.
-    package static let fieldInsets = 2 * fieldInset
     /// The panel's top above the resting field's.
     package static let aboveField: CGFloat = 2
     /// How far the field drops into the panel's first row while the panel shows.

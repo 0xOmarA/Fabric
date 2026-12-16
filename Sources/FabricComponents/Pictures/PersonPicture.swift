@@ -221,8 +221,6 @@ nonisolated package enum PersonPictureTokens {
     package static let profileMaximum: CGFloat = 256
     /// The shared leading and trailing inset in the profile panel.
     package static let profileInset: CGFloat = 16
-    /// Space from the heading to the panel portrait.
-    package static let profileTop: CGFloat = 16
     /// The total margin to keep in the narrow profile panel.
     package static let profileMargin = 2 * profileInset
     /// The profile panel portrait's continuous corner.

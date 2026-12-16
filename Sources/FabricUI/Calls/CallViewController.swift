@@ -334,12 +334,6 @@ package final class CallViewController: ProgrammaticViewController {
         CallStrings.windowTitle(with: name)
     }
 
-    /// The small tiles shown during a screen share, bottom to top, then the peer's.
-    package var shownTiles: [CallTile] {
-        loadViewIfNeeded()
-        return content.tiles.filter { tiles[$0]?.isHidden == false }
-    }
-
     /// The more menu as it opens now: Hold Call or Resume Call where the call can renegotiate, Show Keypad where the
     /// call's audio carries telephone tones (`keypad`, read from the call's media as the menu opens, else the last
     /// report), a separator, then the device menu.
@@ -1459,7 +1453,6 @@ package final class CallViewController: ProgrammaticViewController {
         }
         surfaces.setQualitySampling(visibility, for: session)
     }
-
 
 }
 

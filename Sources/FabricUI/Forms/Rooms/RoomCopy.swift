@@ -25,31 +25,16 @@ nonisolated package enum RoomCopy {
     package static let timedOut = "That is taking longer than expected. It may still go through; look again in a moment."
 
     // MARK: Create room
-
-    /// Title of the create-room form.
-    package static let createTitle = "New Room"
     /// Label of the name field.
     package static let nameField = "Name"
     /// Label of the topic field.
     package static let topicField = "Topic (optional)"
-    /// Label of the visibility picker.
-    package static let visibilityField = "Who can join"
     /// The private choice.
     package static let privateRoom = "Invited people only"
     /// The public choice.
     package static let publicRoom = "Anyone, listed in the directory"
     /// Label of the address field.
     package static let addressField = "Address"
-    /// Label of the encryption switch.
-    package static let encryptionField = "Encrypt messages"
-    /// Label of the guest-access switch.
-    package static let guestsField = "Guests can join"
-    /// Explanation of the encryption switch.
-    package static let encryptionNote = "Encryption cannot be switched off later."
-    /// Label of the invitation field.
-    package static let inviteesField = "Invite people (Matrix IDs, separated by commas)"
-    /// Label of the space switch.
-    package static let spaceField = "This is a space"
     /// The create button.
     package static let createButton = "Create"
     /// Progress text while the room is created.
@@ -92,12 +77,6 @@ nonisolated package enum RoomCopy {
     package static let inviteTitle = "Invite People"
     /// Label of the people field.
     package static let peopleField = "Matrix IDs, separated by commas or spaces"
-    /// The invite button.
-    package static let inviteButton = "Invite"
-    /// Progress text while people are looked up.
-    package static let peopleSearching = "Looking for people…"
-    /// The local people directory cannot be read now.
-    package static let peopleUnavailable = "People in your rooms cannot be searched right now."
 
     /// The label of one suggested person: the display name and the Matrix ID, or the ID alone.
     package static func suggestion(_ person: PersonResult) -> String {
@@ -165,20 +144,8 @@ nonisolated package enum RoomCopy {
 
     /// Title of the room settings form.
     package static let settingsTitle = "Room Settings"
-    /// Label of the join rule picker.
-    package static let joinRuleField = "Who can join"
-    /// Label of the history picker.
-    package static let historyField = "Who can read earlier messages"
     /// The save button.
     package static let saveButton = "Save"
-    /// Title of the encryption confirmation.
-    package static let encryptionConfirmTitle = "Turn on encryption?"
-    /// Body of the encryption confirmation.
-    package static let encryptionConfirmBody = "Once encryption is on, it cannot be turned off for this room. Messages sent before stay readable as they were."
-    /// The confirm button.
-    package static let encryptionConfirmButton = "Turn On Encryption"
-    /// A read-only switch that is on (the settings of an account not offered changes, ES 1.4.7).
-    package static let settingOn = "On"
     /// A read-only switch that is off.
     package static let settingOff = "Off"
 
@@ -255,15 +222,10 @@ nonisolated package enum RoomCopy {
     }
 
     // MARK: Directory and spaces
-
-    /// Title of the directory.
-    package static let directoryTitle = "Room Directory"
     /// Label of the search field.
     package static let searchField = "Search public rooms"
     /// Label of the server field.
     package static let serverField = "Server (blank for yours)"
-    /// The search button.
-    package static let searchButton = "Search"
     /// The join button.
     package static let joinButton = "Join"
     /// Shown for a room joined from the list.
@@ -280,12 +242,6 @@ nonisolated package enum RoomCopy {
     package static let moreButton = "Show More"
     /// Shown when nothing matches.
     package static let nothingFound = "No public rooms found."
-    /// Title of the space explorer.
-    package static let spaceTitle = "Rooms in This Space"
-    /// The join-all button.
-    package static let joinAllButton = "Join All Rooms of This Space"
-    /// Shown for a space with no children.
-    package static let spaceEmpty = "This space has no rooms you can see."
 
     /// The member count of a room.
     package static func members(_ count: Int) -> String {

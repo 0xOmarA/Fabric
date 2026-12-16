@@ -96,8 +96,6 @@ nonisolated package enum SearchPageMetrics {
     package static let sortLine: CGFloat = 24
     /// The count line's height.
     package static let countLine: CGFloat = 19.5
-    /// The space between the sort line and the count line.
-    package static let countTop: CGFloat = 0
     /// The older-mention note's height.
     package static let metaLine: CGFloat = 17
     /// The space between the count line and the coverage note.
@@ -158,25 +156,16 @@ nonisolated package enum SearchPageMetrics {
     static let resultBadgeFont: CGFloat = 10.5
     /// A card's top padding, above the avatar: Slack's 16 at 0.9.
     package static let cardPadding: CGFloat = 14
-    /// A card's side padding.
-    package static let cardSide: CGFloat = 16
-    /// The conversation line's height above a card's message.
-    package static let contextLine: CGFloat = 18
     /// The space between the conversation line and the message.
     static let contextGap: CGFloat = 2
     /// The conversation mark's side.
     static let contextGlyph: CGFloat = 13
-    /// The space after the conversation mark.
-    static let contextGlyphGap: CGFloat = 4
     /// The height of the conversation line's words and badges.
     static let contextLabel: CGFloat = 16
     /// The space before a badge of the conversation line.
     static let badgeGap: CGFloat = 6
     /// A badge's width beyond its words.
     static let badgeInset: CGFloat = 12
-    /// The space under a card's message or its Show More: the row's own space under its last line makes up the rest of
-    /// the card's bottom padding.
-    static let resultBottom: CGFloat = 9
     /// A result card's insets: the row inside the edge, the conversation after the name, the date's trailing inset, the
     /// pills under the text and the space under the card's last line.
     package static let card = (

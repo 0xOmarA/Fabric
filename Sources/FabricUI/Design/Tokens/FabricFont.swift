@@ -256,17 +256,9 @@ nonisolated package enum FabricFont {
     /// An emoji monogram's size: 55 percent of the tile (2.2 `monogram`).
     package static let monogramEmojiShare: CGFloat = 0.55
 
-    /// The side from which a person's monogram shows two initials (2.2: "two initials at 28 pt and above").
-    package static let monogramTwoInitialsFrom: CGFloat = 28
-
     /// Apple Color Emoji at `size`, for an emoji drawn on its own (an emoji monogram).
     package static func emoji(size: CGFloat) -> NSFont {
         Typeface.emoji(size: size) as NSFont
-    }
-
-    /// The native default text font for the keyboard command reference window.
-    package static var referenceText: NSFont {
-        NSFont.userFont(ofSize: 0) ?? .systemFont(ofSize: NSFont.systemFontSize)
     }
 
     /// A secure field's bullets on the sign-in and first-run pages: the system font, whose bullets AppKit's secure cell

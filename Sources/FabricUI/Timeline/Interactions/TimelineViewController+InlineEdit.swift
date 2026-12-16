@@ -166,14 +166,6 @@ extension TimelineViewController {
         inlineEdit?.cover.editor
     }
 
-    /// The edited row's index among the rows shown, while its row is shown.
-    private var inlineEditRow: Int? {
-        guard let inlineEdit else {
-            return nil
-        }
-        return displayed.firstIndex { $0.id == inlineEdit.item }
-    }
-
     /// Whether the edited message is going away: its row shows a removed message, a removal of it is on its way, or it
     /// is no message any more. An edit of it would send an `m.replace` of a removed event, so its host ends the edit. A row
     /// that is merely out of the loaded window is not going away.

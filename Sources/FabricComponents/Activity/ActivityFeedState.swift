@@ -317,9 +317,6 @@ package struct ActivityFeedStyle {
             hover: .quaternaryLabelColor, baseFont: .systemFont(ofSize: 14), headingFont: .boldSystemFont(ofSize: 20))
     }
 
-    /// Scaled typography for the heading in an anchored Activity filter card.
-    package var filterHeadingFont: NSFont { font(14, emphasized: true) }
-
     package func font(_ size: CGFloat, emphasized: Bool = false) -> NSFont {
         controlFont(size * scale, emphasized: emphasized)
     }

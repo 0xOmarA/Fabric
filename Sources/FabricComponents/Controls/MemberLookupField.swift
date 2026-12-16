@@ -28,8 +28,6 @@ nonisolated package enum MemberLookupFieldMetrics {
     package static let editClearance: CGFloat = 4
     /// The outline stays fully inside the field.
     package static let stroke: CGFloat = 1
-    /// The placeholder's share of the field foreground.
-    package static let placeholderAlpha: CGFloat = 0.85
 
     /// The rectangle the resting text and the placeholder are drawn in.
     package static func editorFrame(in frame: CGRect, lineHeight: CGFloat, cancel: CGRect) -> CGRect {

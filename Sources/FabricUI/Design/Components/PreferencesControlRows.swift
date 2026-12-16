@@ -39,8 +39,6 @@ package struct PrefsRadioGroup: View {
 
     /// The gap between one radio's last line and the next radio (C69).
     package static let spacing: CGFloat = 4
-    /// The help line's indent: the radio and the gap to its title.
-    package static var helpIndent: CGFloat { PrefsChoiceMark.titleIndent }
 
     /// The group.
     package var body: some View {

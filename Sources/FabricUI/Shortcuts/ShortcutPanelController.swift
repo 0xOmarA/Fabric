@@ -75,9 +75,4 @@ package final class ShortcutPanelController: ProgrammaticViewController, NSSearc
     package func controlTextDidChange(_ notification: Notification) {
         query.text = field.stringValue
     }
-
-    /// The words the list is narrowed to.
-    package var searchText: String {
-        query.text
-    }
 }

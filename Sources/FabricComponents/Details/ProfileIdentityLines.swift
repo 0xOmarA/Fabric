@@ -12,10 +12,6 @@ package enum ProfileIdentityLines {
     package static let clockSide: CGFloat = 12
     /// The visible presence mark.
     package static let presenceSide: CGFloat = 9
-    /// The extra space around the presence path for its outline.
-    package static let presencePathInset: CGFloat = 1
-    /// The stroke of the Away mark.
-    package static let awayStroke: CGFloat = 1.6
     /// The common gap after either mark (profile presence alignment in DESIGN §3.13.12).
     private static let glyphGap: CGFloat = 8
 

@@ -548,11 +548,6 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         grid.visibleItems().compactMap { $0 as? FilesThumbnailItem }.filter { !$0.bar.isHidden }.compactMap { $0.entry?.id }
     }
 
-    /// The action whose plate is drawn in the bar of `id` (tests).
-    package func litAction(on id: EventId) -> FilesItemAction? {
-        loaded(id).flatMap { item in item.bar.buttons.first { $0.isHovered }.flatMap { item.bar.action(of: $0) } }
-    }
-
     /// The actions the bar of `id` shows (tests).
     package func shownActions(on id: EventId) -> [FilesItemAction] {
         loaded(id)?.bar.actions ?? []

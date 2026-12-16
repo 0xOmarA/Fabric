@@ -32,12 +32,6 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         }
     }
 
-    /// Whether the band is a context row, drawn with a rule under it; the formatting bar runs into the field as Slack's
-    /// does, with no rule.
-    package var isContext: Bool {
-        self != .formatting
-    }
-
     /// Where the band stacks: trust, notice, reply, the poll editor, formatting.
     private var order: Int {
         switch self {
@@ -99,8 +93,6 @@ nonisolated package enum ComposerLayout {
     package static let cell: CGFloat = ComposerToolbarMetrics.cell
     /// Between cells of one group.
     package static let cellGap: CGFloat = ComposerToolbarMetrics.gap
-    /// The + circle's leading edge.
-    package static let plusLeading: CGFloat = ComposerToolbarMetrics.leading
     /// The formatting bar's first cell's leading edge.
     package static let formattingLeading: CGFloat = ComposerToolbarMetrics.formattingLeading
     /// A rule between groups: its width and height.
@@ -135,8 +127,6 @@ nonisolated package enum ComposerLayout {
     package static let chipHeight = ComposerAttachmentMetrics.height
     /// Between chips.
     package static let chipGap = ComposerAttachmentMetrics.gap
-    /// Chip rows visible before the band scrolls.
-    package static let visibleChipRows = ComposerAttachmentMetrics.visibleRows
     /// The box's cap as a share of the card's height.
     package static let capShare: CGFloat = ComposerFieldMetrics.capShare
     /// The text lines a draft always shows, also where the cap leaves less room, so a writer can read what they send.

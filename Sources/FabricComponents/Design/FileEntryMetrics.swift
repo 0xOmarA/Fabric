@@ -72,6 +72,4 @@ nonisolated package enum FileEntryMetrics {
     package static let skeletonLabelLead: CGFloat = 48
     /// The first thumbnail's top inset inside a full document card.
     package static let skeletonTop = (documentHeight - documentThumbnail) / 2
-    /// The filter menu's distance below its button.
-    package static let filterMenuGap: CGFloat = 4
 }

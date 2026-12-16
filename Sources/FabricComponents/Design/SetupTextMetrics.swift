@@ -20,8 +20,6 @@ nonisolated package enum SetupTextMetrics {
     package static let grantPointSize: CGFloat = 28
     /// The line for ordinary status text and step copy.
     package static let helpLineHeight: CGFloat = 22
-    /// The line for captions under controls.
-    package static let captionLineHeight: CGFloat = 18
     /// The line of the sign-in lead.
     package static let bodyLineHeight: CGFloat = 26
     /// Minimum title size at narrow widths and maximum number of visible title lines.

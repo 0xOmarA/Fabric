@@ -80,11 +80,6 @@ nonisolated package enum SidebarSectionID: Sendable, Hashable, Comparable {
         case .lowPriority: L10n.listSectionLowPriority()
         }
     }
-
-    /// Whether the section starts collapsed (Low Priority, 3.4.3).
-    package var collapsedByDefault: Bool {
-        self == .lowPriority
-    }
 }
 
 /// A subspace section's identity (3.5.4): the subspace, its place among its parent's children and the name its

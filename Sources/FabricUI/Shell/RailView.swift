@@ -1134,11 +1134,6 @@ package final class RailView: FlippedProgrammaticView {
         }
     }
 
-    /// The space above the rail's separator.
-    package static let hairlineGap = WindowFieldSurface.RailColumn.ruleGap
-    /// The separator's length.
-    package static let hairlineWidth = WindowFieldSurface.RailColumn.ruleWidth
-
     /// The tab labels' colours as drawn, in the tabs' order (tests read them back).
     package var tabLabelColours: [NSColor?] {
         tabLabels.map(\.textColor)

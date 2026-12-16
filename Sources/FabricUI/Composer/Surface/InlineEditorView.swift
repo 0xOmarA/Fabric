@@ -50,8 +50,6 @@ package final class InlineEditorView: ComposerFlippedView {
     package static let buttonsInset = ComposerInlineMetrics.buttonsInset
     /// The box's bottom to a failed save's reason.
     package static let noticeGap = ComposerInlineNotice.gap
-    /// One line of a failed save's reason.
-    package static let noticeLine = ComposerInlineNotice.lineHeight
     /// The buttons' height, Slack's small button.
     package static let buttonHeight = ComposerTextActionMetrics.height
     /// Between Cancel and Save.

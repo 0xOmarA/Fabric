@@ -4,8 +4,6 @@ package import AppKit
 nonisolated package enum ActivityCardGeometry {
     /// The neutral gutter outside a mention card.
     package static let mentionGutter: CGFloat = 8
-    /// The pagination footer keeps its earlier horizontal inset.
-    package static let mentionFooterInset: CGFloat = 16
     /// The maximum message preview lines.
     package static let mentionPreviewLines = 2
     /// Space between the edges of two mention cards.

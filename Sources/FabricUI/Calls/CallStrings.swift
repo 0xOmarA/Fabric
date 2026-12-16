@@ -67,22 +67,10 @@ nonisolated enum CallStrings {
     static var noCameras: String { L10n.callNoCameras() }
     /// The title of a call window whose room has no name.
     static var windowTitle: String { L10n.callWindowTitle() }
-    /// The status while local media and the offer are prepared.
-    static var statusPreparing: String { L10n.callStatusPreparing() }
     /// The status of an outgoing call that has not been answered.
     static var statusCalling: String { L10n.callStatusCalling() }
-    /// The status of an incoming call that has not been answered.
-    static var statusIncoming: String { L10n.callStatusIncoming() }
-    /// The status while the answer is prepared.
-    static var statusAnswering: String { L10n.callStatusAnswering() }
     /// The status while the connection is being established.
     static var statusConnecting: String { L10n.callStatusConnecting() }
-    /// The status of a call with media flowing.
-    static var statusConnected: String { L10n.callStatusConnected() }
-    /// The status of a connected call with noticeable loss.
-    static var statusDegraded: String { L10n.callStatusDegraded() }
-    /// The status of a connected call that barely carries media.
-    static var statusPoor: String { L10n.callStatusPoor() }
     /// The status while the call restarts its connection.
     static var statusReconnecting: String { L10n.callStatusReconnecting() }
     /// The status after the user ended the call.

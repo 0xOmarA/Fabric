@@ -50,9 +50,6 @@ package final class NotificationsBannerView: AccountReminderView {
     /// The displayed sentence, including the abbreviated copy while the window is narrow.
     package var sentence: NSTextField { sentenceLabel }
 
-    /// Whether the shared link draws an underline at rest.
-    package var linkUnderlined: Bool { link.underline == .always }
-
     /// The shared sentence and action typeface (DESIGN 3.20.2).
     package static var font: NSFont {
         FabricFont.font(size: textSize, weight: .bold, design: .standard)

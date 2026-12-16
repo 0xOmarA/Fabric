@@ -9,8 +9,6 @@ nonisolated enum CallType {
         let design = DesignAppearance(appearance)
         return (FabricColor.resolved(.callBandLight, in: design).color, FabricColor.resolved(.callBandDark, in: design).color)
     }
-    /// The ended window's name: 17 pt Bold.
-    static var windowName: NSFont { FabricFont.font(size: CallVisualMetrics.prominentTitleType, weight: .bold, design: .standard) }
     /// The status pill and the ended window's reason: 12 pt Semibold with tabular digits.
     static var status: NSFont { FabricFont.font(size: CallVisualMetrics.statusType, weight: .semibold, design: .monospacedDigits) }
     /// The held label over the stage: 22 pt Bold.

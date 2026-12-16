@@ -62,8 +62,6 @@ package final class SearchFacetPopover: FlippedProgrammaticView, NSSearchFieldDe
     private let operation = searchLabel(FabricFont.font(size: SearchPageMetrics.facetSectionFont, weight: .semibold, design: .standard))
     /// A readable progress or empty message occupies the same line in the choice viewport.
     private let lookupNotice = searchLabel(FabricFont.font(size: SearchPageMetrics.facetEntryFont, weight: .regular, design: .standard))
-    /// Retry is present only when the visible lookup could not complete.
-    package var lookupRetry: NSButton? { failureNotice.isHidden ? nil : failureNotice.retry }
     /// The visible lookup state, when there are no choices.
     package var lookupStatus: String? {
         if !failureNotice.isHidden { return failureNotice.sentence.stringValue }

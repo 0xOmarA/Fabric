@@ -27,8 +27,6 @@ package enum ActivityFilterLook {
     package static let senderListGap: CGFloat = -4
     /// Height of the custom-view action.
     package static let footerHeight: CGFloat = 32
-    /// Close target in the heading.
-    package static let headerControl: CGFloat = 24
     /// Full-width divider separating the two groups.
     package static let rule: CGFloat = 1
     /// Point size of a leading notification-type symbol.
