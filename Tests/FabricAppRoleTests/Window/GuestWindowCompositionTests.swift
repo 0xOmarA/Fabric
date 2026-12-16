@@ -26,10 +26,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct GuestWindowCompositionTests {
     /// A guest's message menu has no Delete on a server whose versions are not known to reach v1.18; File › New Message
-    /// and New Room explain that they need a full account instead of asking for a person or opening the form; Room Info
-    /// has no Report Room, nor Invite on a server not known to reach v1.2 (N03), and a user link's person page no
-    /// Message. A member gets all of them (a person's Report… waits for a server known to reach v1.14, which
-    /// `reportUserSendsTheReportRequest` gives).
+    /// and New Room need a full account. Members offers Add People only if the account can invite, and the profile
+    /// offers Message for a full account. Report eligibility by server version is covered by ReportConversationCompositionTests.
     @Test(arguments: [WindowAccess.member, .guest])
     func theWindowOffersAnAccountOnlyWhatItsAccessAllows(_ access: WindowAccess) async throws {
         // Arrange
@@ -43,9 +41,10 @@ struct GuestWindowCompositionTests {
         open.window.newMessage?.pane.onRequest?(.cancel)
         open.window.perform(.newRoom)
         let forms = open.window.statistics.formsPresented
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let roomInfo = (open.window.inspector.shown as? RoomInfoController)?.buttons
+        open.window.closeForm()
+        let sheet = try await open.roomDetails(.members)
+        let offersInvite = sheet.members.rows.contains(.addPeople)
+        sheet.handle(.close)
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice"}"#)
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
@@ -59,7 +58,7 @@ struct GuestWindowCompositionTests {
         #expect(newMessagePanes == access.expectations.newMessagePanes)
         #expect(forms == access.expectations.forms)
         #expect(told == access.expectations.told)
-        #expect(roomInfo == access.expectations.roomInfo)
+        #expect(offersInvite == (access.token == .member))
         #expect(profile == access.expectations.profile)
     }
 
@@ -69,11 +68,7 @@ struct GuestWindowCompositionTests {
     func aGuestsOwnMessageOffersDeleteFromVersionOnePointEighteen(_ versions: [String], deletes: Bool) async throws {
         // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: versions)
-        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], access: .guest) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], access: .guest, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         try await open.showRoomWithRows(open.rooms[0])
 
@@ -174,7 +169,7 @@ struct GuestWindowCompositionTests {
         let alice = InvitationCaption(inviter: InviterName(user: AppScene.alice, name: nil), resembles: nil, firstContact: false)
         #expect(offered == StandingBarContent(invitation: alice, buttons: [.accept, .decline]))
         #expect(restAfterAccept == .resting)
-        #expect(refused == StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline]))
+        #expect(refused == StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline], refusal: true))
         #expect(restAfterDecline == .resting)
         #expect(transport.count(.post, "/_matrix/client/v3/rooms/!inv:fabric.test/leave") == 1)
         #expect(failedJoin == .none)
@@ -275,18 +270,16 @@ struct GuestWindowCompositionTests {
         }
     }
 
-    /// Room Info's Invite People for a guest hints, under a person of another server, that a guest's invitation may not
+    /// Add People for a guest on v1.2 hints, under a person of another server, that a guest's invitation may not
     /// reach them, and nothing under a person of its own server; the guest's people suggestions for a typed name never
     /// ask the server's user directory, which a guest may not use: no request leaves, and the search meets no refusal of
     /// the coordinator's guest rule (which would show as the server part's failure).
     @Test func aGuestsInviteFormHintsAcrossServersAndAsksNoUserDirectory() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
-        guard case .invite(let model) = open.window.form?.kind else {
+        let open = try await GuestStateWriteGateCompositionTests.launch(.guestOnTwo)
+        let sheet = try await open.roomDetails(.members)
+        #expect(sheet.members.rows.contains(.addPeople))
+        guard case .invite(let model) = try await open.roomForm(.invitePeople) else {
             Issue.record("the invite form is not shown")
             return
         }
@@ -405,11 +398,7 @@ struct GuestWindowCompositionTests {
     func aCallPlacedFromTheWindowAsksForTURNOnlyForAMember(_ access: WindowAccess) async throws {
         // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.1", "v1.2"])
-        let open = try await OpenWindow.launch(rooms: 1, access: access.token) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, access: access.token, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.session.open(open.rooms[0], origin: .keyboard)
         await open.scene.settle { open.session.callPeer != .unknown && open.window.conversation != .none }
@@ -498,12 +487,12 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         switch token {
         case .member:
             WindowExpectations(
-                deletes: true, newMessagePanes: 1, forms: 1, told: [], roomInfo: [.invite, .report], profile: [.message, .verify],
+                deletes: true, newMessagePanes: 1, forms: 1, told: [], profile: [.message, .verify],
                 attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.", profileName: "@alice:fabric.test", asksTurn: true)
         case .guest:
             WindowExpectations(
                 deletes: false, newMessagePanes: 0, forms: 0,
-                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [],
+                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."],
                 profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
                 ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell", asksTurn: false)
         }
@@ -520,8 +509,6 @@ struct WindowExpectations {
     let forms: Int
     /// What the window told the user, in order.
     let told: [String]
-    /// Room Info's buttons.
-    let roomInfo: Set<RoomInfoButton>
     /// A profile's buttons.
     let profile: Set<UserProfileButton>
     /// The attachment chips a pasted file makes.

@@ -1386,6 +1386,14 @@ struct SceneState: Sendable {
     /// Its state key: empty, or a member's user ID for a member event that replaces the scene's plain join.
     var stateKey: String = ""
 
+    /// The local account can change the room settings.
+    static let roomAdmin = levels(#"{"@me:fabric.test":100}"#)
+
+    /// A power-level event with a users object and optional event or action thresholds.
+    static func levels(_ users: String, extra: String = "") -> SceneState {
+        SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)\#(extra.isEmpty ? "" : "," + extra)}"#)
+    }
+
     /// A room's `m.room.encryption` (Megolm), set at join.
     static let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
 }

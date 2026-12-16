@@ -120,10 +120,7 @@ struct LoginTokenCompositionTests {
         let facts = ServerFacts(
             versions: .unknown(.notYetLoaded), capabilities: .known(ServerCapabilities(getLoginToken: BooleanCapability(enabled: true))),
             mediaConfig: .unknown(.notYetLoaded), authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(1))
-        let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest, serverFacts: facts) { scene, _ in
             scene.transport.answer(.post, Self.getToken, status: 401, body: SettingsCompositionTests.passwordChallenge)
         }
         open.window.openSettings(.account(try #require(open.window.session).surface.key, tab: .devices))

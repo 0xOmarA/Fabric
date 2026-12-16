@@ -25,11 +25,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ServerACLCardsCompositionTests {
-    /// Power levels with `users` (JSON object text) and `extra` members.
-    static func levels(_ users: String, extra: String = "") -> SceneState {
-        SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)\#(extra.isEmpty ? "" : "," + extra)}"#)
-    }
-
     /// Opens Room 0's Settings tab once the card titled `title` shows.
     static func openSettings(of open: OpenWindow, until title: String) async throws -> RoomSettingsTabController {
         // The scene answers the directory listing the Settings tab reads, as a server does.
@@ -74,7 +69,7 @@ struct ServerACLCardsCompositionTests {
     /// "Block evil.example?" and records the guarded edit.
     @Test func blockingAServerAsksFirstAndTheOwnServerIsRefusedBeforeAnything() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]])
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let words = Self.words(in: card)
@@ -109,7 +104,7 @@ struct ServerACLCardsCompositionTests {
     @Test func anACLThatLetsNoServerInSaysSo() async throws {
         // Arrange
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":[],"deny":["bad.example"],"allow_ip_literals":false}"#)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), acl]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]])
 
         // Act
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
@@ -133,7 +128,7 @@ struct ServerACLCardsCompositionTests {
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["bad.example"]}"#)
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1,
-            state: [0: [Self.levels(#"{"@me:fabric.test":50}"#, extra: #""state_default":50,"events":{"m.room.server_acl":100}"#), acl]])
+            state: [0: [SceneState.levels(#"{"@me:fabric.test":50}"#, extra: #""state_default":50,"events":{"m.room.server_acl":100}"#), acl]])
 
         // Act
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
@@ -155,7 +150,7 @@ struct ServerACLCardsCompositionTests {
     @Test func theIPSwitchRefusesTheFirstClickAndQueuesAtOnce() async throws {
         // Arrange
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":[]}"#)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), acl]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]])
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let box = try #require(TestViews.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first)
@@ -184,7 +179,7 @@ struct ServerACLCardsCompositionTests {
         let bot = try UserId("@bot:policy.example")
         let other = try UserId("@bot:other.example")
         let joined = [bot, other].map { SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: $0, stateKey: $0.rawValue) }
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)] + joined]) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin] + joined]) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
             scene.transport.answerOnce(.get, "/.well-known/matrix/policy_server", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no"}"#)
             scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
@@ -235,7 +230,7 @@ struct ServerACLCardsCompositionTests {
     /// a loaded Mac (UNSTABLE 09:50).
     @Test func theSheetReadsTheKeyOnceSomeoneFromTheServerJoins() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
             scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
         }
@@ -273,7 +268,7 @@ struct ServerACLCardsCompositionTests {
         // Arrange
         let content = #"{"allow":["*"],"deny":["bad.example"]}"#
         let acl = SceneState(type: "m.room.server_acl", content: content)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), acl]]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]]) { scene, _ in
             scene.transport.answer(.get, pathPrefix: "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.server_acl", status: 200, body: content)
             scene.transport.answer(
                 .put, pathPrefix: "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.server_acl", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
@@ -312,7 +307,7 @@ struct ServerACLCardsCompositionTests {
     @Test func aNamedPolicyServerShowsReadOnlyOnAnOlderServer() async throws {
         // Arrange
         let policy = SceneState(type: "m.room.policy", content: #"{"via":"policy.example","public_keys":{"ed25519":"KEY"}}"#)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), policy]]) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, policy]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.17"], capabilities: #"{"capabilities":{}}"#, of: account.key)
         }
 

@@ -10,13 +10,13 @@ import FabricUI
 import FabricWork
 import Testing
 
-/// The window's wiring of two room settings rules (W12.2; the A28 repairs R052 and R060): Room › Room Info's settings
+/// The window's wiring of two room settings rules (W12.2; the A28 repairs R052 and R060): the Settings tab's
 /// form offers the join rules of the room's own version, as `forms.joinRules` reads them, and an overlong `/topic` typed
 /// in the composer is refused with the sentence that names the limit and records no topic change.
 ///
 /// Each test drives the composed window (`OpenWindow`), so a rule the backend keeps but the window does not wire fails
 /// here. Nothing waits on a clock: the test waits until the window's command returned, whatever it did, and reads what
-/// the inspector, the prompts and the store show once afterwards, so a command that ends some other way fails at once.
+/// the sheet, the prompts and the store show once afterwards, so a command that ends some other way fails at once.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomInfoAndTopicWiringTests {
@@ -37,29 +37,20 @@ struct RoomInfoAndTopicWiringTests {
             create: #"{"room_version":"10"}"#, offered: [.invite, .publicRoom, .knock, .restricted, .knockRestricted], testDescription: "version 10"),
     ]
 
-    /// R052 point 3: Room Info's settings form offers exactly the join rules `forms.joinRules` reads for the room's
-    /// version, never a fixed list.
+    /// The live Settings tab offers the rules for the room version, in display order.
     @Test(arguments: versions)
-    func roomInfoOffersTheJoinRulesOfTheRoomsVersion(_ version: VersionCase) async throws {
+    func settingsOfferTheRoomsJoinRules(_ version: VersionCase) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, state: [0: [SceneState(type: "m.room.create", content: version.create)]])
-        let room = open.rooms[0]
-        let read = await open.session.surface.forms.joinRules(of: room)
-        open.session.open(room, origin: .keyboard)
+        let create = SceneState(type: "m.room.create", content: version.create)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [create, .roomAdmin]])
 
         // Act
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let settings = (open.window.inspector.shown as? RoomInfoController)?.settings
+        let sheet = try await open.roomDetails(.settings)
+        let settings = sheet.settings as? RoomSettingsTabController
         await open.close()
 
         // Assert
-        #expect(read == version.offered)
-        guard case .form(let model) = settings else {
-            Issue.record("Room Info shows no settings form")
-            return
-        }
-        #expect(model.joinRules == read)
+        #expect(settings?.model.joinRules == version.offered)
     }
 
     /// R060: `/topic` with a topic one character over `RoomTopicLimit` makes the window say that a topic can have at most

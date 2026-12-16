@@ -29,7 +29,7 @@ struct SearchDamageCompositionTests {
     static let userDirectoryPath = "/_matrix/client/v3/user_directory/search"
 
     /// The invite form's people suggestions over a damaged `people_word`, the table a Latin name of any length reads
-    /// (Room Info › Invite People, DC 14.6: every term at a word's beginning), with the
+    /// (Members › Add People, DC 14.6: every term at a word's beginning), with the
     /// app owning the account: the suggestions are unavailable, the owner commits the directories rebuild request while
     /// the query runs, and once the app's drain rebuilt the directories (no rebuild waits and the probe finds Alice) the
     /// same text suggests Alice from the local people again.
@@ -42,12 +42,7 @@ struct SearchDamageCompositionTests {
         }
         await open.waitUntilOwned()
         let owner = try #require(await open.session.surface.owner.runtime())
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        let info = try #require(open.window.inspector.shown as? RoomInfoController)
-        await open.scene.settled { info.invite(nil) }
-        guard case .invite(let model) = open.window.form?.kind else {
+        guard case .invite(let model) = try await open.roomForm(.invitePeople) else {
             Issue.record("the invite form is not shown")
             await open.close()
             return

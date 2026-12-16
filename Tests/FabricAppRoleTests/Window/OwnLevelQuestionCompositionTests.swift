@@ -20,7 +20,7 @@ struct OwnLevelQuestionCompositionTests {
     /// A window whose first room's power levels name `users` (JSON object text), the server answering the levels' read
     /// and write.
     static func launch(users: String) async throws -> OpenWindow {
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [MemberMenuCompositionTests.levels(users)]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(users)]])
         open.scene.transport.answer(.get, levelsPath, status: 200, body: #"{"users":\#(users)}"#)
         open.scene.transport.answer(.put, levelsPath, status: 200, body: #"{"event_id":"$levels-written:fabric.test"}"#)
         return open

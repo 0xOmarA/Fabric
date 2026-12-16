@@ -26,11 +26,6 @@ struct MemberMenuCompositionTests {
     /// The server state for a named invitation awaiting a recipient.
     private static let pendingInvitation = #"{"display_name":"Mara Avery","key_validity_url":"https://id.example.org/valid","public_key":"c3RhbmQ"}"#
 
-    /// The power levels whose `users` are `users` (JSON object text).
-    static func levels(_ users: String) -> SceneState {
-        SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)}"#)
-    }
-
     /// Opens a room's Members tab once its power levels are read and the requested person is listed.
     static func openMembers(of open: OpenWindow, room: RoomId? = nil, waitingFor user: UserId = AppScene.alice) async throws -> DetailsSheetController {
         let room = try #require(room ?? open.rooms.first)
@@ -63,7 +58,7 @@ struct MemberMenuCompositionTests {
             type: "m.room.third_party_invite",
             content: Self.pendingInvitation,
             sender: AppScene.me, stateKey: token)
-        let admin = Self.levels(#"{"@me:fabric.test":100}"#)
+        let admin = SceneState.roomAdmin
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0], state: [0: [admin, invite]])
         await open.waitUntilOwned()
         let room = try #require(open.rooms.first)
@@ -156,7 +151,7 @@ struct MemberMenuCompositionTests {
     /// question, and Message closes the details for the conversation with her.
     @Test func anAdminsMenuOnAMemberOffersRemoveAndBanAndItsItemsAct() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
@@ -220,7 +215,7 @@ struct MemberMenuCompositionTests {
     /// Ban, which the room would refuse.
     @Test func aMemberAboveTheUserIsOfferedNoRemoveOrBan() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":100}"#)]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":100}"#)]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
 
@@ -246,7 +241,7 @@ struct MemberMenuCompositionTests {
     /// sending no message.
     @Test func roleAndMentionRouteToTheirActsAndTheKeyboardAndVoiceOverReachTheMenu() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
         var presented: [NSMenu] = []
@@ -301,7 +296,7 @@ struct MemberMenuCompositionTests {
     /// A moderator (50) over Alice (0): Role offers Moderator and Member, never Admin above the user's own power.
     @Test func aModeratorIsOfferedNoRoleAboveItsOwn() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":0}"#)]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":0}"#)]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
 
@@ -318,7 +313,7 @@ struct MemberMenuCompositionTests {
         // Arrange
         let invited = SceneState(type: "m.room.member", content: #"{"membership":"invite"}"#, sender: AppScene.me, stateKey: Self.carol.rawValue)
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, crowdedIn: [0], state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), invited]])
+            rooms: 1, messages: 1, crowdedIn: [0], state: [0: [.roomAdmin, invited]])
         let sheet = try await Self.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
         await open.scene.settle {
@@ -342,7 +337,7 @@ struct MemberMenuCompositionTests {
     @Test func moderationUsesTheMembershipAndNameOfTheMenusRoom() async throws {
         // Arrange
         let invited = SceneState(type: "m.room.member", content: #"{"membership":"invite"}"#, sender: AppScene.me, stateKey: Self.carol.rawValue)
-        let admin = Self.levels(#"{"@me:fabric.test":100}"#)
+        let admin = SceneState.roomAdmin
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, crowdedIn: [0, 1], state: [0: [admin, invited], 1: [admin]])
         let room = try #require(open.rooms.last)
         let invitedSheet = try await Self.openMembers(of: open, waitingFor: Self.carol)

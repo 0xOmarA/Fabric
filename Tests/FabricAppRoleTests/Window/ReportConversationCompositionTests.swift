@@ -58,11 +58,7 @@ struct ReportConversationCompositionTests {
     func reportConversationFollowsTheServersVersions(_ versions: [String], _ offered: Bool) async throws {
         // Arrange
         let facts = try Self.facts(versions)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
 
         // Act

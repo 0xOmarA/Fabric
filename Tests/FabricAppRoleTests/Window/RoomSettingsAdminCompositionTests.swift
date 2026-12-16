@@ -282,11 +282,7 @@ struct RoomSettingsAdminCompositionTests {
     @Test func policyServerFollowsTheServerVersionAndPowerAndRemovesAtOnce() async throws {
         // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.18"])
-        let open = try await OpenWindow.launch(rooms: 2, state: [0: [Self.ownPower]]) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 2, state: [0: [Self.ownPower]], serverFacts: facts)
         let settings = open.session.surface.admin.roomSettings
         let older = AccountCapabilities(access: .member, versions: .known(SupportedVersions(versions: ["v1.17"])))
         let current = AccountCapabilities(access: .member, versions: facts.versions)

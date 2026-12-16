@@ -249,11 +249,7 @@ struct ModerationCommandsCompositionTests {
             versions: .known(SupportedVersions(versions: entry.versions)), capabilities: .unknown(.notYetLoaded), mediaConfig: .unknown(.notYetLoaded),
             authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(1))
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 1, access: entry.access, state: [0: [encryption]]) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, access: entry.access, state: [0: [encryption]], serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         await Self.show(open.rooms[1], encryption: .unencrypted, in: open)
         let unencryptedMenu = Self.menuActions(of: open)

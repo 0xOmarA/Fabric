@@ -21,7 +21,7 @@ struct RoomAdminLoadOrderCompositionTests {
         // Arrange
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["old.example"]}"#)
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), acl]])
+            rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]])
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let room = try #require(open.window.details.room)
         let gate = HeldGate()

@@ -30,11 +30,7 @@ struct JumpToDateStatusCompositionTests {
     @Test func aDayBeingLookedUpShowsInTheTranscriptAndItsFailureOffersTryAgain() async throws {
         // Arrange
         let facts = try ReportConversationCompositionTests.facts(ReportConversationCompositionTests.tuwunel)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         try await open.showRoomWithRows(open.rooms[0])
         let timeline: TimelineViewController = open.window.timeline
@@ -75,11 +71,7 @@ struct JumpToDateStatusCompositionTests {
     @Test func aJumpToALoadedMessageScrollsItIntoView() async throws {
         // Arrange
         let facts = try ReportConversationCompositionTests.facts(ReportConversationCompositionTests.tuwunel)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 40) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 40, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         try await open.showRoomWithRows(open.rooms[0])
         let timeline: TimelineViewController = open.window.timeline

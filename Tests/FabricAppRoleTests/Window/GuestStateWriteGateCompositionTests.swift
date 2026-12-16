@@ -18,42 +18,38 @@ import Testing
 
 /// ES 1.4.7's v1.2 gate for a guest's state writes and calls through the production window (N03, CR-W12-74):
 /// `guest_access.md` lists `PUT /rooms/{roomId}/state` for guests only from v1.2 and lets them send event types other
-/// than `m.room.message` (the `m.call.*` events) only from v1.2, so Room Info's settings, `/myroomnick` and the call
+/// than `m.room.message` (the `m.call.*` events) only from v1.2, so the Settings tab, `/myroomnick` and the call
 /// commands follow the stored server facts. Each test composes the app from its production composition root over a
 /// scratch store whose server facts advertise v1.1 or v1.2; a member on v1.1 is the control.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct GuestStateWriteGateCompositionTests {
-    /// Room › Room Info's settings form is read-only for a guest on v1.1: saving a new name changes nothing and records no
-    /// state write. A guest on v1.2 and a member on v1.1 save it, as one `sync.setState` intent.
+    /// On v1.1 a guest with room power has no settings editor and sends nothing. On v1.2 and for a member
+    /// on v1.1 the live tab accepts the rename and queues just one state change.
     @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
-    func roomInfoSettingsFollowTheGuestStateWriteGate(_ entry: StateWriteGateCase) async throws {
+    func settingsFollowTheGuestStateWriteGate(_ entry: StateWriteGateCase) async throws {
         // Arrange
-        let open = try await Self.launch(entry)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        guard case .form(let model)? = (open.window.inspector.shown as? RoomInfoController)?.settings, case .editing(let current) = model.state else {
-            Issue.record("Room Info shows no settings form")
-            await open.close()
-            return
-        }
-        let renamed = RoomSettings(
-            name: "Renamed", topic: current.topic, joinRule: current.joinRule, history: current.history, encrypted: current.encrypted, guests: current.guests)
+        let open = try await Self.launch(entry, state: [0: [.roomAdmin]])
+        let sheet = try await open.roomDetails(.settings)
+        let model = (sheet.settings as? RoomSettingsTabController)?.model
+        let offered = sheet.content.tabs.contains(.settings)
+        var states = 0
 
         // Act
-        let availability = model.changeAvailability
-        model.save(renamed)
-        let afterSave = model.state
-        let states =
-            afterSave == .saving(done: [], remaining: 1)
-            ? try await open.payloads(of: SetStateKind.self, count: 1, orOnceEnded: { await model.settled() }).count : 0
+        if let model, case .editing(let current) = model.state {
+            let renamed = RoomSettings(
+                name: "Renamed", topic: current.topic, joinRule: current.joinRule, history: current.history, encrypted: current.encrypted, guests: current.guests)
+            model.save(renamed)
+            if model.state == .saving(done: [], remaining: 1) {
+                states = try await open.payloads(of: SetStateKind.self, count: 1, orOnceEnded: { await model.settled() }).count
+            }
+        }
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
         // Assert
-        #expect(availability == (entry.offered ? .offered : .needsFullAccount))
-        #expect(afterSave == (entry.offered ? .saving(done: [], remaining: 1) : .editing(current)))
+        #expect(offered == entry.offered)
+        #expect((model != nil) == entry.offered)
         #expect(kinds.contains(SetStateKind.id.rawValue) == entry.offered)
         #expect(states == (entry.offered ? 1 : 0))
     }
@@ -126,13 +122,9 @@ struct GuestStateWriteGateCompositionTests {
 
     /// Launches the window over one room of the account's user and Alice, for the account and server facts of `entry`,
     /// and runs until the session's capabilities read those facts.
-    static func launch(_ entry: StateWriteGateCase) async throws -> OpenWindow {
+    static func launch(_ entry: StateWriteGateCase, state: [Int: [SceneState]] = [:]) async throws -> OpenWindow {
         let facts = try MediaEndpointCompositionTests.facts(versions: entry.versions)
-        let open = try await OpenWindow.launch(rooms: 1, access: entry.access) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, access: entry.access, state: state, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         return open
     }

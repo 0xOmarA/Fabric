@@ -21,9 +21,9 @@ struct TypedFormKeptCompositionTests {
     enum Kind: String, CaseIterable, Sendable {
         /// File › New Room.
         case newRoom
-        /// Room Info › Invite People.
+        /// Members › Add People.
         case invite
-        /// Room Info › Report Room.
+        /// About › Report conversation.
         case report
     }
 
@@ -91,17 +91,7 @@ struct TypedFormKeptCompositionTests {
         case .newRoom:
             await open.scene.settled { window.perform(.newRoom) }
         case .invite, .report:
-            open.session.open(open.rooms[0], origin: .keyboard)
-            window.showRoomInfo()
-            await open.commandsSettled()
-            await open.scene.settled {
-                let info = window.inspector.shown as? RoomInfoController
-                if kind == .invite {
-                    info?.invite(nil)
-                } else {
-                    info?.report(nil)
-                }
-            }
+            _ = try await open.roomForm(kind == .invite ? .invitePeople : .reportConversation)
         }
     }
 

@@ -48,7 +48,6 @@ UnreadsListViewController legacy
 
 # Sources/FabricAppRole/Window/Inspector
 InspectorController legacy
-RoomInfoController legacy
 ThreadListViewController legacy
 ThreadsTabChromeRow legacy
 ThreadsTabRestingBox part:ThreadsTabChromeRow

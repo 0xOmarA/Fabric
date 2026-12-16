@@ -29,11 +29,6 @@ struct BannedPeopleCompositionTests {
     /// The unban request's path in Room 0.
     static let unbanPath = "/_matrix/client/v3/rooms/!room0:fabric.test/unban"
 
-    /// Power levels with `users` (JSON object text) and `extra` members (JSON members text, or nothing).
-    static func levels(_ users: String, extra: String = "") -> SceneState {
-        SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)\#(extra.isEmpty ? "" : "," + extra)}"#)
-    }
-
     /// Alice's ban of `user`, with `reason` when one is given and the display name `name`.
     static func ban(_ user: UserId, name: String, reason: String?) -> SceneState {
         let stated = reason.map { #","reason":"\#($0)""# } ?? ""
@@ -96,7 +91,7 @@ struct BannedPeopleCompositionTests {
             rooms: 1, messages: 1,
             state: [
                 0: [
-                    Self.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":100,"@bob:fabric.test":100}"#, extra: #""state_default":100,"events_default":0,"kick":50,"ban":50"#),
+                    SceneState.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":100,"@bob:fabric.test":100}"#, extra: #""state_default":100,"events_default":0,"kick":50,"ban":50"#),
                     Self.ban(Self.bob, name: "Bob Stone", reason: nil), Self.ban(Self.carol, name: "Carol Diaz", reason: nil),
                 ]
             ])
@@ -125,7 +120,7 @@ struct BannedPeopleCompositionTests {
         let people = try (0..<102).map { offset in
             Self.ban(try UserId("@person-\(offset):fabric.test"), name: "Person \(offset)", reason: nil)
         }
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)] + people])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin] + people])
         let tab = try await Self.openSettings(of: open)
         let card = try #require(Self.card(in: tab))
         let first = Self.rows(of: card).map(\.user)
@@ -162,7 +157,7 @@ struct BannedPeopleCompositionTests {
         let create = SceneState(
             type: "m.room.create", content: #"{"room_version":"12","additional_creators":["@me:fabric.test"]}"#)
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [create, Self.levels(#"{"@bob:fabric.test":100}"#)]])
+            rooms: 1, messages: 1, state: [0: [create, SceneState.levels(#"{"@bob:fabric.test":100}"#)]])
         let tab = try await Self.openSettings(of: open)
 
         // Act
@@ -186,7 +181,7 @@ struct BannedPeopleCompositionTests {
     /// A room with no bans: the card reads "No one is banned." and offers no Unban.
     @Test func aRoomWithoutBansSaysSo() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]])
 
         // Act
         let tab = try await Self.openSettings(of: open)
@@ -207,7 +202,7 @@ struct BannedPeopleCompositionTests {
     @Test func anUnbanTheServerRefusesIsSaid() async throws {
         // Arrange
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), Self.ban(Self.bob, name: "Bob Stone", reason: nil)]]
+            rooms: 1, messages: 1, state: [0: [.roomAdmin, Self.ban(Self.bob, name: "Bob Stone", reason: nil)]]
         ) { scene, _ in
             scene.transport.answer(.post, Self.unbanPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
             scene.transport.answer(.get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 200, body: #"{"membership":"ban"}"#)

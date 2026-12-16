@@ -92,7 +92,7 @@ struct WindowHeaderPeopleTests {
         #expect(directByKey.inspector == .profile(AppScene.alice))
         #expect(!keyOverInvite)
         #expect(afterKey.form == DetailsForm.none)
-        #expect(afterKey.inspector != .roomInfo(invite))
+        #expect(afterKey.inspector == .empty)
         #expect(!shownOverInvite.contains("Room details") && !shownOverInvite.contains("Conversation details"))
         #expect(!shownOverInvite.contains("Find in conversation"))
         #expect(shownOverInvite.contains("Copy link"))

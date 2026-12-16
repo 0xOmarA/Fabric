@@ -589,7 +589,7 @@ extension MainWindowController: MenuCommandHandling {
     /// The right card's title for `content`.
     static func sideCardTitle(of content: InspectorContent) -> String {
         switch content {
-        case .empty, .roomInfo: L10n.sideCardDetails()
+        case .empty: L10n.sideCardDetails()
         case .members: L10n.sideCardMembers()
         case .search: L10n.sideCardSearch()
         case .profile: L10n.sideCardProfile()
@@ -609,39 +609,6 @@ extension MainWindowController: MenuCommandHandling {
             MemberListModel(
                 room: room, own: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading))
         inspect(.members(room), controller: members)
-    }
-
-    /// The revision 2 room info in the right card: the shown room's settings form, read from the store, below the room's
-    /// other forms. No control of the window opens it any more (the details took its place, 3.13); its forms' wiring is
-    /// still exercised through it.
-    package func showRoomInfo() {
-        guard let session, let room = session.shownRoom else {
-            return
-        }
-        let forms = session.surface.forms
-        let admin = session.surface.admin
-        tasks.spawn { [weak self, weak session] in
-            let reading = await forms.currentSettings(of: room)
-            let joinRules = await forms.joinRules(of: room)
-            let isSpace = await admin.isSpace(room)
-            guard let self, let session, session.shownRoom == room else {
-                return
-            }
-            let form: RoomInfoSettings =
-                switch reading {
-                case .settings(let settings):
-                    .form(
-                        RoomSettingsModel(
-                            room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities,
-                            server: session.surface.account.userId.server.rawValue, time: parts.time))
-                case .unavailable: .unavailable
-                }
-            let actions = RoomInfoActions(
-                invite: { [weak self] room in self?.presentInvite(to: room) },
-                report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
-            let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
-            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions, chooser: self.parts.chooser))
-        }
     }
 
     /// Whether the shown conversation's messages can be searched: it is joined or held (an invite or a preview has none

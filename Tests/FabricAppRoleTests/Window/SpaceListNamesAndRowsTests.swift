@@ -47,11 +47,8 @@ struct SpaceListNamesAndRowsTests {
         }
         await open.waitUntilOwned()
         open.scene.transport.answer(.get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200, body: hierarchy())
-        open.session.show(try RoomId(space), anchor: .liveEnd, thread: .main)
-        open.window.showRoomInfo()
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        let info = try #require(open.window.inspector.shown as? RoomInfoController)
-        await open.scene.settled { info.explore(nil) }
+        let sheet = try await open.spaceDetails(RoomId(space))
+        await open.scene.settled { sheet.handle(.browseConversations) }
         guard let page = open.window.spaceBrowserPage else {
             throw ListMissing.notShown
         }

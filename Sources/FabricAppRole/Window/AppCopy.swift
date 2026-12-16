@@ -113,8 +113,6 @@ nonisolated package enum AppCopy {
     package static let searchPlaceholder = "Search all rooms"
     /// The inspector while it shows nothing.
     package static let inspectorEmpty = "Choose Members, Threads or Room Info from the View and Room menus."
-    /// The room information while the room's settings cannot be read.
-    package static let roomInfoUnavailable = "Fabric can't read this room's settings right now."
     /// The first line of the Help window.
     package static let helpIntroduction = "Every command of Fabric is in its menus. These are their keyboard shortcuts:"
     /// The accessibility label of the thread list.
@@ -336,13 +334,6 @@ nonisolated package enum AppCopy {
     package static let profileLabel = "Profile"
     /// The profile's button that reports the user.
     package static let reportUser = "Report User…"
-    /// Room Info's button that opens the invite form.
-    package static let invitePeople = "Invite People…"
-    /// Room Info's button that opens the report form.
-    package static let reportRoom = "Report Room…"
-    /// Room Info's button that opens the space explorer.
-    package static let exploreSpace = "Explore Space"
-
     /// A file whose send could not be recorded.
     package static let fileNotRecorded = "Fabric couldn't save this file's message. Your file is unchanged; try again."
     /// Send as File sent the file, but the unsent message it replaces could not be removed (DESIGN 3.12.3).

@@ -118,8 +118,8 @@ struct MenuClosesWithItsRoomCompositionTests {
         switch way {
         case .anotherConversation: try await open.showRoomWithRows(open.rooms[1])
         case .rightPane:
-            open.window.showRoomInfo()
-            await open.scene.settle { open.window.inspector.content == .roomInfo(open.rooms[0]) }
+            open.window.perform(.members)
+            #expect(open.window.inspector.content == .members(open.rooms[0]))
         }
         let shown = (card.isShown, MenuCard.showing(in: window) != nil)
         await open.close()

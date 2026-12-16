@@ -30,11 +30,6 @@ struct DirectorySwitchCompositionTests {
     /// The server's answer for an unlisted room.
     static let unlisted = #"{"visibility":"private"}"#
 
-    /// Power levels with `users` (JSON object text) and `extra` members.
-    static func levels(_ users: String, extra: String = "") -> SceneState {
-        SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)\#(extra.isEmpty ? "" : "," + extra)}"#)
-    }
-
     /// Opens Room 0's Settings tab and returns it once its window cards are drawn (the Addresses card shows).
     static func openSettings(of open: OpenWindow) async throws -> RoomSettingsTabController {
         try await open.showRoomWithRows(open.rooms[0])
@@ -87,7 +82,7 @@ struct DirectorySwitchCompositionTests {
     /// cards), sends `PUT {"visibility":"private"}`, and the switch then shows the server's answer read again (off).
     @Test func directorySwitchSetsVisibility() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
             scene.transport.answer(.put, Self.path, status: 200, body: "{}")
             scene.transport.answer(.get, Self.path, status: 200, body: Self.unlisted, onceStarted: .put, Self.path)
@@ -124,7 +119,7 @@ struct DirectorySwitchCompositionTests {
     /// The pending request keeps its confirmed value and remains single even if its details close and reopen.
     @Test func directoryWaitsForOneConfirmedChangeAfterReopening() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
             scene.transport.hold(.put, Self.path)
         }
@@ -170,7 +165,7 @@ struct DirectorySwitchCompositionTests {
     /// not the change it asked for.
     @Test func theSwitchShowsTheServersAnswerNotTheChangeAskedFor() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
             scene.transport.answer(.put, Self.path, status: 200, body: "{}")
         }
@@ -196,7 +191,7 @@ struct DirectorySwitchCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1,
-            state: [0: [Self.levels(#"{"@me:fabric.test":50}"#, extra: #""state_default":50,"events":{"m.room.canonical_alias":100}"#)]]
+            state: [0: [SceneState.levels(#"{"@me:fabric.test":50}"#, extra: #""state_default":50,"events":{"m.room.canonical_alias":100}"#)]]
         ) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
         }
@@ -221,7 +216,7 @@ struct DirectorySwitchCompositionTests {
     /// An unreadable first response leaves a directory card with one GET retry and keeps the Addresses card available.
     @Test(arguments: [500, 404]) func anUnreadableListingOffersItsOwnRetry(_ status: Int) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: status, body: #"{"errcode":"M_UNKNOWN","error":"no"}"#)
         }
 
@@ -255,7 +250,7 @@ struct DirectorySwitchCompositionTests {
     /// switch, and nothing is sent.
     @Test func theOtherCardsDoNotWaitForTheListing() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]])
 
         // Act
         let tab = try await Self.openSettings(of: open)
@@ -276,7 +271,7 @@ struct DirectorySwitchCompositionTests {
     /// window's work while the server is silent); choosing the Settings tab reads it, once, and the switch shows.
     @Test func theListingIsReadOnlyOnceTheSettingsTabShows() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
         }
         try await open.showRoomWithRows(open.rooms[0])
@@ -301,7 +296,7 @@ struct DirectorySwitchCompositionTests {
     /// says why with Try Again, which refuses a click that only brings Fabric forward and sends the change again.
     @Test func aRefusedChangeGoesBackAndIsSaidWithTryAgain() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) { scene, _ in
             scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
             scene.transport.answer(.put, Self.path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
         }

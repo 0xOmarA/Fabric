@@ -577,31 +577,23 @@ struct WindowCommandsTests {
         #expect(kinds.contains("sync.membership"))
     }
 
-    /// Room › Room Info reads the shown room's settings from the store into the inspector, and a change made in the form
-    /// queues the state event.
-    @Test func roomInfoReadsTheRoomsSettingsAndQueuesAChange() async throws {
+    /// The live settings page starts with the stored values and queues a topic edit.
+    @Test func roomSettingsReadTheRoomAndQueueAChange() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [.roomAdmin]])
         open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        let forms = open.session.surface.forms
+        let sheet = try await open.roomDetails(.settings)
+        let settings = try #require(sheet.settings as? RoomSettingsTabController)
+        let initial = settings.model.state
 
         // Act
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let content = open.window.inspector.content
-        let reading = await forms.currentSettings(of: open.rooms[0])
-        let outcome = await open.scene.settled { await forms.settings.apply(.topic("Plans for the week"), in: open.rooms[0]) }
-        let kinds = try await open.intentKinds(holding: "sync.setState", orOnceEnded: {})
-        let collapsed = open.window.inspectorItem.isCollapsed
+        settings.model.save(RoomSettings(name: "Room 0", topic: "Plans for the week", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed))
+        let kinds = try await open.intentKinds(holding: "sync.setState", orOnceEnded: { await settings.model.settled() })
         await open.close()
 
         // Assert
-        #expect(content == .roomInfo(open.rooms[0]))
-        #expect(reading == .settings(RoomSettings(name: "Room 0", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)))
-        #expect(outcome == .applied)
+        #expect(initial == .editing(RoomSettings(name: "Room 0", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)))
         #expect(kinds.contains("sync.setState"))
-        #expect(collapsed == false)
     }
 
     /// The members command fills the inspector with the shown room's members and shows it; Threads leaves it as it is
@@ -952,6 +944,41 @@ struct OpenWindow {
         composition.window!
     }
 
+    /// Opens the first room through the window. Use the sheet's own actions to reach its forms.
+    func roomDetails(_ tab: DetailsTab = .about) async throws -> DetailsSheetController {
+        let room = try #require(rooms.first)
+        if session.shownRoom != room { try await show(room) }
+        window.openConversationDetails(tab: tab)
+        await scene.settle { window.details.room == room && window.details.sheet != nil }
+        return try #require(window.details.sheet)
+    }
+
+    /// A space opens from its tile even while a different conversation is selected.
+    func spaceDetails(_ space: RoomId) async throws -> DetailsSheetController {
+        await scene.settle { session.rail.tiles.contains { $0.kind == .space(space) } }
+        let menu = try #require(session.rail.tiles.first { $0.kind == .space(space) }?.menu)
+        menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title == L10n.cardSpaceDetails() }))
+        await scene.settle { window.details.room == space && window.details.sheet != nil }
+        return try #require(window.details.sheet)
+    }
+
+    /// Use the displayed rows. Construct each form inside a tracked scene task so its work can be awaited.
+    func roomForm(_ command: DetailsCommand) async throws -> PresentedFormKind? {
+        let sheet = try await roomDetails(command == .invitePeople ? .members : .about)
+        let host = try #require(window.details.sheetWindow)
+        host.layoutIfNeeded()
+        if command == .invitePeople {
+            let row = try #require(sheet.members.rows.firstIndex(of: .addPeople))
+            let key = try #require(WindowFocusOrderTests.key(.carriageReturn, in: host))
+            sheet.members.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            await scene.settled { sheet.members.table.keyDown(with: key) }
+        } else {
+            try #require(sheet.aboutCards.flatMap(\.rowViews).contains { $0.rowCommand == command })
+            await scene.settled { sheet.handle(command) }
+        }
+        return window.form?.kind
+    }
+
     /// The shown account's session.
     var session: AccountSession {
         composition.window!.session!
@@ -960,14 +987,14 @@ struct OpenWindow {
     /// Launches over `rooms` rooms named "Room n" joined by the account's user and Alice (and Carol in the rooms of
     /// `crowdedIn`), each with `messages` text messages from Alice (at least one in the rooms of `unreadIn`) and the
     /// `extra` events, plus the space `space` of the rooms at `spaceChildren` when named, then lets `prepare` write what else
-    /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so,
+    /// the store should hold after seeding any supplied server facts, launches and waits until the runtime started. The account is a guest when `access` says so,
     /// its tokens issued through `api`; the process runs on the clocks of `time` (a source the test keeps when it passes
     /// one, else the scene's own; only the test moves either), its sync engines backing off with `syncJitter`.
     /// `attention` can make the input idle source stand in for a person who has stopped typing.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, refresh: RefreshTokenGrant = .notIssued,
-        state: [Int: [SceneState]] = [:],
+        state: [Int: [SceneState]] = [:], serverFacts: ServerFacts? = nil,
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
         registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
         search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), attention: AttentionReading = .observed,
@@ -992,6 +1019,11 @@ struct OpenWindow {
         }
         if !texts.isEmpty || !extra.isEmpty {
             try await scene.sync(texts + extra, in: account.key)
+        }
+        if let serverFacts {
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(serverFacts, in: &txn)
+            }
         }
         try await prepare(scene, account)
         let composition = scene.composition()

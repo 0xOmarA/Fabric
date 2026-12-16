@@ -62,7 +62,7 @@ struct FormSheetCompositionTests {
             onMainWindow: holder != nil && holder === open.window.window)
     }
 
-    /// New Group or Room, Room Info's Add People and Report Room, an account operation's authentication stage and Sign In Again each open as a sheet on the main window named for the
+    /// New Group or Room, Add People and Report Conversation, an account operation's authentication stage and Sign In Again each open as a sheet on the main window named for the
     /// form (the stage and Sign In Again by their page's title, once), with no title bar text and no window buttons, all
     /// through the production composition. A form window built without a title ("Untitled" in the system's title bar),
     /// a sheet whose title differs from its controller's, or a window of its own fails it.
@@ -117,35 +117,36 @@ struct FormSheetCompositionTests {
     /// A window with one room and the space "Work" holding it, owned, whose wire answers the space's
     /// hierarchy and the discovery Sign In Again runs.
     static func launch() async throws -> OpenWindow {
-        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.13"])
+        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0], serverFacts: facts)
         await open.waitUntilOwned()
         let transport = open.scene.transport
         transport.answer(
             .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200,
             body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"}]}"#)
-        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.11","v1.12"]}"#)
+        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.11","v1.12","v1.13"]}"#)
         transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"no"}"#)
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
         return open
     }
 
     /// Opens each form of `forms` in turn through the production composition of `open` and runs `shown` with its name
-    /// while its sheet shows: New Group or Room, Room Info's Report Room and Add People, the password stage an account operation asks for, and Sign In Again from the soft-logout banner.
+    /// while its sheet shows: New Group or Room, Report Conversation and Add People, the password stage an account operation asks for, and Sign In Again from the soft-logout banner.
     static func openEachForm(in open: OpenWindow, _ shown: @MainActor (String) async -> Void) async throws {
         _ = await RoomFormsCompositionTests.form(in: open) { $0.perform(.newRoom) }
         await shown("new group")
-        await open.openRoom(open.rooms[0])
-        open.window.showRoomInfo()
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        _ = await RoomFormsCompositionTests.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.report(nil) }
+        open.window.closeForm()
+        _ = try await open.roomForm(.reportConversation)
         await shown("report")
-        _ = await RoomFormsCompositionTests.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        open.window.closeForm()
+        _ = try await open.roomForm(.invitePeople)
         await shown("invite")
         // The next form asks over no sheet: Add People, if still up, goes as Escape takes it.
         if let sheet = open.window.form?.window {
             await open.scene.settled { Self.pressEscape(in: sheet) }
             _ = await open.scene.settleEnding { open.window.form == nil }
         }
+        open.window.details.sheet?.handle(.close)
         let stages = open.session.settings.stages
         let request = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
         let asking = open.scene.time.activity.root("test.stage") { _ = await stages.responder(for: .registration).respond(to: request) }

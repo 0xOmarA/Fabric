@@ -20,18 +20,18 @@ import FabricTestTime
 import FabricTestViews
 import Testing
 
-/// The room forms Room Info and a profile open (ES 1.8.1): Invite queues `sync.membership` invites, answers once the
+/// Forms opened from conversation details and profiles (ES 1.8.1). Invite queues `sync.membership` invites, answers once the
 /// server did and suggests people through DC 14.6's people search, a profile names the user by the profile lookup,
 /// Report queues `sync.roomAdmin` reports and answers once the server did, and the space explorer lists a space's
 /// children from `/hierarchy` (read back from the store and from the requests the wire saw).
 ///
-/// Each form opens from its button inside a scene operation (`form(in:pressing:)`), as the click runs inside the app: a
+/// Each form opens from its button inside a scene operation, as the click runs inside the app. A
 /// form's model counts its tasks in the activity of the task that built it, so a form opened from the test's own task
 /// would run its work untracked and the scene could rest before that work ran.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomFormsCompositionTests {
-    /// Room Info's Invite People opens the invite form, titled with the room's name and glyph and naming the account's
+    /// Add People in Members opens the invite form, titled with the room's name and glyph and naming the account's
     /// server (DESIGN.md 3.17.3); inviting someone queues their invitation on the room's lane and reads "invited" once
     /// the server took it, and someone already joined is answered as a member at once. The kind
     /// deletes its succeeded row, so the one request the server got is what shows the invitation was sent. The launch
@@ -41,10 +41,7 @@ struct RoomFormsCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
         let invitePath = "/_matrix/client/v3/rooms/!room0:fabric.test/invite"
         open.scene.transport.answer(.post, invitePath, status: 200, body: "{}")
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        let form = try await open.roomForm(.invitePeople)
         let rested = await open.scene.rest()
         guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
@@ -85,10 +82,7 @@ struct RoomFormsCompositionTests {
         transport.answer(
             .get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 404,
             body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        let form = try await open.roomForm(.invitePeople)
         let rested = await open.scene.rest()
         guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
@@ -153,7 +147,7 @@ struct RoomFormsCompositionTests {
         #expect(users == [["reason": ""], ["reason": "Spam"]])
     }
 
-    /// Room Info of a space offers Explore Space, whose explorer, titled with the space's name (DESIGN.md 3.16.3), once
+    /// Space Details offers Browse Conversations, whose explorer, titled with the space's name (DESIGN.md 3.16.3), once
     /// the app owns the account, lists the space's children from exactly one `/hierarchy` request and marks the ones the
     /// account joined.
     @Test func spaceExplorerOfAnOwnedAccountListsTheChildrenFromOneHierarchyRequest() async throws {
@@ -165,13 +159,10 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(
             .get, path, status: 200,
             body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!room0:fabric.test","name":"Room 0","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
-        open.session.show(space, anchor: .liveEnd, thread: .main)
-        open.window.showRoomInfo()
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        let info = try #require(open.window.inspector.shown as? RoomInfoController)
+        let details = try await open.spaceDetails(space)
 
         // Act
-        await open.scene.settled { info.explore(nil) }
+        await open.scene.settled { details.handle(.browseConversations) }
         guard let page = open.window.spaceBrowserPage else {
             Issue.record("the space explorer is not shown")
             await open.close()
@@ -187,7 +178,7 @@ struct RoomFormsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(info.buttons.contains(.explore))
+        #expect(details.aboutCards.flatMap(\.rowViews).contains { $0.rowCommand == .browseConversations })
         #expect(inCard)
         #expect(spaceName == "Work")
         #expect(rest == .resting)
@@ -209,13 +200,10 @@ struct RoomFormsCompositionTests {
             body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
         await open.openRoom(open.rooms[0])
         let window = try #require(open.window.window)
-        open.session.show(space, anchor: .liveEnd, thread: .main)
-        open.window.showRoomInfo()
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        let info = try #require(open.window.inspector.shown as? RoomInfoController)
+        let details = try await open.spaceDetails(space)
 
         // Act
-        await open.scene.settled { info.explore(nil) }
+        await open.scene.settled { details.handle(.browseConversations) }
         let page = try #require(open.window.spaceBrowserPage)
         await open.scene.settle { page.model.state.activity == .idle && !page.model.state.children.isEmpty }
         let inCard = page.view.isDescendant(of: open.window.conversationCard.view)
@@ -233,7 +221,7 @@ struct RoomFormsCompositionTests {
         #expect(inCard)
         #expect(noSheet)
         #expect(closed)
-        #expect(shown == space)
+        #expect(shown == open.rooms[0])
         #expect(joins == 0)
     }
 
@@ -285,11 +273,8 @@ struct RoomFormsCompositionTests {
             .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200,
             body: ##"{"rooms":[{"room_id":"!space:fabric.test","canonical_alias":"#work:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!members:fabric.test","name":"Members","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"restricted","allowed_room_ids":["!room0:fabric.test"],"children_state":[]},{"room_id":"!asking:fabric.test","name":"Asking","num_joined_members":4,"world_readable":false,"guest_can_join":false,"join_rule":"knock","children_state":[]}]}"##)
         open.scene.transport.answer(.post, knockPath, status: 200, body: #"{"room_id":"!asking:fabric.test"}"#)
-        open.session.show(space, anchor: .liveEnd, thread: .main)
-        open.window.showRoomInfo()
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        let info = try #require(open.window.inspector.shown as? RoomInfoController)
-        await open.scene.settled { info.explore(nil) }
+        let details = try await open.spaceDetails(space)
+        await open.scene.settled { details.handle(.browseConversations) }
         guard let model = open.window.spaceBrowserPage?.model else {
             Issue.record("the space explorer is not shown")
             await open.close()
@@ -597,19 +582,17 @@ struct RoomFormsCompositionTests {
         #expect(fields.first.map { ($0.element as AnyObject) === live || ($0.element as AnyObject) === live?.cell } == true)
     }
 
-    /// Room Info's Report Room whose first answer is lost: the report intent sends it again, and the form reads sent once
+    /// Report Conversation whose first answer is lost: the report intent sends it again, and the form reads sent once
     /// the second request is answered.
     @Test func reportWithALostResponseIsSentAgainThroughTheApp() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.13"])
+        let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         let transport = open.scene.transport
         let path = "/_matrix/client/v3/rooms/!room0:fabric.test/report"
         transport.answer(.post, path, status: 200, body: "{}")
         transport.loseAnswers(.post, path, times: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.report(nil) }
+        let form = try await open.roomForm(.reportConversation)
         guard case .report(let model) = form else {
             Issue.record("the report form is not shown")
             return
@@ -679,10 +662,7 @@ struct RoomFormsCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@stranger:remote.test", status: 200, body: #"{"displayname":"Stranger"}"#)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        let form = try await open.roomForm(.invitePeople)
         guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
             return
@@ -726,11 +706,7 @@ struct RoomFormsCompositionTests {
     @Test func reportUserSendsTheReportRequest() async throws {
         // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
-        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
@@ -756,11 +732,7 @@ struct RoomFormsCompositionTests {
     @Test func aSentPersonReportOffersBlock() async throws {
         // Arrange
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.14"])
-        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
@@ -828,10 +800,7 @@ struct RoomFormsCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [power]]) { scene, _ in
             scene.transport.answer(.get, sync, status: 200, body: #"{"next_batch":"s1"}"#)
         }
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let form = await Self.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        let form = try await open.roomForm(.invitePeople)
         guard case .invite(let model) = form else {
             Issue.record("the invite form is not shown")
             return
@@ -855,7 +824,7 @@ struct RoomFormsCompositionTests {
         #expect(open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite") == 0)
     }
 
-    /// Room Info's settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and
+    /// Room settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and
     /// saving the guest-access switch queues the `m.room.guest_access` state event on the room's lane (`guest_access.md`).
     @Test func roomSettingsReadGuestAccessAndQueueItsChange() async throws {
         // Arrange
@@ -897,7 +866,7 @@ struct RoomFormsCompositionTests {
         #expect(commands.map(\.content) == [JSONObject(members: [JSONObject.Member(key: "guest_access", value: "forbidden")])])
     }
 
-    /// The form `press` (a Room Info or profile button's action on the window) shows, the button pressed inside a scene
+    /// The form `press` (a menu or profile button's action on the window) shows, the button pressed inside a scene
     /// operation: a form's model counts its tasks in the activity of the task that built it (`ModelTasks`), so a form
     /// built there does its work as tracked tasks of the scene, and a wait for that work rests only where it waits on the
     /// test.

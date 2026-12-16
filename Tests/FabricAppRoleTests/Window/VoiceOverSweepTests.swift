@@ -248,19 +248,13 @@ struct VoiceOverSweepTests {
         #expect(spoken.count == 1, "\(spoken)")
     }
 
-    /// The conversation's details beside it and the invite form pass the audit: the details' rows read as groups, their
-    /// checkbox by its title, and the invite form's field by what it asks for.
-    @Test func detailsAndInviteFormPassTheAudit() async throws {
+    /// The invite form reached from Members labels its field with what it asks for.
+    @Test func inviteFormPassesTheAudit() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        open.window.window?.layoutIfNeeded()
-        let details = VoiceOverSweep.findings(of: open.window.window)
 
         // Act
-        _ = await RoomFormsCompositionTests.form(in: open) { ($0.inspector.shown as? RoomInfoController)?.invite(nil) }
+        _ = try await open.roomForm(.invitePeople)
         _ = await open.scene.rest()
         let sheet = open.window.form?.window
         let invite = VoiceOverSweep.findings(of: sheet)
@@ -268,7 +262,6 @@ struct VoiceOverSweepTests {
         await open.close()
 
         // Assert
-        #expect(details.isEmpty, "\(details.joined(separator: "\n"))")
         #expect(sheet != nil)
         #expect(invite.isEmpty, "\(invite.joined(separator: "\n"))")
         #expect(fields.count == 1 && fields.allSatisfy { !$0.isEmpty }, "\(fields)")

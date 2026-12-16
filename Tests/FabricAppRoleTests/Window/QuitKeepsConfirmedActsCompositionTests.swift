@@ -40,7 +40,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
     /// Turning the directory switch off and quitting at once leaves the listing change queued.
     @Test func aDirectoryChangeConfirmedBeforeQuitIsQueued() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [DirectorySwitchCompositionTests.levels(#"{"@me:fabric.test":100}"#)]]) {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]]) {
             scene, _ in
             scene.transport.answer(.get, DirectorySwitchCompositionTests.path, status: 200, body: DirectorySwitchCompositionTests.listed)
         }
@@ -63,7 +63,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
         // Arrange
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["bad.example"]}"#)
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), acl]])
+            rooms: 1, messages: 1, state: [0: [.roomAdmin, acl]])
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let unblock = try #require(ServerACLCardsCompositionTests.button(L10n.roomAdminUnblock(), in: card))
@@ -84,7 +84,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
         let bot = try UserId("@bot:policy.example")
         let joined = SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: bot, stateKey: bot.rawValue)
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), joined]]
+            rooms: 1, messages: 1, state: [0: [.roomAdmin, joined]]
         ) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
             scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
@@ -132,7 +132,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
         let path = "/_matrix/client/v3/directory/room/#new:fabric.test"
         let state = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.canonical_alias"
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), alias]]
+            rooms: 1, messages: 1, state: [0: [.roomAdmin, alias]]
         ) { scene, _ in
             scene.transport.answerOnce(.get, path, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no such alias"}"#)
             scene.transport.hold(.put, path)

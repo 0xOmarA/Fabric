@@ -49,11 +49,7 @@ struct AccountPolicyCompositionTests {
             authMetadata: .confirmedAbsent, refreshedAt: try CommitSeq(1))
 
         // Act
-        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         let current = open.session.capabilities.current
         await open.close()
 
@@ -312,11 +308,7 @@ struct AccountPolicyCompositionTests {
     @Test func sharedTimeZoneIsReadOnAVersionOneSixteenServer() async throws {
         // Arrange
         let facts = try Self.facts(versions: ["v1.16"])
-        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"m.tz":"Asia/Tokyo"}"#)
 
         // Act
@@ -331,11 +323,7 @@ struct AccountPolicyCompositionTests {
     @Test func sharedTimeZoneIsNotReadBeforeVersionOneSixteen() async throws {
         // Arrange
         let facts = try Self.facts(versions: ["v1.15"])
-        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
-        }
+        let open = try await OpenWindow.launch(rooms: 1, serverFacts: facts)
         let path = "/_matrix/client/v3/profile/@alice:fabric.test"
         open.scene.transport.answer(.get, path, status: 200, body: #"{"m.tz":"Asia/Tokyo"}"#)
 

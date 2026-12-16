@@ -22,7 +22,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     @Test func editLinksInAboutOpenTheirEditorsInOnePress() async throws {
-        let levels = ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#)
+        let levels = SceneState.roomAdmin
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [levels]])
         let room = open.rooms[0]
         try await open.showRoomWithRows(room)
@@ -69,7 +69,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     @Test func thePermissionsRolesAndAddressesQuestionsAskOnTheDetails() async throws {
         // Arrange
         let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#main:fabric.test","alt_aliases":["#other:fabric.test"]}"##)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), alias]])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin, alias]])
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminAddressesTitle())
         await open.scene.settle {
             [L10n.roomAdminPermissionsTitle(), L10n.roomAdminRolesTitle()].allSatisfy { ServerACLCardsCompositionTests.card($0, in: tab) != nil }
@@ -172,7 +172,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*","other.example"],"deny":[]}"#)
         let policy = SceneState(type: "m.room.policy", content: #"{"via":"policy.example","public_keys":{"ed25519":"KEY"}}"#)
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), joined, acl, policy]]
+            rooms: 1, messages: 1, state: [0: [.roomAdmin, joined, acl, policy]]
         ) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
         }
@@ -207,7 +207,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         let joined = SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: bot, stateKey: bot.rawValue)
         let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["bad.example"]}"#)
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), joined, acl]]
+            rooms: 1, messages: 1, state: [0: [.roomAdmin, joined, acl]]
         ) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
         }
@@ -285,7 +285,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     @Test func theMemberMenusRemoveAndBanAskOnTheDetails() async throws {
         // Arrange
         let open = try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [MemberMenuCompositionTests.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
+            rooms: 1, messages: 1, state: [0: [SceneState.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
         let sheet = try await MemberMenuCompositionTests.openMembers(of: open)
         let window = try #require(open.window.details.sheetWindow)
         open.scene.prompts.confirmation = .cancelled

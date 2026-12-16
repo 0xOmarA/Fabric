@@ -18,18 +18,9 @@ struct AddConversationsPageCompositionTests {
     /// placed from the newer page, lands last and shows nothing; the newer page still lists nothing to add.
     @Test func anOlderPagesReadDoesNotListAPlacedConversationAgain() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
-            let power = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
-            try await scene.join(
-                [SceneRoom(room: DetailsActionsCompositionTests.space, name: "Work", children: [try RoomId("!room0:fabric.test")], state: [power])],
-                in: account.key)
-        }
+        let open = try await DetailsActionsCompositionTests.editableSpace()
         let window = open.window
-        await open.scene.settle { open.session.rail.tiles.count == 1 }
-        let menu = try #require(open.session.rail.tiles.first?.menu)
-        menu.performActionForItem(at: 0)
-        await open.commandsSettled()
-        let sheet = try #require(window.details.sheet)
+        let sheet = try await open.spaceDetails(DetailsActionsCompositionTests.space)
         let rows = { DetailsActionsCompositionTests.conversations(in: window.details.sheet?.pages.last?.cards?.cards ?? []) }
         let gate = HeldGate()
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)

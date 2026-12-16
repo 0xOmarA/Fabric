@@ -356,15 +356,20 @@ struct DetailsActionsCompositionTests {
         #expect(shown == meanings.map(\.words))
     }
 
+    /// A joined space with power to add Room 1. Room 0 is already in it.
+    static func editableSpace() async throws -> OpenWindow {
+        try await OpenWindow.launch(rooms: 2) { scene, account in
+            let power = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
+            try await scene.join([SceneRoom(room: Self.space, name: "Work", children: [try RoomId("!room0:fabric.test")], state: [power])], in: account.key)
+        }
+    }
+
     /// The space tile's menu, headed by the space's name, opens the space's sheet from Space details…; Add Conversations…
     /// lists Room 1 (not yet in the space) and not Room 0, and choosing Room 1 queues the space's edit and takes its row
     /// away; Browse Conversations closes the sheet and opens the space browser in the conversation card, no sheet (A101).
     @Test func spaceTileMenuOpensTheSheetWhoseControlsAct() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
-            let power = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
-            try await scene.join([SceneRoom(room: Self.space, name: "Work", children: [try RoomId("!room0:fabric.test")], state: [power])], in: account.key)
-        }
+        let open = try await Self.editableSpace()
         let window = open.window
         await open.scene.settle { open.session.rail.tiles.count == 1 }
         let menu = try #require(open.session.rail.tiles.first?.menu)
@@ -539,7 +544,7 @@ struct DetailsActionsCompositionTests {
 
     /// With no conversation shown View › Show Details and Conversation Details are disabled; with a room shown the
     /// header's title opens its sheet and Conversation Details leaves it open; in the one-to-one conversation
-    /// Conversation Details opens the profile panel. Neither opens the old room info.
+    /// Conversation Details opens the profile panel. A room's details leave the inspector empty.
     @Test func headerTitleAndConversationDetailsOpenTheDetails() async throws {
         // Arrange
         let open = try await Self.launchWithDirectChat()
@@ -570,7 +575,7 @@ struct DetailsActionsCompositionTests {
         #expect(offeredWithRoom == [true, true])
         #expect(fromTitle == .sheet)
         #expect(afterMenu == .sheet)
-        #expect(inspectorWithSheet != .roomInfo(open.rooms[0]))
+        #expect(inspectorWithSheet == .empty)
         #expect(direct.form == .panel)
         #expect(direct.inspector == .profile(Self.carol))
     }
@@ -834,10 +839,7 @@ struct ProfileCardCompositionTests {
     @Test func cardAsksForPresenceAndLocalTimeItDoesNotHold() async throws {
         // Arrange
         let facts = try AccountPolicyCompositionTests.facts(versions: ["v1.16"])
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, serverFacts: facts) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
         await open.waitUntilOwned()
@@ -1213,10 +1215,7 @@ struct ProfileCardCompositionTests {
     func personPageShowsTheSharedLocalTime(_ version: String, _ body: String, _ shows: Bool) async throws {
         // Arrange
         let facts = try AccountPolicyCompositionTests.facts(versions: [version])
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, serverFacts: facts) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: body)
@@ -1243,10 +1242,7 @@ struct ProfileCardCompositionTests {
     @Test func localTimeLineKeepsCurrentAndSaysHowFarAhead() async throws {
         // Arrange
         let facts = try AccountPolicyCompositionTests.facts(versions: ["v1.16"])
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, serverFacts: facts) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
         }
         let profilePath = "/_matrix/client/v3/profile/@alice:fabric.test"

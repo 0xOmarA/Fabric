@@ -39,7 +39,7 @@ struct ServerAdministrationCompositionTests {
         prepare: @escaping (AppScene) -> Void = { _ in }
     ) async throws -> OpenWindow {
         try await OpenWindow.launch(
-            rooms: 1, messages: 1, state: [0: [MemberMenuCompositionTests.levels(#"{"@me:fabric.test":100}"#)]], systemEvents: events
+            rooms: 1, messages: 1, state: [0: [.roomAdmin]], systemEvents: events
         ) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: capabilities, of: account.key)
             scene.transport.answer(.get, Self.capabilitiesPath, status: 200, body: capabilities)
