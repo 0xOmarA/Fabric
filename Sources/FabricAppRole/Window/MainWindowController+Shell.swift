@@ -1327,6 +1327,8 @@ extension MainWindowController: MenuBarFacts {
     /// A press selects its rail destination immediately. The sidebar applies the destination's page and width together
     /// once it has the rows, then restores that scope's conversation.
     func followListScope() {
+        // A read started before the lock can still finish. Unlock applies the latest scope.
+        guard !shell.rail.isLocked else { return }
         guard let session else {
             followSidebarPalette()
             shell.rail.choose(.home)
@@ -1334,7 +1336,7 @@ extension MainWindowController: MenuBarFacts {
         }
         let selection = session.railSelection
         shell.rail.choose(selection.tab)
-        session.markChosenSpace()
+        session.rail.mark(selection.space)
         let mentions = selection.tab == .mentions
         guard mentions || session.listView.showsUnreads || !Self.awaitsRows(of: session) else {
             return
@@ -1409,7 +1411,6 @@ extension MainWindowController: MenuBarFacts {
             shell.rail.choose(nil)
             session?.rail.mark(nil)
         } else {
-            session?.markChosenSpace()
             followListScope()
         }
     }

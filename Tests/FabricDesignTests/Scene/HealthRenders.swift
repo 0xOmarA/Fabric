@@ -71,28 +71,29 @@ struct HealthRenders {
             await scene.operate("health.chooseSpace") {
                 spaces.click(space)
             }
+            try await scene.settle("the chosen space") { spaces.chosen == space }
             let shownBefore = Self.shown(in: window)
+            #expect(!shownBefore.isEmpty)
             await scene.operate("health.rightCard") {
                 window.split.showRightCard(true)
             }
-            let rightCardBefore = window.split.isRightCardShown
+            #expect(window.split.isRightCardShown)
             process.restrictions.apply(.restricted(key, .locked, reason: UserText(Self.reason)))
             try await scene.settle("the locked views") { window.lockedSlots.state == .locked }
             cards.append(health.card.card)
             lines.append(Self.healthLines(of: health))
-            let rightCardLocked = window.split.isRightCardShown
-            let lockedSpace = spaces.tiles.first { $0.kind == .space(space) }.map { (ring: $0.isChosen, alpha: $0.alphaValue) }
+            #expect(!window.split.isRightCardShown)
+            #expect(window.shell.rail.chosenTab == nil)
+            let tile = try #require(spaces.tiles.first { $0.kind == .space(space) })
+            #expect(!tile.isChosen && !tile.isEnabled && tile.alphaValue == RailView.lockedAlpha)
             outputs += try await Self.renders("locked", in: scene, into: folder)
             _ = try DesignAudits.write(outputs, surface: "s20-health", context: .other, into: folder)
 
             process.restrictions.apply(.lifted(key))
             try await scene.settle("the lock lifted") { window.lockedSlots.state == .active }
-            let shownAfter = Self.shown(in: window)
-            return HealthRun(
-                outputs: outputs, cards: cards, lines: lines,
-                lock: LockRun(
-                    rightCard: [rightCardBefore, rightCardLocked], shownBefore: shownBefore, shownAfter: shownAfter,
-                    lockedSpaceRing: lockedSpace?.ring, lockedSpaceAlpha: lockedSpace?.alpha))
+            #expect(Self.shown(in: window) == shownBefore)
+            #expect(spaces.chosen == space)
+            return HealthRun(outputs: outputs, cards: cards, lines: lines)
         }
 
         // Assert
@@ -101,10 +102,6 @@ struct HealthRenders {
         #expect(run.value.cards.first??.buttons.map(BannerCopy.label(of:)) == ["Contact Administrator…", "Show Notice"])
         let notify = "Fabric can't notify you while it's closed"
         #expect(run.value.lines == [[], ["Message from example.org", notify], [notify]])
-        #expect(run.value.lock?.rightCard == [true, false])
-        #expect(run.value.lock?.lockedSpaceRing == false && run.value.lock?.lockedSpaceAlpha == RailView.lockedAlpha)
-        #expect(run.value.lock.map { $0.shownAfter == $0.shownBefore } == true)
-        #expect(run.value.lock?.shownBefore.contains(false) == true && run.value.lock?.shownBefore.contains(true) == true)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
@@ -274,9 +271,9 @@ struct HealthRenders {
         }
     }
 
-    /// Which of the list pane's and the conversation pane's own views are hidden, in subview order.
-    static func shown(in window: MainWindowController) -> [Bool] {
-        (window.sidebar.body.subviews + window.pane.body.subviews).map(\.isHidden)
+    /// Locking discards hidden caches such as Activity. Only the views the user saw should return.
+    static func shown(in window: MainWindowController) -> [ObjectIdentifier] {
+        (window.sidebar.body.subviews + window.pane.body.subviews).filter { !$0.isHidden }.map(ObjectIdentifier.init)
     }
 
     /// The window rendered light and dark as `state` of [S20].
@@ -310,20 +307,4 @@ struct HealthRun {
     let cards: [HealthCard?]
     /// The footer's sentences at each step.
     let lines: [[String]]
-    /// The lock's and the unlock's facts, for the run that locks.
-    var lock: LockRun? = nil
-}
-
-/// What locking and lifting the lock did to the window.
-struct LockRun {
-    /// Whether the right card showed before the lock and while locked.
-    let rightCard: [Bool]
-    /// Which of the list pane's and the pane's views were hidden before the lock.
-    let shownBefore: [Bool]
-    /// And after it lifted.
-    let shownAfter: [Bool]
-    /// Whether the chosen space's tile kept its ring while locked.
-    let lockedSpaceRing: Bool?
-    /// The chosen space's tile's opacity while locked.
-    let lockedSpaceAlpha: CGFloat?
 }

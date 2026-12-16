@@ -1283,9 +1283,7 @@ package final class AccountSession {
         services.poster.announce(words, priority: .medium, from: rail.view)
     }
 
-    /// Shows `filter` in the list and tells the window, whose rail tabs and space ring follow the list's view once its
-    /// rows are shown (3.5.1: choosing a space leaves Home, DMs and Mentions unselected; DECISIONS.md, Motion: the ring
-    /// and the rows change in one frame), through `markChosenSpace()`.
+    /// The window updates both rail marks when it follows this filter.
     package func chooseFilter(_ filter: RoomListFilter) {
         if filter != listModel.filter || scopeChanged {
             targetOpening?.task.cancel()
@@ -1309,30 +1307,16 @@ package final class AccountSession {
         }
     }
 
-    /// Marks the space whose conversations the list shows, or none: a space tile is lit only while the Home view shows
-    /// that space, never in DMs or Mentions, so exactly one rail tile is lit, the one whose content the window shows
-    /// (`RailSelection`), and it comes back when a lock lifts.
-    package func markChosenSpace() {
-        if case .space(let space) = railSelection.space {
-            rail.mark(space)
-        } else {
-            rail.mark(nil)
-        }
-    }
-
-    /// The rail tiles the window's content belongs to (DESIGN.md 3.5.1, C31): the list's view, and in the Home view the
-    /// space it shows, ringed while Home stays lit, as Slack keeps Home lit in every workspace. Every tile draws from it,
-    /// whatever route changed the content (a tile, a key, a menu item, a link, the Dock menu, a relaunch), so no tile
-    /// keeps a stale look.
-    package var railSelection: RailSelection {
+    /// Home stays lit alongside the space it shows. Other tabs have no space selection.
+    var railSelection: (tab: RailTab, space: RoomId?) {
         switch listView.tab {
-        case .directMessages: return RailSelection(tab: .directMessages, space: nil)
-        case .mentions: return RailSelection(tab: .mentions, space: nil)
+        case .directMessages: (.directMessages, nil)
+        case .mentions: (.mentions, nil)
         case .home:
             switch listModel.filter {
-            case .space(let space): return RailSelection(tab: .home, space: .space(space))
-            case .people: return RailSelection(tab: .directMessages, space: nil)
-            case .all, .unread, .section: return RailSelection(tab: .home, space: nil)
+            case .space(let space): (.home, space)
+            case .people: (.directMessages, nil)
+            case .all, .unread, .section: (.home, nil)
             }
         }
     }
@@ -3002,12 +2986,4 @@ private struct HeldConversationLine: Sendable {
     let held: HeldConversation
     /// Its people's names, in its order.
     let names: [String]
-}
-
-/// The rail tile lit for what the window shows: a tab, or a space; exactly one of them.
-package struct RailSelection: Sendable, Equatable {
-    /// The lit tab, when a tab's content shows.
-    package let tab: RailTab?
-    /// The lit space, as the list's filter, when the Home view shows a space.
-    package let space: RoomListFilter?
 }

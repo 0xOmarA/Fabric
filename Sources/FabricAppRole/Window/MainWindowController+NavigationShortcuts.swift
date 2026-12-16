@@ -228,7 +228,7 @@ extension MainWindowController {
     private func stepRailDestination(by offset: Int) {
         guard let session else { return }
         let tabs = RailTab.allCases
-        let current = tabs.firstIndex(of: session.railSelection.tab ?? .home) ?? 0
+        let current = tabs.firstIndex(of: session.railSelection.tab) ?? 0
         let next = tabs[(current + offset + tabs.count) % tabs.count]
         if next == .mentions {
             showActivityView()
