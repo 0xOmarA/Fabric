@@ -19,21 +19,10 @@ enum WiredAnswer {
     /// One ranked hit as the seam's hit: its record's facts, its graded spans, and what the account store said of it.
     static func hit(of hit: RankedHit, sort: SearchSort) -> MessagePageHit {
         let record = hit.record
-        let conversation: MessageHitStanding.Conversation =
-            switch hit.standing.conversation {
-            case .joined: .joined
-            case .left: .left
-            case .notJoined: .notJoined
-            }
-        let event: MessageHitStanding.Event =
-            switch hit.standing.event {
-            case .held: .held
-            case .evicted: .evicted
-            }
         return MessagePageHit(
             event: record.event, room: record.room, sender: record.sender, threadRoot: record.threadRoot, kinds: record.kinds, text: record.text,
             key: record.key, score: sort == .relevance ? hit.score : nil, marks: .spans(hit.matches),
-            standing: MessageHitStanding(conversation: conversation, event: event), olderMention: hit.olderMention)
+            standing: hit.standing, olderMention: hit.olderMention)
     }
 
     /// The reader's counts and total as the seam's counts.

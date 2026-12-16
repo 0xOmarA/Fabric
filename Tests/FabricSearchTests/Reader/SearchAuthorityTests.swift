@@ -71,7 +71,7 @@ struct SearchAuthorityTests {
             answer.standings == [
                 .current, .withheld(.otherVersion), .withheld(.deleted), .evicted, .withheld(.notKept), .withheld(.notKept), .withheld(.notKept),
                 .withheld(.notKept),
-                .shown(ShownHit(conversation: .left, event: .held)), .shown(ShownHit(conversation: .left, event: .held)),
+                .shown(MessageHitStanding(conversation: .left, event: .held)), .shown(MessageHitStanding(conversation: .left, event: .held)),
                 .withheld(.forgotten), .withheld(.otherConversation),
             ])
         #expect(answer.reads == 4 + 11 + 5)
@@ -179,13 +179,15 @@ struct SearchAuthorityTests {
         let evictedKey = try fixture.add("budget evicted", daysAgo: 2)
         let left = try #require(try fixture.file.record(leftKey)).event
         let evicted = try #require(try fixture.file.record(evictedKey)).event
-        let authority = StoreRefuses([:], shown: [left: ShownHit(conversation: .left, event: .held), evicted: ShownHit(conversation: .joined, event: .evicted)])
+        let leftStanding = MessageHitStanding(conversation: .left, event: .held)
+        let evictedStanding = MessageHitStanding(conversation: .joined, event: .evicted)
+        let authority = StoreRefuses([:], shown: [left: leftStanding, evicted: evictedStanding])
 
         // Act
         let page = try fixture.page(Q.words("budget"), sort: .newest, authority: authority)
 
         // Assert
-        #expect(page.hits.map(\.standing) == [ShownHit(conversation: .left, event: .held), ShownHit(conversation: .joined, event: .evicted)])
+        #expect(page.hits.map(\.standing) == [leftStanding, evictedStanding])
         #expect(page.withheld.isEmpty)
     }
 

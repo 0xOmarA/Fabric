@@ -154,12 +154,12 @@ final class StoreRefuses: SearchAuthority {
     /// The events refused, with why.
     let refusals: [EventId: WithheldReason]
     /// The standings of events shown other than current.
-    let shown: [EventId: ShownHit]
+    let shown: [EventId: MessageHitStanding]
     /// Every event asked about, in order.
     private(set) var asked: [EventId] = []
 
     /// A store refusing `refusals` and answering `shown`.
-    init(_ refusals: [EventId: WithheldReason], shown: [EventId: ShownHit] = [:]) {
+    init(_ refusals: [EventId: WithheldReason], shown: [EventId: MessageHitStanding] = [:]) {
         self.refusals = refusals
         self.shown = shown
     }

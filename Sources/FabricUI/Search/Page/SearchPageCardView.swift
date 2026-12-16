@@ -6,6 +6,7 @@ package import FabricPresentation
 package import Foundation
 internal import FabricStrings
 internal import FabricRichText
+internal import FabricSearch
 internal import FabricSync
 
 /// A message result of the results page: the component library's one result card (`SearchResultCardView`), filled

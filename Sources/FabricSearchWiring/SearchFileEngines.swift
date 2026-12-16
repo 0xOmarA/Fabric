@@ -105,9 +105,7 @@ struct WiredFileSearch: SearchFileSearch {
                 try vocabulary.read(file: file.identity, now: now, in: snapshot)
             }.value
             var work = CorrectionWork()
-            return lexicon.corrections(of: typed, work: &work).map {
-                SearchSuggestedWord(word: $0.word, messages: $0.messages, distance: $0.distance)
-            }
+            return lexicon.corrections(of: typed, work: &work)
         } catch {
             if case .io(let code) = error, code == SearchMoveRun.damagedPageCode {
                 await WiredDamage.replace(handle, seen: file.identity)

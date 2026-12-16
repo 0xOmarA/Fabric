@@ -1,12 +1,12 @@
 package import FabricCore
 
-/// A word of the index close to a typed one (T1, T2): the reader's `SearchCorrection` in the seam's terms.
+/// An indexed word close to the one typed (T1, T2).
 package struct SearchSuggestedWord: Sendable, Hashable {
     /// The word as the index holds it.
     package let word: UserText
     /// How many messages hold it.
     package let messages: Int
-    /// Its edit distance from the typed word.
+    /// Its edit distance from the typed word. An adjacent swap counts as one edit.
     package let distance: Int
 
     /// A suggestion from its parts.

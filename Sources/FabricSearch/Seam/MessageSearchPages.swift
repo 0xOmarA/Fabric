@@ -197,7 +197,7 @@ package struct MessageHitStanding: Sendable, Hashable {
     package enum Conversation: Sendable, Hashable {
         /// Joined.
         case joined
-        /// Left; the card says so.
+        /// Left, removed or banned. The card shows that the person has left.
         case left
         /// Never joined, a public conversation anyone may read; the card says so.
         case notJoined

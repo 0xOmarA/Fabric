@@ -1,4 +1,5 @@
 internal import FabricCore
+package import FabricSearch
 package import FabricStore
 
 /// Why a hit was kept from the page (review of the sealed file layer, finding 6): the search file is advisory, and
@@ -21,50 +22,17 @@ package enum WithheldReason: Sendable, Hashable, CaseIterable {
     case noRecord
 }
 
-/// The person's relation to a shown hit's conversation.
-package enum HitConversation: Sendable, Hashable {
-    /// Joined.
-    case joined
-    /// Left, removed or banned: still findable up to the leave, as its history is still shown, and the result says so
-    /// (the lead's decision of 2026-11-17).
-    case left
-    /// Never joined: a public conversation anyone may read, stored so search covers it; the result says so.
-    case notJoined
-}
-
-/// Whether the store still holds a shown hit's event.
-package enum HitEvent: Sendable, Hashable {
-    /// The store holds it as the record says.
-    case held
-    /// Eviction deleted it; the search record is the only copy of its text, and the card is drawn from the record.
-    case evicted
-}
-
-/// What the store says of a hit it lets through.
-package struct ShownHit: Sendable, Hashable {
-    /// The conversation's standing.
-    package let conversation: HitConversation
-    /// The event's standing.
-    package let event: HitEvent
-
-    /// A standing from its parts.
-    package init(conversation: HitConversation, event: HitEvent) {
-        self.conversation = conversation
-        self.event = event
-    }
-}
-
 /// What the account store says of one hit.
 package enum HitStanding: Sendable, Hashable {
     /// The hit may be shown, as this says.
-    case shown(ShownHit)
+    case shown(MessageHitStanding)
     /// The hit must not be shown or returned.
     case withheld(WithheldReason)
 
     /// Joined, the event held as the record says.
-    package static let current = HitStanding.shown(ShownHit(conversation: .joined, event: .held))
+    package static let current = HitStanding.shown(.current)
     /// Joined, the event evicted, and the store keeps the record's version.
-    package static let evicted = HitStanding.shown(ShownHit(conversation: .joined, event: .evicted))
+    package static let evicted = HitStanding.shown(.init(conversation: .joined, event: .evicted))
 }
 
 /// The account store's answer for a page's records, and the point reads it took.
@@ -118,11 +86,11 @@ package enum StoreSearchAuthority {
             reads += 1
             switch Self.verdict(of: record, event: event) {
             case .success(.held):
-                standings.append(.shown(ShownHit(conversation: conversation, event: .held)))
+                standings.append(.shown(.init(conversation: conversation, event: .held)))
             case .success(.evicted):
                 let kept = try snapshot.query(KeptStandingQuery.byKey, SearchModule.keptKey(of: record.event)).first
                 reads += 1
-                standings.append(Self.vouches(kept, for: record) ? .shown(ShownHit(conversation: conversation, event: .evicted)) : .withheld(.notKept))
+                standings.append(Self.vouches(kept, for: record) ? .shown(.init(conversation: conversation, event: .evicted)) : .withheld(.notKept))
             case .failure(let refusal):
                 standings.append(.withheld(refusal.reason))
             }
@@ -163,7 +131,7 @@ package enum StoreSearchAuthority {
     }
 
     /// A hit's event verdict from its row.
-    private static func verdict(of record: SearchRecord, event: EventStanding?) -> Result<HitEvent, Refusal> {
+    private static func verdict(of record: SearchRecord, event: EventStanding?) -> Result<MessageHitStanding.Event, Refusal> {
         guard let event else {
             return .success(.evicted)
         }
@@ -183,7 +151,7 @@ package enum StoreSearchAuthority {
 /// What the store says of a conversation.
 private enum RoomVerdict {
     /// Its messages may be shown, with the person's relation to it.
-    case readable(HitConversation)
+    case readable(MessageHitStanding.Conversation)
     /// None of its messages may be shown.
     case withheld(WithheldReason)
 }

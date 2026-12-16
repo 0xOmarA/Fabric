@@ -294,8 +294,8 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     /// Where it was found.
     package let found: SearchFoundWhere
     /// What the account's store said of it: a left conversation's hit stays findable and says so; an evicted event's
-    /// card is drawn from the record alone (the engine's `ShownHit`).
-    package let standing: SearchHitStanding
+    /// card is drawn from the record alone.
+    package let standing: MessageHitStanding
     /// What the store knows of the message's encryption and sender verification, if the event is available.
     package let authenticity: AuthenticityMark?
     /// The body's style before the full message row is prepared.
@@ -306,7 +306,7 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     /// A message hit of these parts.
     package init(
         record: SearchPageRecord, score: Double, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext, edited: Bool = false,
-        files: [SearchAttachment] = [], replies: SearchReplies? = nil, found: SearchFoundWhere = .thisMac, standing: SearchHitStanding = .current,
+        files: [SearchAttachment] = [], replies: SearchReplies? = nil, found: SearchFoundWhere = .thisMac, standing: MessageHitStanding = .current,
         authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, senderPhoto: MxcUri? = nil
     ) {
         self.record = record
@@ -328,42 +328,6 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     package var sender: SearchSender {
         SearchSender(user: record.sender, name: senderName, photo: senderPhoto)
     }
-}
-
-/// What the account's store said of a listed hit (the engine's `ShownHit`). Hits the store would not vouch for never
-/// reach the page: the engine's `RankedPage.refused` goes to its damage sink, so the page mirrors no such list.
-nonisolated package struct SearchHitStanding: Sendable, Hashable {
-    /// The person's relation to the hit's conversation.
-    package let conversation: SearchHitConversation
-    /// Whether the store still holds the event.
-    package let event: SearchHitEvent
-
-    /// Joined, the event held.
-    package static let current = SearchHitStanding(conversation: .joined, event: .held)
-
-    /// A standing of these parts.
-    package init(conversation: SearchHitConversation, event: SearchHitEvent) {
-        self.conversation = conversation
-        self.event = event
-    }
-}
-
-/// The person's relation to a hit's conversation.
-nonisolated package enum SearchHitConversation: Sendable, Hashable {
-    /// Joined.
-    case joined
-    /// Left or removed: still findable, and the card says "Left".
-    case left
-    /// Never joined: a public conversation anyone may read, and the card says "Not joined".
-    case notJoined
-}
-
-/// Whether the store still holds a hit's event.
-nonisolated package enum SearchHitEvent: Sendable, Hashable {
-    /// As the record says.
-    case held
-    /// Evicted: the record is the only copy of its text, and the card is drawn from it.
-    case evicted
 }
 
 /// Where a result was found (SEARCH-08).

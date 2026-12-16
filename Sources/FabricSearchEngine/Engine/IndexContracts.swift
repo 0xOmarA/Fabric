@@ -193,13 +193,13 @@ package struct RankedHit: Sendable, Equatable {
     package let matches: [MatchSpan]
     /// What the account store said of it: a left conversation is shown and says so; an evicted event's card is drawn
     /// from the record alone.
-    package let standing: ShownHit
+    package let standing: MessageHitStanding
 
     /// Whether this result matched by the retained body outside the mention ledger's reach.
     package let olderMention: Bool
 
     /// A hit from its parts.
-    package init(record: SearchRecord, score: Double, matches: [MatchSpan], standing: ShownHit, olderMention: Bool = false) {
+    package init(record: SearchRecord, score: Double, matches: [MatchSpan], standing: MessageHitStanding, olderMention: Bool = false) {
         self.record = record
         self.score = score
         self.matches = matches
@@ -281,24 +281,6 @@ package enum SearchFacet: Sendable, Hashable {
     case conversation(RoomId)
     /// Matches from one sender.
     case sender(UserId)
-}
-
-
-/// One word the index offers for a typed word.
-package struct SearchCorrection: Sendable, Hashable {
-    /// The word as the index holds it (an unmarked token of column `t`).
-    package let word: UserText
-    /// How many messages hold it, from the index's word list.
-    package let messages: Int
-    /// Its edit distance from the typed word, an adjacent swap counting one (T1).
-    package let distance: Int
-
-    /// A correction from its parts.
-    package init(word: UserText, messages: Int, distance: Int) {
-        self.word = word
-        self.messages = messages
-        self.distance = distance
-    }
 }
 
 /// How many messages match a query, counted up to a cap.

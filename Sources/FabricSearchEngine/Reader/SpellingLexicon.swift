@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricSearch
 
 /// One term of the search file's word list with the number of messages that hold it (`fts5vocab` in `col` mode over
 /// column `t` of `search_text`, SP2): the term as stored, mark prefix included.
@@ -89,7 +90,7 @@ package struct SpellingLexicon: Sendable {
     /// word, in more messages than the typed word itself, ordered by messages, then distance, then code point. Empty
     /// when the word is not one spelling help looks at (SP4), when the typed word is in at least as many messages as
     /// the best candidate, or when `work` reaches the comparison cap (then `work.reachedCap` is set).
-    package func corrections(of typed: UserText, work: inout CorrectionWork) -> [SearchCorrection] {
+    package func corrections(of typed: UserText, work: inout CorrectionWork) -> [SearchSuggestedWord] {
         let folded = AnalysisFolding.folded(typed.searchCharacters[...])
         guard SpellingHelp.isCorrectable(folded), !work.reachedCap else {
             return []
@@ -97,7 +98,7 @@ package struct SpellingLexicon: Sendable {
         let scalars = Array(folded.unicodeScalars)
         let limit = SpellingDistance.limit(forLetters: scalars.count)
         let own = messages(holding: folded)
-        var found: [SearchCorrection] = []
+        var found: [SearchSuggestedWord] = []
         for length in (scalars.count - limit)...(scalars.count + limit) {
             for entry in byLength[length] ?? [] {
                 guard work.comparisons < Self.comparisonCap else {
@@ -110,7 +111,7 @@ package struct SpellingLexicon: Sendable {
                     continue
                 }
                 let word = UserText(entry.word)
-                found.append(SearchCorrection(word: word, messages: entry.messages, distance: distance))
+                found.append(SearchSuggestedWord(word: word, messages: entry.messages, distance: distance))
             }
         }
         return found.sorted(by: Self.isBetter)
@@ -138,7 +139,7 @@ package struct SpellingLexicon: Sendable {
     }
 
     /// SP7's order: more messages first, then the smaller distance, then code-point order.
-    private static func isBetter(_ left: SearchCorrection, _ right: SearchCorrection) -> Bool {
+    private static func isBetter(_ left: SearchSuggestedWord, _ right: SearchSuggestedWord) -> Bool {
         if left.messages != right.messages {
             return left.messages > right.messages
         }
@@ -234,7 +235,7 @@ package enum SpellingCorrector {
     package static func correct(
         _ query: ParsedSearchQuery, with lexicon: SpellingLexicon, work: inout CorrectionWork
     ) -> QueryCorrection? {
-        var replacements: [(span: QueryTextSpan, word: SearchCorrection)] = []
+        var replacements: [(span: QueryTextSpan, word: SearchSuggestedWord)] = []
         for (index, word) in SpellingHelp.correctableWords(in: query) {
             let corrections = lexicon.corrections(of: UserText(word), work: &work)
             if work.reachedCap {

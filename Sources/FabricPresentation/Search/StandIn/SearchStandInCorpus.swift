@@ -108,7 +108,7 @@ nonisolated package struct SearchStandInCorpus: Sendable {
         return SearchMessageResult(
             record: record, score: match.score, matches: match.spans, senderName: sender(of: message.sender).name, context: context, edited: message.edited,
             files: message.files, replies: replies, found: message.found,
-            standing: SearchHitStanding(conversation: place?.left == true ? .left : .joined, event: .held), senderPhoto: sender(of: message.sender).photo)
+            standing: MessageHitStanding(conversation: place?.left == true ? .left : .joined, event: .held), senderPhoto: sender(of: message.sender).photo)
     }
 }
 

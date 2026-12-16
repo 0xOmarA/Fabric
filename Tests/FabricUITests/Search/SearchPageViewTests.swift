@@ -775,7 +775,7 @@ struct SearchPageViewTests {
             event: try EventId("$left:example.org"), room: try RoomId("!old:example.org"), sender: try UserId("@sara:example.org"), threadRoot: nil,
             kinds: [], text: "pricing notes", sent: now)
         let formatter = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US"))
-        let make = { (standing: SearchHitStanding) in
+        let make = { (standing: MessageHitStanding) in
             SearchPageCardView(
                 result: SearchMessageResult(
                     record: record, score: 1, matches: [], senderName: "Sara Chen", context: .room(name: "old-launch", mark: .publicRoom), standing: standing),
@@ -783,7 +783,7 @@ struct SearchPageViewTests {
         }
 
         // Act
-        let left = make(SearchHitStanding(conversation: .left, event: .held))
+        let left = make(MessageHitStanding(conversation: .left, event: .held))
         let joined = make(.current)
 
         // Assert
@@ -809,7 +809,7 @@ struct SearchPageViewTests {
         let card = SearchPageCardView(
             result: SearchMessageResult(
                 record: record, score: 1, matches: [], senderName: "Sara Chen", context: .room(name: "open-design", mark: .publicRoom),
-                standing: SearchHitStanding(conversation: .notJoined, event: .held)),
+                standing: MessageHitStanding(conversation: .notJoined, event: .held)),
             now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: Locale(identifier: "en_US"))
 
         // Assert

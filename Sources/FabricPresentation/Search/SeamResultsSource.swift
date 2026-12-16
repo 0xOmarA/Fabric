@@ -383,15 +383,6 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         }
     }
 
-    /// The page's relation to a hit's conversation from the seam's.
-    static func conversation(of standing: MessageHitStanding.Conversation) -> SearchHitConversation {
-        switch standing {
-        case .joined: .joined
-        case .left: .left
-        case .notJoined: .notJoined
-        }
-    }
-
     /// One hit of `sender`, named `name` in its conversation and in the thread of `threadRoot`, as `kind` lists it.
     static func item(
         of hit: MessagePageHit, kind: SearchResultKind, query: String, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?,
@@ -408,12 +399,10 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return .file(SearchFileHit(event: hit.event, room: hit.room, file: file, sender: sender, roomName: room.name, sent: record.sent, matches: matches))
         case .messages, .conversations, .people:
             let context = Self.context(of: room, inThread: threadRoot != nil)
-            let standing = SearchHitStanding(
-                conversation: Self.conversation(of: hit.standing.conversation), event: hit.standing.event == .evicted ? .evicted : .held)
             return .message(
                 SearchMessageResult(
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
-                    found: .thisMac, standing: standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
+                    found: .thisMac, standing: hit.standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
         }
     }
 
