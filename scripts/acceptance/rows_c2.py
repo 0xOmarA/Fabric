@@ -450,10 +450,7 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
     t.leak_scan = kit.LeakScan(t)
     app = t.launch(agent=False, extra_env=choose)
 
-    class Through:
-        url = proxy.url
-
-    device = steps.sign_in(t, app, Through(), alice)
+    device = steps.sign_in(t, app, proxy.url, alice)
     steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
 
     # Bob sends a file, a video and audio, then the image last, so the image row is the newest and on screen.
@@ -762,10 +759,7 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
 
-    class Through:
-        url = proxy.url
-
-    steps.sign_in(t, app, Through(), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     steps.open_room(t, app, alice, bob, f"Viewer room {tag}")
 
     # Bob sends four pictures in time order, the first larger than the space so it opens fitted; the last one's original

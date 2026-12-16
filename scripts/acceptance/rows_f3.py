@@ -47,7 +47,7 @@ import kit
 import matrix
 import steps
 from kit import Fail, Row, row
-from rows_l1_l2 import HoldingProxy, NioHost, ProxiedServer, parse_send
+from rows_l1_l2 import HoldingProxy, NioHost, parse_send
 
 FAULTS = ("ciphertext", "twice", "readonly")
 
@@ -411,7 +411,7 @@ def f3(t: Row) -> None:
     bob.send_text(plain, f"F3 from bob {tag}")
 
     app = t.launch()
-    device = steps.sign_in(t, app, ProxiedServer(proxy.url), alice)
+    device = steps.sign_in(t, app, proxy.url, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 90)
     # The peer learns the Mac's new device, then writes two messages the app must read decrypted.
     nio.call(peer, "sync_once", timeout_ms=0)

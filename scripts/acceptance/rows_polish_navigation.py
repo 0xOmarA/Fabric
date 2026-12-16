@@ -2,7 +2,6 @@
 import datetime
 import json
 import time
-from types import SimpleNamespace
 
 import backends
 import kit
@@ -119,7 +118,7 @@ def search_landings(t):
     yesterday = int((datetime.datetime.now().astimezone().replace(hour=23, minute=56, second=0) - datetime.timedelta(days=1)).timestamp() * 1000)
     proxy = DatedEvents(t, server.port, t.instance.port_base + 7)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     app.resize(960, 480)
     steps.wait_listed(t, app, "Orchard log")
     app.select("role=AXCell;label=Orchard log")
@@ -238,7 +237,7 @@ def revised_search_order(t):
     alice.join(room)
     proxy = MediaGate(t, server)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     steps.wait_listed(t, app, "Garden journals")
     app.select("role=AXCell;label=Garden journals")
     app.resize(1320, 710)

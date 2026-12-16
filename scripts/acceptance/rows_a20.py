@@ -346,7 +346,7 @@ def browser_part(t: Row, kind: str, server: kit.Server, proxy: b20.TokenProxy, g
     proxy.drop_next("POST", path)
     app = sso.launch_with_loopback_browser(t, ada, part.report)
     try:
-        sso.continue_to_methods(t, app, endpoint(proxy.url))
+        sso.continue_to_methods(t, app, proxy.url)
         pressed = method(app)
         app.press(pressed)
         part.after_loss(app)
@@ -362,15 +362,6 @@ def browser_part(t: Row, kind: str, server: kit.Server, proxy: b20.TokenProxy, g
         raise Fail(" | ".join(problems))
     t.note(f"the page said the end was unknown, Try Again signed in on the same device {part.seen.reported}, and the "
            f"server lists that one session")
-
-
-def endpoint(url: str) -> Any:
-    """An object with `url`, as `continue_to_methods` takes a server."""
-    class Endpoint:
-        pass
-    endpoint = Endpoint()
-    endpoint.url = url  # type: ignore[attr-defined]
-    return endpoint
 
 
 def tuwunel_sessions(server: sso.GoogleServer) -> Callable[[Dict[str, str], str], List[str]]:
@@ -435,7 +426,7 @@ def code_part(t: Row, server: sso.GoogleServer, proxy: b20.TokenProxy, google: s
     part = Part(t, proxy, "code", "report-code.jsonl")
     app = sso.launch_with_loopback_browser(t, lin, part.report)
     try:
-        sso.continue_to_methods(t, app, endpoint(proxy.url))
+        sso.continue_to_methods(t, app, proxy.url)
         button = t.wait(f"the methods page's “{ANOTHER_DEVICE}”",
                         lambda: kit.find_named(app.tree(), "AXButton", ANOTHER_DEVICE), 20)
         start = proxy.seen()[-1]["at"] if proxy.seen() else 0.0

@@ -74,7 +74,7 @@ def b41(t: Row) -> None:
     people = [server.register(f"person{index}") for index in range(b29.PEOPLE)]
     proxy = b7.Recorder(t, server.port)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b7.Through(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     tag = secrets.token_hex(2)
     other, folded = f"Other room {tag}", f"Folded room {tag}"
     other_room = steps.open_room(t, app, alice, bob, other)

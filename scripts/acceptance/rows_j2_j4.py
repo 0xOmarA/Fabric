@@ -142,13 +142,6 @@ class RecordingProxy:
         self.server.stop()
 
 
-class Address:
-    """What `steps.sign_in` reads of a server: its address."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-
 # MARK: A matrix-nio peer
 
 
@@ -508,7 +501,7 @@ def j2(t: Row) -> None:
                f"{SUBSYSTEM} (signed again); no setting of the Mac changed")
         t.leak_scan = kit.LeakScan(t, prepared=True)
         app = t.launch()
-        device = steps.sign_in(t, app, Address(proxy.url), alice)
+        device = steps.sign_in(t, app, proxy.url, alice)
         t.leak_scan.mark()
         t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
         peer = NioPeer(t, bob)

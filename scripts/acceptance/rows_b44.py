@@ -24,7 +24,6 @@ import kit
 import matrix
 import rows_a16 as a16
 import rows_b40 as b40
-import rows_b7 as b7
 import rows_c2 as c2
 import steps
 from kit import Fail, Row, row
@@ -105,7 +104,7 @@ def b44(t: Row) -> None:
     proxy = proxy_for(t, server)
     t.watches.append(proxy)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b7.Through(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     name = f"Pictures {tag}"
     room = steps.open_room(t, app, alice, bob, name)
     bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/invite", {"user_id": carol.user_id})

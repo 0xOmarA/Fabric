@@ -382,7 +382,7 @@ class FirstSync:
         self.app = app
         # The clock starts when the server lists the new device, before the first-run pages, which a person clicks
         # through while the first sync runs: the store's marks are read by a poller of their own meanwhile.
-        steps.sign_in(t, app, type("Through", (), {"url": self.proxy.url})(), self.user, keep_first_run=True)
+        steps.sign_in(t, app, self.proxy.url, self.user, keep_first_run=True)
         start = time.monotonic()
         self.start_ns = uptime_ns()
         self.cpu["token"] = cpu_seconds(app.pid)

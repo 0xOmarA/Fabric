@@ -246,12 +246,6 @@ def shows_rows(app: kit.App) -> bool:
     return bool(seen and lists(tree, seen[1], seen[2]))
 
 
-def kit_server_at(url: str) -> Any:
-    """The server address the sign-in page is given: the proxy's."""
-    from types import SimpleNamespace
-    return SimpleNamespace(url=url)
-
-
 def choose(t: Row, app: kit.App, view: str) -> None:
     if view == "Home":
         app.press("role=AXRadioButton;label=Home")
@@ -296,7 +290,7 @@ def k21(t: Row) -> None:
     for index, (mode, arguments) in enumerate((("light", LIGHT), ("dark", DARK))):
         app = t.launch(arguments=arguments, extra_env={"FABRIC_SUITE_HISTORY_FETCH": "on"})
         if index == 0:
-            steps.sign_in(t, app, kit_server_at(proxy.url), user)
+            steps.sign_in(t, app, proxy.url, user)
             room, partner = mention(server, manifest, user.user_id)
             t.note(f"{partner} mentioned the account {MENTIONS} times in {room}")
         t.wait("the history sync's share at the foot", lambda: any("Syncing history" in w for w in app.texts()), 180)

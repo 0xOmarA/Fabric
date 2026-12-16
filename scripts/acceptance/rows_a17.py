@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import time
 from http.server import BaseHTTPRequestHandler
-from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 import kit
@@ -284,7 +283,7 @@ def a17(t: Row) -> None:
     app = t.launch()
     # Every request of the app passes the row's proxy, which step 1 has refuse one message.
     proxy = RefusingProxy(t, server.port, t.instance.port_base + 7)
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     first = steps.open_room(t, app, alice, bob, FIRST)
     second = bob.create_room(SECOND, invite=[alice.user_id])
     alice.join(second)

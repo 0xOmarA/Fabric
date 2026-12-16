@@ -19,7 +19,6 @@ from typing import Any, Dict, List, Optional
 
 import kit
 import matrix
-import rows_a10_b20 as b20
 import rows_b6 as b6
 import rows_c2 as c2
 import rows_owner_1116 as owner
@@ -60,7 +59,7 @@ def r14(t: Row) -> None:
         carol.send_text(room, f"later message {i} {tag}")
 
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     steps.wait_shows_anywhere(t, app, room_name, 60)
     app.select(f"role=AXCell;label={room_name}")
     steps.wait_open(t, app, room_name, 30)

@@ -50,7 +50,7 @@ def e14(t: Row) -> None:
 def e14_body(t: Row, proxy: b20.TokenProxy) -> None:
     alice = proxy.upstream.register("alice")
     app = t.launch(extra_env=t.system_events())
-    steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     agent = t.wait("the agent's launchd job to run", t.agent_pid, 30)
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
     app.quit()

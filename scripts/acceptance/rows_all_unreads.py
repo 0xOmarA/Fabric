@@ -46,7 +46,7 @@ def s42(t: Row) -> None:
     t.cleanups.append(proxy.close)
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     steps.open_room(t, app, alice, bob, f"Open here {secrets.token_hex(2)}")
     name = f"Waiting {secrets.token_hex(2)}"
     room = bob.create_room(name, invite=[alice.user_id])

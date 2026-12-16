@@ -216,13 +216,6 @@ def e11(t: Row) -> None:
     t.note("the Dock's tile of the row's app read, in turn: " + "; ".join(seen) + f" (mention {mention['event_id']})")
 
 
-class Via:
-    """The address the app signs in to, when it is not the server's own (a relay in front of it)."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-
 @row("E8", "No gap and no duplicate across launch, quit, kill -9, network loss, and a freeze standing in for sleep",
      notifications=True, unlocked=True)
 def e8(t: Row) -> None:
@@ -234,7 +227,7 @@ def e8(t: Row) -> None:
     link = notify.CuttableLink(t, server, t.instance.port_base + 5)
     log = notify.SystemLog(t)
     app = t.launch()
-    steps.sign_in(t, app, Via(link.url), alice)
+    steps.sign_in(t, app, link.url, alice)
     log.account = notify.account_key(t)
     t.wait("the agent's launchd job to run", t.agent_pid, 30)
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)

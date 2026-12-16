@@ -13,7 +13,6 @@ import http.client
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
-from types import SimpleNamespace
 
 from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
@@ -102,7 +101,7 @@ def d9(t: Row) -> None:
     # Fabric's default policy shares room keys only with devices their owner signed (row D6).
     bob1.call("ext_ei_verify_identity", password=bob.password)
     app = t.launch(agent=False)
-    device = steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    device = steps.sign_in(t, app, proxy.url, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     name = f"Doubled {tag()}"
     room = bob1.call("create_room", name=name, invite=[alice.user_id], encrypted=True)["room_id"]

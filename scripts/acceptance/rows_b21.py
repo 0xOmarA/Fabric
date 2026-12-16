@@ -551,7 +551,7 @@ def b21(t: Row) -> None:
            f"the copy trusts that authority for loopback servers only (FABRIC_SUITE_TRUST={trusted})")
     alice = server.register("alice")
     app = t.launch(agent=False, extra_env={"FABRIC_SUITE_TRUST": str(trusted)})
-    steps.sign_in(t, app, type("Through", (), {"url": front.url})(), alice)
+    steps.sign_in(t, app, front.url, alice)
     b20.open_account_information(t, app, alice)
     failures: List[str] = []
 

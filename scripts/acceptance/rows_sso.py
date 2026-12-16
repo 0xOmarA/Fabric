@@ -302,10 +302,10 @@ def launch_with_loopback_browser(t: Row, account: Dict[str, str], report: Path) 
     return app
 
 
-def continue_to_methods(t: Row, app: kit.App, server: kit.Server) -> None:
+def continue_to_methods(t: Row, app: kit.App, address: str) -> None:
     app.wait_for("the sign-in page", label="Sign in to Matrix")
     app.ax("focus", "role=AXTextField")
-    app.set("role=AXTextField", server.url)
+    app.set("role=AXTextField", address)
     app.press("role=AXButton;exact=Continue")
     app.wait_for("the server's sign-in methods", 20, role="AXButton", exact="Google")
 
@@ -372,7 +372,7 @@ def synapse_sso(t: Row, google: StandInGoogle, password: bool) -> None:
     ada = google.add_account(f"ada-{tag}", "Ada", "Lovelace")
     report = t.folder / f"report-synapse-{'passwords' if password else 'sso-only'}.jsonl"
     app = launch_with_loopback_browser(t, ada, report)
-    continue_to_methods(t, app, server)
+    continue_to_methods(t, app, server.url)
     buttons = [n["title"] for n in app.tree() if n["role"] == "AXButton" and n.get("title")
                and n["title"] not in ("Back", "Continue", "Create Account…")]
     fields = app.find(subrole="AXSecureTextField") is not None
@@ -410,7 +410,7 @@ def sso(t: Row, google: StandInGoogle) -> None:
     ada = google.add_account(f"ada-{tag}", "Ada", "Lovelace")
     report = t.folder / "report-sso.jsonl"
     app = launch_with_loopback_browser(t, ada, report)
-    continue_to_methods(t, app, server)
+    continue_to_methods(t, app, server.url)
     methods = [n for n in app.tree() if n["role"] == "AXButton" and n.get("title") and n["title"] not in
                ("Back", "Create Account…", "Continue")]
     steps.find_absent(app, dict(role="AXButton", exact="Google"), subrole="AXSecureTextField")
@@ -442,7 +442,7 @@ def oauth(t: Row, google: StandInGoogle) -> None:
     grace = google.add_account(f"grace-{tag}", "Grace", "Hopper")
     report = t.folder / "report-oauth.jsonl"
     app = launch_with_loopback_browser(t, grace, report)
-    continue_to_methods(t, app, server)
+    continue_to_methods(t, app, server.url)
     oauth_button = app.find(role="AXButton", label="Continue with 127.0.0.1")
     if not oauth_button:
         raise Fail("the methods page of a server with the OAuth API draws no “Continue with <server>” button")

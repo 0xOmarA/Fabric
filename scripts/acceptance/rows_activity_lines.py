@@ -82,7 +82,7 @@ def b27(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     carol, dave = server.register("carol"), server.register("dave")
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     watched = f"Watched {secrets.token_hex(2)}"
     room = steps.open_room(t, app, alice, bob, watched)
     anchor = f"the last message before {secrets.token_hex(3)}"

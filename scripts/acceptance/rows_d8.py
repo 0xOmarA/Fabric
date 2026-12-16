@@ -42,7 +42,6 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from http_fixture import QuietHTTPHandler, QuietLoopbackServer
@@ -692,7 +691,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     scan = kit.LeakScan(t)
     app = t.launch(agent=False, extra_env=t.choose_files())
     parts.app = app
-    device = steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    device = steps.sign_in(t, app, proxy.url, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     t.note(f"the app signed in to {proxy.url}, the row's proxy in front of tuwunel on {server.url}; its device is "
            f"{device}")

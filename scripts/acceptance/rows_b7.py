@@ -172,20 +172,13 @@ def b7(t: Row) -> None:
     alice.join(links)
     proxy = Recorder(t, server.port)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, Through(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     try:
         scroll_back(t, app, bob, tag, names, history)
         jump_to_date(t, app, alice, tag, names, calendar, proxy)
         open_permalink(t, app, bob, tag, names, vault, links)
     except kit.Fail as failure:
         raise kit.Fail(f"{failure} (the window's tree then: {dump_tree(t, app, 'failure')})") from None
-
-
-class Through:
-    """The address the app types at sign-in: the row's recording proxy."""
-
-    def __init__(self, url: str):
-        self.url = url
 
 
 class Recorder:

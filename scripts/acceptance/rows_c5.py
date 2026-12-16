@@ -83,7 +83,7 @@ def c5_body(t: Row, server: kit.Server, proxy: b20.TokenProxy) -> None:
     first.write_text("dropped with no sheet open\n")
     second.write_text("dropped while a sheet was open\n")
     app = t.launch()
-    steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     name = f"Drop room {secrets.token_hex(2)}"
     room = steps.open_room(t, app, alice, bob, name)
     box = f"role=AXTextArea;label=Message {name}"

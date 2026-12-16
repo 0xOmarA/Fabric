@@ -31,7 +31,6 @@ import urllib.request
 import zlib
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
@@ -557,7 +556,7 @@ def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: 
     files = make_files(t.folder / "files")
     present = hook_present(t.bundle)
     app = t.launch(agent=False, extra_env=chooser(t, []) if present else {})
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     room = steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
     nio = NioPeer(t, bob)
     t.note(f"a matrix-nio peer is signed in as {bob.user_id} (device {nio.device_id}) in the room")

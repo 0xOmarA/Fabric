@@ -52,7 +52,6 @@ from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
 import nio_peers
-import rows_a10_b20 as b20
 import rows_b14_b15_c4 as spaces
 import rows_b6 as b6
 import rows_c2 as c2
@@ -749,7 +748,7 @@ def c7(t: Row) -> None:
     proxy = ThumbnailProxy(t, server.port, t.instance.port_base + 9)
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
-    device = steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    device = steps.sign_in(t, app, proxy.url, alice)
     wait_seen(t, app, "the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     room = steps.open_room(t, app, alice, bob, f"Pictures {secrets.token_hex(2)}")
     problems: List[str] = []

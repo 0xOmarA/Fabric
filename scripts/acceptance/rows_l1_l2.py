@@ -289,13 +289,6 @@ def client_process(port: int) -> Tuple[Optional[int], str]:
     return found[0] if found else (None, "")
 
 
-class ProxiedServer:
-    """What steps.sign_in needs of a server: its address, here the proxy's."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-
 # MARK: The agent's processes
 
 
@@ -519,7 +512,7 @@ def l1(t: Row) -> None:
             else:
                 apps[app.pid] = f"the app killed {point}"
             if not signed_in:
-                device = steps.sign_in(t, app, ProxiedServer(proxy.url), alice)
+                device = steps.sign_in(t, app, proxy.url, alice)
                 t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 90)
                 signed_in = True
             t.leak_scan.mark()
@@ -663,7 +656,7 @@ def l2(t: Row) -> None:
     t.leak_scan = kit.LeakScan(t)
     app = t.launch()
     apps = {app.pid: "the app"}
-    steps.sign_in(t, app, ProxiedServer(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     t.leak_scan.mark()
     open_room(t, app, name)
     t.wait("the window to show no out-of-reach line while the server answers", lambda: offline_said(app) is None, 60)

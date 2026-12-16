@@ -586,7 +586,7 @@ def s1(t: Row) -> None:
     if watch is not None:
         extra["FABRIC_SIGNPOSTS"] = "on"
     app = t.launch(extra_env=extra)
-    steps.sign_in(t, app, type("Through", (), {"url": slow.url})() if slow else server, user)
+    steps.sign_in(t, app, slow.url if slow else server, user)
     signed_in = time.monotonic()
     chosen = sample(manifest)
     t.wait("the conversation list to show the account's conversations", lambda: sidebar_parts(app.tree()), 120)

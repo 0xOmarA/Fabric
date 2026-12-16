@@ -175,7 +175,7 @@ def b37(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     proxy = HistoryProxy(t, server.port)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b7.Through(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     tag = secrets.token_hex(2)
     room = steps.open_room(t, app, alice, bob, f"Hidden history {tag}")
     first = [f"before {i} {tag}" for i in (1, 2, 3)]

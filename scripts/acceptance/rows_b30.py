@@ -34,7 +34,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import backends
 import kit
-import rows_a10_b20 as b20
 import steps
 from kit import Fail, Row, row
 
@@ -242,7 +241,7 @@ def b30(t: Row) -> None:
     proxy = SendOrderProxy(t, server.port, t.instance.port_base + 8)
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
-    device = steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    device = steps.sign_in(t, app, proxy.url, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     tag = secrets.token_hex(2)
     room = steps.open_room(t, app, alice, bob, f"Sends {tag}")

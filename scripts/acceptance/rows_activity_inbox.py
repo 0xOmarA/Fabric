@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-from types import SimpleNamespace
 import uuid
 
 import backends
@@ -1290,7 +1289,7 @@ def activity_reply_delivery(t):
     alice.join(room)
     proxy = rows_a17.RefusingProxy(t, server.port, t.instance.port_base + 7)
     app = launch(t)
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     steps.wait_listed(t, app, "Activity replies")
     app.resize(1280, 800)
     rail = t.wait("Activity rail", lambda: activity_tile(app), 15)

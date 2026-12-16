@@ -62,13 +62,6 @@ def own_synapse(t: Row, extra: List[str]) -> kit.SynapseServer:
     return server
 
 
-class Via:
-    """The address the app types at sign-in, when it is a relay's."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-
 # MARK: A18
 
 
@@ -87,7 +80,7 @@ def a18(t: Row) -> None:
     alice = server.register("alice")
     link = notify.CuttableLink(t, server, t.instance.port_base + 7)
     app = t.launch(agent=False)
-    device, _ = a5.signed_in_account(t, app, Via(link.url), alice)
+    device, _ = a5.signed_in_account(t, app, link.url, alice)
     t.check(device in [d["device_id"] for d in alice.devices()], f"Synapse lists the app's device {device}")
     steps.open_account_information(t, app, alice.user_id, "Sign Out…")
     link.cut()
@@ -180,7 +173,7 @@ def a19(t: Row) -> None:
     bob = server.register("bob")
     app = t.launch(agent=False)
     a5.token_lifetimes(server, "40s", "2s")
-    device, _ = a5.signed_in_account(t, app, Via(proxy.url), bob)
+    device, _ = a5.signed_in_account(t, app, proxy.url, bob)
     t.wait("the server to refuse the app's expired refresh token", lambda: a5.refresh_refused(server), 120)
     # The window says why in the sentence of a refused renewal (since token-refresh-3; A5 waits for the same card):
     # the access token's 20 s left plus the long poll's 30 s, and 40 s for a loaded Mac.
@@ -320,7 +313,7 @@ def l4(t: Row) -> None:
     alice = server.register("alice")
     link = DeadLink(t, server, t.instance.port_base + 7)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, Via(link.url), alice)
+    steps.sign_in(t, app, link.url, alice)
     t.wait("a /sync long poll through the relay", lambda: [c for c in link.connections if "/sync" in c["line"]], 60)
     link.dead()
     app.freeze()

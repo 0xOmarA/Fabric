@@ -29,7 +29,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import matrix
-import rows_a10_b20 as b20
 import steps
 from kit import Fail, Row, row
 
@@ -206,7 +205,7 @@ def b33(t: Row) -> None:
     context = alice.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/context/{matrix.quote(kept[0])}?limit=0")
     proxy.expect(room, kept, context["start"])
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     t.wait(f"the app's first sync of “{name}” trimmed to its {NEWEST} newest messages", lambda: proxy.trimmed, 60)
     app.select(f"role=AXCell;label={name}")
     steps.wait_open(t, app, name, 30)

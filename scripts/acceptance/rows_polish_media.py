@@ -3,7 +3,6 @@ import json
 import threading
 import time
 import urllib.parse
-from types import SimpleNamespace
 
 import backends
 import kit
@@ -50,7 +49,7 @@ def media_room(t, choose=False):
     gate = MediaGate(t, server)
     alice, sam = server.register("alice"), server.register("sam")
     app = t.launch(agent=False, attention="attended", extra_env=t.choose_files() if choose else None)
-    steps.sign_in(t, app, SimpleNamespace(url=gate.url), alice)
+    steps.sign_in(t, app, gate.url, alice)
     room = steps.open_room(t, app, alice, sam, "Photo journal")
     app.resize(980, 680)
     return app, gate, sam, room

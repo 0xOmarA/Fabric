@@ -56,7 +56,7 @@ def s60(t: Row) -> None:
     t.cleanups.append(proxy.close)
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b20.Via(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     name = f"Unread from here {secrets.token_hex(2)}"
     room = steps.open_room(t, app, alice, bob, name)
     token = secrets.token_hex(3)

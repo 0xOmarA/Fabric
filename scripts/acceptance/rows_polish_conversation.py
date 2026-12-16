@@ -611,7 +611,7 @@ def rich_retry(t):
     proxy = SendGate(t, server.port, t.instance.port_base + 7)
     proxy.waiting, proxy.release = threading.Event(), threading.Event()
     app = t.launch(agent=False, extra_env={"FABRIC_SUITE_PRIVATE_PASTEBOARD": "1"})
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     room = steps.open_room(t, app, alice, sam, "Garden notes")
     field = "role=AXTextArea;label=Message"
     subject = "Garden temperature"

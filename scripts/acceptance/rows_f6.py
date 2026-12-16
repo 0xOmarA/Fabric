@@ -190,13 +190,6 @@ class SendProxy:
         self.server.server_close()
 
 
-class ProxiedServer:
-    """What steps.sign_in needs of a server: its address, here the proxy's."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-
 # MARK: matrix-nio peer (after rows_l1_l2.py's NioHost)
 
 PEERS = kit.REPO / "Tests" / "Peers"
@@ -580,7 +573,7 @@ def f6(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     proxy = SendProxy(t, server.url, t.instance.port_base + 5)
     app = t.launch()
-    steps.sign_in(t, app, ProxiedServer(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     room = bob.create_room(ROOM_NAME, invite=[alice.user_id])
     alice.join(room)
     nio = NioPeer(t, bob)

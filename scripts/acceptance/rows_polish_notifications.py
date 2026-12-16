@@ -1,7 +1,6 @@
 """Reconcile an already posted encrypted notification after the user's privacy choice changes."""
 import json
 import threading
-from types import SimpleNamespace
 
 import kit
 import notify
@@ -32,7 +31,7 @@ def private_after_decryption(t):
             return super().rewrite(method, bare, data)
     proxy = DeferredKey(t, server.port, t.instance.port_base + 7)
     app = t.launch(agent=False, attention="idle")
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     device = t.wait("Fabric's Matrix device", lambda: next((d["device_id"] for d in alice.devices() if d["device_id"] != alice.device_id), None), 15)
     t.wait("Fabric publishes its encryption keys", lambda: steps.keys_uploaded(alice, device), 20)
     peer = notify.NioPeer(t, bob)

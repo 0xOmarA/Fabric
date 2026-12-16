@@ -333,13 +333,6 @@ def token_standing(proxy: TokenProxy, request: Dict[str, Any], since: float) -> 
     return ("newest" if own is newest else "stale"), words
 
 
-class Via:
-    """The proxy in the place of the server for `steps.sign_in`, which types the server's address."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-
 def synced_any(proxy: TokenProxy, event_id: str, after: float) -> bool:
     """Whether a sync request that arrived after `after`, with any token, was answered with `event_id`."""
     return any(r["path"].endswith("/sync") and r["status"] == 200 and event_id.encode() in r["body"] for r in proxy.seen(after))
@@ -524,7 +517,7 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     takeovers: List[float] = []
     t.leak_scan = kit.LeakScan(t)
     app = t.launch()
-    device = steps.sign_in(t, app, Via(proxy.url), alice)
+    device = steps.sign_in(t, app, proxy.url, alice)
     t.leak_scan.mark()
     login = t.wait("the app's login answer through the proxy", lambda: proxy.grants("login"), 10)[0]
     t.check(bool(login["refresh"]) and bool(login["expires_ms"]),
@@ -826,7 +819,7 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
     chosen = source / "chosen.png"
     chosen.write_bytes(png(side=128, colour=b"\x1f\xb4\x5c"))
     app = t.launch(agent=False, extra_env=t.choose_files(chosen))
-    steps.sign_in(t, app, Via(proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
     open_account_information(t, app, alice)
     expect("the app to fetch the picture set before it signed in", lambda: fetched(proxy, first, 0.0), 30,

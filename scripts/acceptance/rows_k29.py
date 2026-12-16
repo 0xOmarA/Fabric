@@ -29,7 +29,6 @@ from __future__ import annotations
 import re
 import time
 from http.server import BaseHTTPRequestHandler
-from types import SimpleNamespace
 from typing import Any, Dict, List, Tuple
 
 import kit
@@ -190,7 +189,7 @@ def k29(t: Row) -> None:
         rooms[name] = room
     proxy = SlowPages(t, server.port, t.instance.port_base + 7)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     steps.wait_shows_anywhere(t, app, MIDDLE, 60)
     t.note(app.resize(1200, 800))
     time.sleep(1.0)

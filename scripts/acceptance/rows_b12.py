@@ -112,13 +112,6 @@ class Recorder:
         self.server.stop()
 
 
-class Endpoint:
-    """What `steps.sign_in` needs of a server: the address the app types."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-
 # MARK: Server-side reads
 
 
@@ -527,7 +520,7 @@ def b12(t: Row) -> None:
     chosen = [p.strip() for p in os.environ.get("B12_PARTS", ",".join(PARTS)).split(",") if p.strip()]
     s = Scene(t)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, Endpoint(s.proxy.url), s.alice)
+    steps.sign_in(t, app, s.proxy.url, s.alice)
     parts = {"ignore": part_ignore, "moderate": part_moderate, "power": part_power, "report": part_report,
              "knock": part_knock}
     failed: List[str] = []

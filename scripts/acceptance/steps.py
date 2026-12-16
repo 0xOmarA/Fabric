@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import date
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import kit
 import matrix
@@ -165,9 +165,9 @@ def buttons(app: kit.App) -> List[Any]:
     return [(n.get("title") or n.get("description"), n.get("enabled")) for n in app.tree() if n["role"] == "AXButton"]
 
 
-def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, identifier: str = "",
+def sign_in(t: kit.Row, app: kit.App, server: Union[kit.Server, str], user: matrix.User, identifier: str = "",
             keep_first_run: bool = False, *, discover_by_id: bool = False) -> str:
-    """Signs `user` in through the window: the server's address, then `identifier` (the localpart by default) and the
+    """Sign in using a test server or its local proxy address. Enter the identifier (the localpart by default) and the
     password, each set through Accessibility. With `discover_by_id`, enter the full ID on the first page and
     continue with only a password. Returns the device the server issued, checked on the server. Every
     sign-in is followed by the first-run pages; they are skipped as a person would (`skip_first_run`) unless
@@ -178,7 +178,11 @@ def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, ide
     # window's toolbar unless the app is active, which a pick in the account menu's card does not make it (A67).
     field = t.wait("the sign-in page's address field",
                    lambda: next((n for n in app.tree() if n["role"] == "AXTextField" and n.get("subrole") != "AXSearchField"), None), 20)
-    app.set(f"path={field['path']}", user.user_id if discover_by_id else server.url)
+    if discover_by_id:
+        address = user.user_id
+    else:
+        address = server if isinstance(server, str) else server.url
+    app.set(f"path={field['path']}", address)
     app.press("role=AXButton;exact=Continue")
     password_page = "the password page after entering a Matrix ID for discovery" if discover_by_id else "the password page"
     app.wait_for(password_page, subrole="AXSecureTextField")

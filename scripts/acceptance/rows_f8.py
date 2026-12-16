@@ -33,7 +33,6 @@ from http_fixture import QuietHTTPHandler, QuietLoopbackServer
 import kit
 import mcp_client
 import nio_peers
-import rows_b12 as b12
 import steps
 from kit import Fail, Row, row
 
@@ -238,7 +237,7 @@ def f8(t: Row) -> None:
     after_hostile = bob.send_text(plain, f"the word after it {tag}")
 
     app = t.launch()
-    device = steps.sign_in(t, app, b12.Endpoint(forwarder.url), alice)
+    device = steps.sign_in(t, app, forwarder.url, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     steps.wait_shows_anywhere(t, app, plain_name, 60)
     steps.wait_shows_anywhere(t, app, secret_name, 60)

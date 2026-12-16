@@ -11,7 +11,7 @@ import json
 import secrets
 import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 import kit
 import matrix
@@ -247,7 +247,7 @@ def a4(t: Row) -> None:
 # MARK: A5
 
 
-def signed_in_account(t: Row, app: kit.App, server: kit.Server, user: matrix.User) -> tuple:
+def signed_in_account(t: Row, app: kit.App, server: Union[kit.Server, str], user: matrix.User) -> tuple:
     """Signs `user` in through the window; returns (the app's device on the server, the account's folder)."""
     device = steps.sign_in(t, app, server, user)
     app.wait_for("the main window", 60, role="AXRadioButton", label="Home")

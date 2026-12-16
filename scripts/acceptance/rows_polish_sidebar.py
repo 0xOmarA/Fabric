@@ -132,7 +132,7 @@ def notice_titles(t):
     proxy = RefuseStar(t, server.port, t.instance.port_base + 7)
     alice, sam = server.register("alice"), server.register("sam")
     app = t.launch(agent=False, extra_env={"FABRIC_SUITE_NOTICE_PERMISSION": "authorized"})
-    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    steps.sign_in(t, app, proxy.url, alice)
     steps.open_room(t, app, alice, sam, "Orchard crew")
     app.resize(1080, 880)
     star(t, app, "Add to Favourites")

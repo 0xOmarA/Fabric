@@ -46,7 +46,7 @@ def k18(t: Row) -> None:
     held = reach.Refuser(t, proxy.url, [reach.IDENTITY_UPLOAD])
     alice = server.register("alice")
     app = t.launch(agent=False)
-    steps.sign_in(t, app, b12.Endpoint(held.url), alice)
+    steps.sign_in(t, app, held.url, alice)
     signed_in = time.monotonic()
     t.wait(f"{REFUSED_FOR:g} s of refused identity uploads", lambda: time.monotonic() - signed_in >= REFUSED_FOR or None,
            REFUSED_FOR + 10, interval=2.0)

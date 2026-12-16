@@ -41,7 +41,7 @@ import matrix
 import rows_d7 as d7
 import steps
 from kit import Fail, Row, row
-from rows_a10_b20 import Via, png, upload
+from rows_a10_b20 import png, upload
 
 OUT = kit.WORK / "first-contact"
 QUIET_S = 30          # sync is idle when no request but /sync came for this long
@@ -1164,7 +1164,7 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     links.stage = stage
     t.leak_scan = kit.LeakScan(t)
     app = t.launch()
-    c.device = steps.sign_in(t, app, Via(proxy.url), a.alice)
+    c.device = steps.sign_in(t, app, proxy.url, a.alice)
     app.wait_for("the main window after signing in", 90, role="AXRadioButton", label="Home")
     waited = idle(t, proxy, stage, minimum=20)
     judge.stage(stage, f"signed in on an empty data folder as device {c.device}, then idle {waited:.0f} s")

@@ -133,13 +133,6 @@ class HeldLink:
                 pass
 
 
-class ProxiedServer:
-    """What `steps.sign_in` needs of a server: the address the app is given."""
-
-    def __init__(self, url: str):
-        self.url = url
-
-
 # MARK: The client's answers
 
 
@@ -513,7 +506,7 @@ def f4(t: Row) -> None:
     alice, bob, carol = server.register("alice"), server.register("bob"), server.register("carol")
     link = HeldLink(t, server.port, t.instance.port_base + PROXY_OFFSET)
     app = t.launch()
-    device = steps.sign_in(t, app, ProxiedServer(link.url), alice)
+    device = steps.sign_in(t, app, link.url, alice)
     t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     settle_agent(t, app, mcp_client)
 
@@ -785,7 +778,7 @@ def other_account(t: Row, feed: Feed, carol: matrix.User, bob: matrix.User, alic
         # finding, not a leg it may leave out.
         raise Fail(f"the second account could not be added through Settings' Add Account… (row K6S presses it from "
                    f"outside): {str(failure)[:200]}") from None
-    steps.sign_in(t, app, ProxiedServer(bob.base), carol)
+    steps.sign_in(t, app, bob.base, carol)
     t.wait("the app to hold two account stores", lambda: len(t.stores()) == 2, 60)
     room = bob.create_room("F4 carol", invite=[carol.user_id])
     carol.join(room)

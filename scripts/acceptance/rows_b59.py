@@ -1,7 +1,6 @@
 """Keep a stable choice when two federated directory entries have the same display name."""
 import json
 import threading
-from types import SimpleNamespace
 
 import backends
 import matrix
@@ -52,7 +51,7 @@ def federated_recipients(t):
         local.append(person.user_id)
     directory = Directory(t, server.port)
     app = t.launch(agent=False, attention="attended")
-    steps.sign_in(t, app, SimpleNamespace(url=directory.url), alice)
+    steps.sign_in(t, app, directory.url, alice)
     steps.wait_listed(t, app, "Garden")
     app.menu("File/New Message")
     for address in IDS:

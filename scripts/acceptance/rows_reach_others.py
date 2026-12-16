@@ -368,7 +368,7 @@ def k11(t: Row) -> None:
     chosen.parent.mkdir(exist_ok=True)
     chosen.write_bytes(png())
     app = t.launch(agent=True, extra_env=t.choose_files(chosen))
-    steps.sign_in(t, app, b12.Endpoint(held.url), alice)
+    steps.sign_in(t, app, held.url, alice)
     parts = Parts(t)
 
     def report() -> None:
