@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Foundation
 import Testing
 
@@ -107,8 +108,7 @@ struct LinkButtonTests {
         // Act
         let size = indicated.intrinsicContentSize
         let bitmap = ComponentGallery.bitmap(size: size, appearance: appearance) { _ in indicated }
-        let title = try AttributedString(indicated.attributedTitle, including: \.appKit)
-        let bounds = try #require(title.runs.last?.appKit.attachment?.bounds)
+        let bounds = try #require(indicated.attributedTitle.displayRuns.last?.attachment?.bounds)
 
         // Assert
         #expect(size.width >= plain.intrinsicContentSize.width + 8 && size.height == plain.intrinsicContentSize.height)

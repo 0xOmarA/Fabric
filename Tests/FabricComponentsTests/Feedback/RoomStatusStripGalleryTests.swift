@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The composer replacement band with passive status, offered remedies and wrapped invitation notes.
@@ -177,26 +178,21 @@ struct RoomStatusStripGalleryTests {
             Self.backed(strip, appearance: $0)
         })
         try GalleryOutput.frames.save(picture, as: "standing-invitation-notes-\(appearance)")
-        let attributed = try AttributedString(strip.caption.attributedStringValue, including: \.appKit)
-        let nameFont = Self.run(containing: name, in: attributed)?.appKit.font
-        let warningFont = Self.run(containing: warning, in: attributed)?.appKit.font
-        let firstContactInk = Self.run(containing: firstContact, in: attributed)?.appKit.foregroundColor
-        let idInk = Self.run(containing: identifier, in: attributed)?.appKit.foregroundColor
-        let attachment = attributed.runs.compactMap { $0.appKit.attachment }.first
+        let runs = strip.caption.attributedStringValue.displayRuns
+        let nameFont = runs.first { $0.text.contains(name) }?.font
+        let warningFont = runs.first { $0.text.contains(warning) }?.font
+        let firstContactInk = runs.first { $0.text.contains(firstContact) }?.colour
+        let idInk = runs.first { $0.text.contains(identifier) }?.colour
+        let attachment = runs.compactMap { $0.attachment }.first
         let visibleLines = try Self.textBands(in: picture)
 
         // Assert
         #expect(nameFont == emphasized && nameFont?.pointSize == 14)
         #expect(warningFont == note && warningFont?.pointSize == 13)
         #expect(idInk == .secondaryLabelColor && firstContactInk == .secondaryLabelColor)
-        #expect(attachment?.image == mark && String(attributed.characters).hasPrefix(title + "\n\u{FFFC} "))
+        #expect(attachment?.image == mark && strip.caption.stringValue.hasPrefix(title + "\n\u{FFFC} "))
         #expect(visibleLines == 4)
         #expect(strip.caption.frame.height == height - 24 && height >= 64)
-    }
-
-    /// Finds the style run that contains the fixture's fragment.
-    private static func run(containing text: String, in attributed: AttributedString) -> AttributedString.Runs.Run? {
-        attributed.runs.first { String(attributed[$0.range].characters).contains(text) }
     }
 
     /// Counts the separated bands of visible glyphs against the strip's solid gallery backing.

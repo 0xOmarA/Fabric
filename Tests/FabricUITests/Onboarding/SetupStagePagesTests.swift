@@ -186,7 +186,7 @@ struct SetupStagePagesTests {
         let fill = page.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }.map { FabricColor.components(of: $0, in: .light) }
         let labels = page.column.subviews.compactMap { $0 as? SetupLabel }
         let contrasts = labels.map { label -> CGFloat in
-            let ink = (try? AttributedString(label.attributedStringValue, including: \.appKit))?.runs.first?.appKit.foregroundColor
+            let ink = label.attributedStringValue.displayRuns.first?.colour
             return ink.map { FabricColor.components(of: $0, in: .light).contrast(with: card) } ?? 0
         }
         let shown = (title: page.page.title, field: page.field(.registrationToken) != nil, visible: !page.isHiddenOrHasHiddenAncestor)
@@ -348,7 +348,7 @@ struct SetupStagePagesTests {
         let page = controller.pageView.page
         let width = controller.preferredContentSize.width
         let title = Self.labels(in: controller.pageView).first { $0.stringValue == SetupCopy.confirmPasswordTitle }
-        let titleSize = try title.map { try AttributedString($0.attributedStringValue, including: \.appKit) }?.runs.first?.appKit.font?.pointSize
+        let titleSize = title?.attributedStringValue.displayRuns.first?.font?.pointSize
         let primary = try #require(controller.pageView.trailingButton)
         let cancel = try #require(controller.pageView.leadingButton)
         let primaryFrame = primary.convert(primary.bounds, to: controller.pageView)

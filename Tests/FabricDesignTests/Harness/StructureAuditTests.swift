@@ -2,6 +2,7 @@ import AppKit
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestViews
 import Foundation
 import Testing
 

@@ -198,7 +198,7 @@ struct FilesTabActionsTests {
             window.sendEvent(tabKey)
             after.append(window.firstResponder)
             if after.count == 1 {
-                inSearch = unsafe (window.firstResponder as? NSText)?.delegate === tab.searchField
+                inSearch = window.firstResponder != nil && window.firstResponder === tab.searchField.currentEditor()
             }
         }
         window.makeFirstResponder(files)

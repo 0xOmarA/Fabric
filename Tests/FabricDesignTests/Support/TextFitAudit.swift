@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import CoreText
 import FabricTestHarness
+import FabricTestViews
 import FabricUI
 import Foundation
 

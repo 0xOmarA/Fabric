@@ -48,9 +48,10 @@ struct QuickLookSeriesRenders {
             let next = try Self.file(nextEntry, in: files, text: "Replacement document.")
             let series = try #require(QuickLookSeries(entries: entries, index: 0))
             let source = Documents()
-            let controller = try #require(QuickLookSeriesWindowController(
+            let preview = QuickLookSeriesWindowController(
                 series: series, clock: TimeSourceInstantClock(scene.time.timeSource),
-                open: source.open, onClose: { _ in }))
+                open: source.open, onClose: { _ in })
+            let controller = try #require(preview)
             let window = try #require(controller.window)
             defer {
                 window.close()
@@ -138,6 +139,7 @@ struct QuickLookSeriesRenders {
     }
 
     /// External file deliveries held independently of the preview window's tasks.
+    @MainActor
     private final class Documents {
         /// The waiting download.
         private var waiting: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>?

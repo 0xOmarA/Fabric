@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -19,7 +20,7 @@ struct SuggestionRowsTests {
             let cell = try #require(popup.table.view(atColumn: 0, row: index, makeIfNecessary: true) as? SuggestionCell)
             cell.layoutSubtreeIfNeeded()
             let line = cell.detail.attributedStringValue
-            let paragraph = try #require(unsafe line.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+            let paragraph = try #require(ViewTreeIsland.paragraphStyle(of: line))
             #expect(line.string == ids[index] && cell.toolTip == ids[index])
             #expect(line.size().width > cell.detail.bounds.width)
             #expect(paragraph.lineBreakMode == .byTruncatingHead)

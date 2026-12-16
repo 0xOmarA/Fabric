@@ -1,6 +1,7 @@
 import AppKit
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestViews
 import Foundation
 import Testing
 
@@ -122,7 +123,7 @@ struct SharedControlStatesTests {
         let middle = link.convert(CGPoint(x: link.bounds.midX, y: link.bounds.midY), to: nil)
         link.mouseDown(with: try Self.event(.leftMouseDown, at: middle, in: window))
         let pressed = Self.underline(of: link)
-        let ink = try AttributedString(link.attributedTitle, including: \.appKit).runs.first?.appKit.foregroundColor
+        let ink = link.attributedTitle.displayRuns.first?.colour
         link.mouseUp(with: try Self.event(.leftMouseUp, at: CGPoint(x: middle.x + 300, y: middle.y), in: window))
         link.underline = .always
         let alwaysAtRest = Self.underline(of: link)
@@ -154,7 +155,7 @@ struct SharedControlStatesTests {
         link.isEnabled = true
         link.pointerHoverChanged(true)
         let enabledAgain = Self.underline(of: link)
-        let attachments = try AttributedString(pullDown.attributedTitle, including: \.appKit).runs.filter { $0.appKit.attachment != nil }.count
+        let attachments = pullDown.attributedTitle.displayRuns.filter { $0.attachment != nil }.count
         window.close()
 
         // Assert
@@ -253,8 +254,7 @@ struct SharedControlStatesTests {
 
     /// The underline style of the link's title, nil without one.
     static func underline(of link: ContentLinkButton) -> Int? {
-        let title = try? AttributedString(link.attributedTitle, including: \.appKit)
-        return title?.runs.first?.appKit.underlineStyle?.rawValue
+        link.attributedTitle.displayRuns.first?.attributes[.underlineStyle] as? Int
     }
 }
 

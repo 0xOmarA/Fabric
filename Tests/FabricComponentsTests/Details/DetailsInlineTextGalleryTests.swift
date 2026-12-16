@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// The inline room and profile marks share AppKit's text baseline and reserve their measured space.
@@ -19,8 +20,8 @@ struct DetailsInlineTextGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 220, height: 28), appearance: appearance) { _ in field })
-        let lock = try AttributedString(locked, including: \.appKit).runs.first?.appKit.attachment
-        let kern = try AttributedString(channel, including: \.appKit).runs.first?.appKit.kern
+        let lock = locked.displayRuns.first?.attachment
+        let kern = channel.displayRuns.first?.attributes[.kern] as? CGFloat
 
         // Assert
         #expect(named.string == text)
@@ -48,7 +49,7 @@ struct DetailsInlineTextGalleryTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 220, height: 28), appearance: appearance) { _ in label })
-        let marks = try AttributedString(line, including: \.appKit).runs.compactMap { $0.appKit.attachment }
+        let marks = line.displayRuns.compactMap { $0.attachment }
         let first = marks.first
         let last = marks.dropFirst().first
 

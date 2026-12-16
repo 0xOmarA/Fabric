@@ -1,5 +1,6 @@
 import AppKit
 import FabricTestScratchTesting
+import FabricTestViews
 import Testing
 
 @testable import FabricUI
@@ -220,7 +221,7 @@ struct MenuCardKeyboardTests {
         #expect(window.firstResponder === field.currentEditor() || window.firstResponder === field)
         window.setContentSize(NSSize(width: 900, height: 600))
         #expect(MenuCard.showing(in: window) == nil)
-        let detached = unsafe card.view.superview == nil
+        let detached = ViewTreeIsland.isDetached(card.view)
         #expect(detached)
     }
 

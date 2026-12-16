@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricRichText
 import FabricSync
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Foundation
@@ -36,19 +37,24 @@ struct SearchResultCardTests {
         page.cards.forEach { $0.layoutSubtreeIfNeeded() }
         let heads = page.cards.map(Self.head(of:))
         let first = try #require(heads.first)
-        let everyRow = page.cards.filter { !$0.drawsRow }.isEmpty
+        let bodyFont = try #require(first.textFont)
 
         // Assert
         #expect(rested)
         #expect(page.cards.count == Self.dates.count)
-        #expect(everyRow, "every card draws its message with the one row")
+        #expect(page.cards.allSatisfy { $0.drawsRow }, "every card draws its message with the one row")
         for (card, head) in zip(page.cards, heads) {
             let event = card.result.record.event.rawValue
             #expect(head.avatar == first.avatar, "\(event): the picture's place and size")
             #expect(head.name?.minX == first.name?.minX && head.name?.minY == first.name?.minY && head.name?.height == first.name?.height, "\(event)")
             #expect(head.date?.minY == first.date?.minY && head.date?.height == first.date?.height, "\(event): the date's line")
             #expect(head.date.map { date in head.name.map { date.minX > $0.maxX } ?? false } == true, "\(event): on the name's line, after it")
-            #expect(head.textFont == first.textFont, "\(event): the text's type")
+            #expect(head.textFont == bodyFont, "\(event): the body type outside search highlights")
+            if event == "$yesterday" {
+                let match = try #require(card.row.textView.text?.attributedString.displayRuns.first)
+                #expect(match.text == "pricing" && match.font?.fontName == "Lato-Semibold")
+                #expect(match.font?.pointSize == bodyFont.pointSize)
+            }
             #expect(head.messageTop == first.messageTop, "\(event): the message's place in the card")
             #expect(Self.plain(head.dateText) == Self.dates[event], "\(event): \(head.dateText)")
             #expect(head.help == card.fullDate && card.fullDate.contains(","), "\(event): the help tag gives the full date")
@@ -92,13 +98,18 @@ struct SearchResultCardTests {
         }
     }
 
+    /// The context must fit between the warning badge and the date even in the narrower window.
     @Test func roomContextClearsTheSenderSecurityBadge() async throws {
+        // Arrange
         let page = try Self.page()
         let watch = SearchPageRedrawTests.PassWatch()
         page.textLaidOut = { watch.passed() }
+
+        // Act
         page.model.search("pricing")
         await SearchPageViewTests.until { page.model.items.count == Self.held.count }
 
+        // Assert
         for width in [1_000.0, 760.0] {
             page.view.frame.size.width = width
             page.refresh()
@@ -251,7 +262,7 @@ struct SearchResultCardTests {
         let dateText: String
         /// The date's help tag.
         let help: String?
-        /// The text's first font.
+        /// The font of ordinary body text. A matching word can begin the message in semibold.
         let textFont: NSFont?
         /// The message's top.
         let messageTop: CGFloat
@@ -264,7 +275,7 @@ struct SearchResultCardTests {
         let name = row.drawnLines.first { $0.style == .sender }
         let date = card.shownDate
         let text = row.textView.text?.attributedString
-        let font = text.flatMap { try? AttributedString($0, including: \.appKit).runs.first?.appKit.font }
+        let font = text?.displayRuns.first { $0.text != "pricing" }?.font
         return Head(
             avatar: place(row.avatarFrame), name: place(name?.frame), date: date.words.isEmpty ? nil : date.frame, dateText: date.words, help: date.help,
             textFont: font, messageTop: card.messageFrame.minY)

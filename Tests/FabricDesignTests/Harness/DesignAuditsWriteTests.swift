@@ -3,6 +3,7 @@ import FabricJSON
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing

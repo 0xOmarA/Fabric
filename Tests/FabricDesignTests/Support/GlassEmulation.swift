@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage
+import FabricTestViews
 import FabricUI
 import Foundation
 

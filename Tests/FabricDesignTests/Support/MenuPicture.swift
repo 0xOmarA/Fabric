@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import Foundation
 import ImageIO
 
@@ -157,7 +158,7 @@ final class MenuPicture: NSView {
         }
         let paragraph = ViewTreeIsland.paragraphStyle(of: attributed)
         let title = NSMutableAttributedString()
-        for run in ViewTreeIsland.attributeRuns(of: attributed) {
+        for run in attributed.displayRuns {
             var attributes: [NSAttributedString.Key: Any] = [.font: run.font ?? NSFont.menuFont(ofSize: 13), .foregroundColor: keepColours ? (run.colour ?? ink) : ink]
             if let paragraph {
                 attributes[.paragraphStyle] = paragraph

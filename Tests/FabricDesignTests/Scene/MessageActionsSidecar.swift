@@ -44,6 +44,7 @@ enum MessageActionsSidecar {
 
     /// The shown bars of open thread roots (`TimelineRowView.threadRootBarIdentifier`), each with the row view it is
     /// drawn in.
+    @MainActor
     static func threadRootBars(in sidecar: RenderSidecar) -> [(bar: SidecarView, row: SidecarView?)] {
         sidecar.views.filter { $0.identifier == TimelineRowView.threadRootBarIdentifier.rawValue && $0.visibility == .shown }.map { bar in
             (bar, bar.parent.flatMap(sidecar.view))

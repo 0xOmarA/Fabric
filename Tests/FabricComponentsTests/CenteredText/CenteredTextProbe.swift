@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Reads where a component draws its one line of text, and its insertion point, against the box it sits in, from the
@@ -221,8 +222,8 @@ enum CenteredTextProbe {
         }
         if caret.isNull || caret.height == 0 {
             // An editor on TextKit 1 (the secure field's, the toolbar's token editor): the line its insertion point
-            // stands on, as it tells an input method (`CaretIsland`).
-            let onScreen = CaretIsland.insertionLine(of: editor)
+            // stands on, as it tells an input method (`ViewTreeIsland`).
+            let onScreen = ViewTreeIsland.firstLineRect(of: editor, range: editor.selectedRange())
             if onScreen.height > 0 {
                 return topDown(view.convert(window.convertFromScreen(onScreen), from: nil), in: view)
             }

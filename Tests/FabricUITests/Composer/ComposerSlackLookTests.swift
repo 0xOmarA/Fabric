@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricRichText
 import FabricStrings
+import FabricTestViews
 import FabricUI
 import Testing
 import FabricTestScratchTesting
@@ -106,11 +107,10 @@ struct ComposerSlackLookTests {
         fixture.controller.textView.insertText("hello", replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
         let text = surface.returnHint.attributedStringValue
-        let attributed = try AttributedString(text, including: \.appKit)
-        let runs = attributed.runs
-        let colours = Set(runs.map { String(describing: $0.appKit.foregroundColor) })
-        let boldRun = runs.filter { $0.appKit.font?.fontDescriptor.symbolicTraits.contains(.bold) == true }.map { String(attributed[$0.range].characters) }.joined()
-        let font = try #require(runs.last?.appKit.font)
+        let runs = text.displayRuns
+        let colours = Set(runs.map { String(describing: $0.colour) })
+        let boldRun = runs.filter { $0.font?.fontDescriptor.symbolicTraits.contains(.bold) == true }.map(\.text).joined()
+        let font = try #require(runs.last?.font)
         let glass = surface.glassContainer.frame
         let hint = surface.returnHint.frame.offsetBy(dx: surface.strip.frame.minX, dy: surface.strip.frame.minY)
         let sendEnd = glass.minX + surface.sendButton.frame.maxX
@@ -268,7 +268,6 @@ struct ComposerSlackLookTests {
             #expect(!box.formattingRow.isHidden)
         }
     }
-
 }
 
 /// A view filled with one colour, behind what a test draws.

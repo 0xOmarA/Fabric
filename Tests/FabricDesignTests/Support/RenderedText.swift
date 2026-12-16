@@ -1,5 +1,6 @@
 import AppKit
 import FabricTestHarness
+import FabricTestViews
 import Foundation
 
 /// The text a render draws outside the views' text runs, read for its sidecar (DESIGN.md 5.4 step 6). A SwiftUI form's

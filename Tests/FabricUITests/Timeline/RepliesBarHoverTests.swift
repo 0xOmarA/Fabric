@@ -22,6 +22,7 @@ struct RepliesBarHoverTests {
     static let margin: CGFloat = 3
 
     /// A drawing of `view`'s whole window content, with its scale.
+    @MainActor
     struct Picture {
         let bitmap: NSBitmapImageRep
         let root: NSView

@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -265,8 +266,8 @@ struct ToolbarBandTests {
         let plainCell = try #require(plain.searchField.cell as? NSSearchFieldCell)
         let plainText = plainCell.searchTextRect(forBounds: plain.searchField.bounds)
         let plainMagnifier = plain.searchField.glyphRect(of: glyph)
-        let placeholder = try AttributedString(try #require(field.placeholderAttributedString), including: \.appKit)
-        let paragraph = placeholder.runs.first?.appKit.paragraphStyle
+        let placeholder = try #require(field.placeholderAttributedString)
+        let paragraph = ViewTreeIsland.paragraphStyle(of: placeholder)
 
         // Assert
         #expect(width == plain.searchField.bounds.width && width == 687)

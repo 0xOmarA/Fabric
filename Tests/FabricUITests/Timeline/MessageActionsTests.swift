@@ -6,6 +6,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -238,10 +239,10 @@ struct MessageActionsTests {
         // Act
         let buttons = [card.cancelButton, card.deleteButton]
         let fonts = buttons.map { button in
-            let runs = (try? AttributedString(button.attributedTitle, including: \.appKit))?.runs.map { run in
-                run.appKit.font.map { "\($0.fontName) \($0.pointSize)" } ?? "none"
+            let runs = button.attributedTitle.displayRuns.map { run in
+                run.font.map { "\($0.fontName) \($0.pointSize)" } ?? "none"
             }
-            return (title: button.title, font: button.font.map { "\($0.fontName) \($0.pointSize)" }, runs: runs ?? [])
+            return (title: button.title, font: button.font.map { "\($0.fontName) \($0.pointSize)" }, runs: runs)
         }
 
         // Assert

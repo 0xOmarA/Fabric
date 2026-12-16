@@ -1,5 +1,6 @@
 import AppKit
 import FabricComponents
+import FabricTestViews
 import Testing
 
 /// Setup's title and inline glyph preserve their measured type as the column narrows.
@@ -16,8 +17,8 @@ struct SetupTypeGalleryTests {
         // Act
         let wide = SetupTextLayout.fittedTitle(words, attributes: attrs, width: 600)
         let narrow = SetupTextLayout.fittedTitle(words, attributes: attrs, width: 180)
-        let wideFont = try lastRun(in: wide)?.font
-        let narrowFont = try lastRun(in: narrow)?.font
+        let wideFont = wide.displayRuns.last?.font
+        let narrowFont = narrow.displayRuns.last?.font
         let label = SetupFormLabel(text: narrow, lines: 2)
         let bitmap = ComponentGallery.bitmap(
             size: CGSize(width: 180, height: label.height(forColumnWidth: 180)), appearance: appearance) { _ in label }
@@ -39,7 +40,7 @@ struct SetupTypeGalleryTests {
 
         // Act
         let line = SetupTextLayout.inlineGlyph(image, ink: .secondaryLabelColor, font: font)
-        let run = try lastRun(in: line)
+        let run = line.displayRuns.last
         let attachment = try #require(run?.attachment)
         let view = SetupFormLabel(text: line)
         let bitmap = ComponentGallery.bitmap(size: CGSize(width: 24, height: 24), appearance: appearance) { _ in view }
@@ -48,11 +49,6 @@ struct SetupTypeGalleryTests {
         #expect(bitmap != nil)
         #expect(attachment.bounds == CGRect(x: 0, y: expectedBaselineOffset, width: 12, height: 10))
         #expect(attachment.image?.isTemplate == true)
-        #expect(run?.foregroundColor == .secondaryLabelColor)
-    }
-
-    /// Reads the last run through Foundation's typed AppKit attributes.
-    private func lastRun(in text: NSAttributedString) throws -> AttributedString.Runs.Run? {
-        try AttributedString(text, including: \.appKit).runs.last
+        #expect(run?.colour == .secondaryLabelColor)
     }
 }

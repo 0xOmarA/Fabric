@@ -1,6 +1,8 @@
 import AppKit
+import CoreText
 import FabricComponents
 import FabricTestHarness
+import FabricTestViews
 import FabricTextLayout
 import FabricUI
 import Foundation
@@ -366,7 +368,7 @@ private struct TreeWalk {
     /// The runs of `string`, each with its font and resolved colour, all placed at `frame`.
     private func runs(of string: NSAttributedString, defaultFont: NSFont?, defaultColour: NSColor, frame: DesignRect, appearance: NSAppearance) -> [SidecarTextRun] {
         let fallbackFont = defaultFont ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        return ViewTreeIsland.attributeRuns(of: string).compactMap { run in
+        return string.displayRuns.compactMap { run in
             let font = run.font ?? fallbackFont
             guard !run.text.isEmpty else {
                 return nil
@@ -532,5 +534,19 @@ enum SymbolNames {
             }
         }
         return nil
+    }
+}
+
+/// Text laid out with Core Text can supply ink outside the AppKit attribute scope.
+private extension DisplayRun {
+    /// Core Text can set the colour independently of AppKit.
+    var coreTextColour: CGColor? {
+        guard let value = attributes[NSAttributedString.Key(kCTForegroundColorAttributeName as String)],
+              CFGetTypeID(value as CFTypeRef) == CGColor.typeID else { return nil }
+        return (value as! CGColor)
+    }
+    /// Whether Core Text uses the drawing context's foreground ink.
+    var colourFromContext: Bool {
+        attributes[NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String)] != nil
     }
 }

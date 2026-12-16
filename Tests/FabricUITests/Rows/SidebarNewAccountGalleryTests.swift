@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -25,10 +26,8 @@ struct SidebarNewAccountGalleryTests {
         let illustration = try #require(list.subviews.compactMap { $0 as? NSImageView }.first)
         let listTitle = try #require(list.subviews.compactMap { $0 as? NSTextField }.first)
         let body = try #require(card.bodyLabel)
-        let listText = try AttributedString(listTitle.attributedStringValue, including: \.appKit)
-        let cardText = try AttributedString(body.attributedStringValue, including: \.appKit)
-        let listFont = listText.runs.first?[AttributeScopes.AppKitAttributes.FontAttribute.self]
-        let bodyFont = cardText.runs.first?[AttributeScopes.AppKitAttributes.FontAttribute.self]
+        let listFont = listTitle.attributedStringValue.displayRuns.first?.font
+        let bodyFont = body.attributedStringValue.displayRuns.first?.font
 
         // Assert
         #expect(list.symbol == .bubbleLeftAndBubbleRight)

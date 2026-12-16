@@ -3,6 +3,7 @@ import FabricComponents
 import FabricAPI
 import FabricCore
 import FabricPresentation
+import FabricTestViews
 import Testing
 
 @testable import FabricAccount
@@ -267,11 +268,6 @@ struct SetupPagesTests {
         window.close()
     }
 
-    /// The first run of `string` with its AppKit attributes.
-    static func firstRun(of string: NSAttributedString) -> AttributedString.Runs.Run? {
-        (try? AttributedString(string, including: \.appKit))?.runs.first
-    }
-
     /// `colour` as 0xRRGGBB in sRGB, its alpha ignored; 0 for none.
     static func hex(_ colour: CGColor?) -> Int {
         guard let colour, let drawn = NSColor(cgColor: colour)?.usingColorSpace(.sRGB) else {
@@ -299,8 +295,8 @@ struct SetupPagesTests {
         let (label, triangle) = try Self.warning(in: view.column, sentence: sentence)
         let notice = try #require(view.column.subviews.compactMap { $0 as? InlineNoticeView }.first { $0.sentence === label })
         let labelFrame = view.column.convert(label.frame, from: notice)
-        let font = try #require(Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
-        let ink = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]
+        let font = try #require(label.attributedStringValue.displayRuns.first?.font)
+        let ink = label.attributedStringValue.displayRuns.first?.colour
         var lightInk: CGColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { lightInk = ink?.cgColor }
         let glyph = view.column.convert(triangle.frame, from: notice)
@@ -335,7 +331,7 @@ struct SetupPagesTests {
         view.layoutSubtreeIfNeeded()
         let typedInk = empty.frame.minX + empty.textInset
         let textEnd = field.frame.minX + inset + NSAttributedString(string: "noor", attributes: [.font: font]).size().width
-        let suffixFont = Self.firstRun(of: empty.attributedStringValue)?[AttributeScopes.AppKitAttributes.FontAttribute.self]
+        let suffixFont = empty.attributedStringValue.displayRuns.first?.font
 
         // Assert
         #expect(empty.stringValue == ":example.org")
@@ -395,7 +391,7 @@ struct SetupPagesTests {
         // Act
         view.layoutSubtreeIfNeeded()
         let box = try #require(view.column.subviews.lazy.compactMap { $0 as? SetupCheckboxButton }.first)
-        let font = try #require(Self.firstRun(of: box.attributedTitle)?[AttributeScopes.AppKitAttributes.FontAttribute.self])
+        let font = try #require(box.attributedTitle.displayRuns.first?.font)
         let capsMiddle = box.baseline - font.capHeight / 2
         box.performClick(nil)
 
@@ -429,7 +425,7 @@ struct SetupPagesTests {
                 problems.append("\(step): a header")
             }
             for label in labels where [page.title, page.kicker, page.body?.words].contains(label.stringValue) {
-                let alignment = Self.firstRun(of: label.attributedStringValue)?[AttributeScopes.AppKitAttributes.ParagraphStyleAttribute.self]?.alignment
+                let alignment = ViewTreeIsland.paragraphStyle(of: label.attributedStringValue)?.alignment
                 if label.frame.minX != 77 || alignment != .left {
                     problems.append("\(step): \(label.stringValue) at \(label.frame.minX), \(String(describing: alignment))")
                 }

@@ -203,10 +203,7 @@ struct SearchPageViewTests {
 
     /// Image bytes for the title's single conversation attachment.
     private static func attachmentPicture(_ title: NSAttributedString) -> Data? {
-        guard let attributed = try? AttributedString(title, including: \.appKit) else {
-            return nil
-        }
-        return attributed.runs.compactMap { $0.appKit.attachment?.image?.tiffRepresentation }.first
+        title.displayRuns.compactMap { $0.attachment?.image?.tiffRepresentation }.first
     }
 
     /// Mistake: a coverage sentence that differs from the table's words, a missing link, or the ranking bound left

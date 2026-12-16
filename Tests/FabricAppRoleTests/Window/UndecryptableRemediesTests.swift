@@ -7,6 +7,7 @@ import Testing
 /// The remedies the window gives the timeline's unreadable rows from the account's security overview: this Mac can be
 /// verified only while another device can verify it, it is verified once cross-signed, and nothing is known while the
 /// overview loads or the account has no identity; key storage counts only once read as configured.
+@MainActor
 struct UndecryptableRemediesTests {
     /// Each identity and key-storage state gives its remedies.
     @Test func eachSecurityStateGivesItsRemedies() throws {

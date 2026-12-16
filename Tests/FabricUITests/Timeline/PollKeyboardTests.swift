@@ -24,6 +24,7 @@ import Testing
 @MainActor
 struct PollKeyboardTests {
     /// A transcript of one poll row in a window, the table holding the keyboard focus with the poll chosen by the arrows.
+    @MainActor
     struct Transcript {
         /// The window.
         let window: NSWindow

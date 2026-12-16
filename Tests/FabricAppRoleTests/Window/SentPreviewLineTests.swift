@@ -2,6 +2,7 @@ import AppKit
 @testable import FabricAppRole
 import FabricCore
 import FabricRichText
+import FabricTestViews
 import FabricUI
 import Testing
 
@@ -58,10 +59,10 @@ struct SentPreviewLineTests {
 
         // Act
         let line = Self.line(html)
-        let bold = try #require(unsafe line.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
-        var chips: [String] = []
-        unsafe line.enumerateAttribute(SentPreviewLine.codeKey, in: NSRange(location: 0, length: line.length)) { value, range, _ in
-            if let code = value as? String, unsafe line.attribute(.attachment, at: range.location, effectiveRange: nil) != nil { chips.append(code) }
+        let runs = line.displayRuns
+        let bold = try #require(runs.first?.font)
+        let chips = runs.compactMap { run in
+            run.attachment == nil ? nil : run.attributes[SentPreviewLine.codeKey] as? String
         }
 
         // Assert

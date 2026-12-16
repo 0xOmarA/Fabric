@@ -12,9 +12,9 @@ struct AccessibilityWalkTests {
     @Test func aTableGivesAllItsRowsNotTheChildrenOnScreen() throws {
         // Arrange
         let rows = (1...3).map { Self.element(role: .row, label: "Row \($0)") }
-        let table = Probe(role: .table, label: "Messages")
-        table.shownChildren = [rows[0], Self.element(role: .column, label: "Column")]
-        table.allRows = rows
+        let table = Self.element(role: .table, label: "Messages")
+        table.setAccessibilityChildren([rows[0], Self.element(role: .column, label: "Column")])
+        table.setAccessibilityRows(rows)
 
         // Act
         let children = try #require(AccessibilityElement(table)).children
@@ -27,27 +27,4 @@ struct AccessibilityWalkTests {
     static func element(role: NSAccessibility.Role, label: String) -> NSAccessibilityElement {
         NSAccessibilityElement.element(withRole: role, frame: .zero, label: label, parent: nil) as? NSAccessibilityElement ?? NSAccessibilityElement()
     }
-}
-
-/// A table element whose children and rows the test sets.
-@MainActor
-private final class Probe: NSAccessibilityElement {
-    /// The children it reports, as a table reports the rows on screen.
-    var shownChildren: [Any] = []
-    /// All its rows.
-    var allRows: [Any] = []
-
-    /// A probe of `role` labelled `label`.
-    init(role: NSAccessibility.Role, label: String) {
-        super.init()
-        setAccessibilityRole(role)
-        setAccessibilityLabel(label)
-        setAccessibilityElement(true)
-    }
-
-    /// The children on screen.
-    override func accessibilityChildren() -> [Any]? { shownChildren }
-
-    /// All rows.
-    override func accessibilityRows() -> [Any]? { allRows }
 }

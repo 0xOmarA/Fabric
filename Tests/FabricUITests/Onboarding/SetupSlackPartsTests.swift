@@ -3,6 +3,7 @@ import FabricComponents
 import FabricAPI
 import FabricCore
 import FabricPresentation
+import FabricTestViews
 import Testing
 
 @testable import FabricAccount
@@ -36,10 +37,10 @@ struct SetupSlackPartsTests {
             view.layoutSubtreeIfNeeded()
             let buttons = SetupPagesTests.descendants(of: view.column).compactMap { $0 as? NSButton }
             let button = try #require(buttons.first { $0.title == SetupCopy.tryAgain })
-            let run = SetupPagesTests.firstRun(of: button.attributedTitle)
+            let run = button.attributedTitle.displayRuns.first
             var ink: CGColor?
-            NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { ink = run?[AttributeScopes.AppKitAttributes.ForegroundColorAttribute.self]?.cgColor }
-            looks.append((button.isBordered, run?[AttributeScopes.AppKitAttributes.FontAttribute.self], SetupPagesTests.hex(ink)))
+            NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { ink = run?.colour?.cgColor }
+            looks.append((button.isBordered, run?.font, SetupPagesTests.hex(ink)))
             window.close()
         }
 
@@ -65,10 +66,10 @@ struct SetupSlackPartsTests {
         for step in steps {
             let view = SetupPageView(page: plan.page(step, recoveryKey: Self.recoveryKey), appIcon: nil, options: .fixed(.standard))
             let button = try #require(view.leadingButton)
-            skips[button.title] = SetupPagesTests.firstRun(of: button.attributedTitle)?[AttributeScopes.AppKitAttributes.FontAttribute.self]
+            skips[button.title] = button.attributedTitle.displayRuns.first?.font
         }
         let back = try #require(SetupPageView(page: methods, appIcon: nil, options: .fixed(.standard)).leadingButton)
-        let backFont = SetupPagesTests.firstRun(of: back.attributedTitle)?[AttributeScopes.AppKitAttributes.FontAttribute.self]
+        let backFont = back.attributedTitle.displayRuns.first?.font
 
         // Assert
         #expect(Set(skips.keys) == [SetupCopy.skipForNow, SetupCopy.later, SetupCopy.notNow])
@@ -93,7 +94,7 @@ struct SetupSlackPartsTests {
         view.layoutSubtreeIfNeeded()
         signIn.layoutSubtreeIfNeeded()
         let buttons = view.column.subviews.compactMap { $0 as? SetupMethodButton }.sorted { $0.frame.minX < $1.frame.minX }
-        let fonts = buttons.map { SetupPagesTests.firstRun(of: $0.attributedTitle)?[AttributeScopes.AppKitAttributes.FontAttribute.self] }
+        let fonts = buttons.map { $0.attributedTitle.displayRuns.first?.font }
         let stepRadius = view.box(of: .lastGroup)?.plateRadius
         let signInRadius = signIn.box(of: .server)?.plateRadius
 
