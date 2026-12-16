@@ -217,8 +217,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case searchTileRadius
     /// 2.4: tier-3 banners, content cards inside sheets, the QR card, the verification emoji tiles
     case bannerRadius
-    /// 2.4: the 36 pt tile of a local notice band
-    case localNoticeTileRadius
     /// 2.4: skeleton bars (8 pt tall)
     case skeletonBarRadius
     /// 2.4: the 2 pt focus ring Fabric draws around a keyboard-selected row, inset 2 pt
@@ -377,8 +375,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case composerFillRows
     /// 2.5:
     case typingStrip
-    /// 2.5: in the band's avatar column
-    case localNoticeTile
     /// 2.5: tier-3 banners under the header
     case banner
     /// 2.5: the docked call bar, solid, the window's full width along its foot under the rail, the list pane and the cards, while the call window is hidden
@@ -531,7 +527,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .searchCardRadius: [10]
         case .searchTileRadius: [8]
         case .bannerRadius: [12]
-        case .localNoticeTileRadius: [8]
         case .skeletonBarRadius: [4]
         case .focusRadius: [6]
         case .selfViewRadius: [10]
@@ -609,7 +604,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .composerSend: [32, 28]
         case .composerFillRows: [48, 36, 36, 39]
         case .typingStrip: [16]
-        case .localNoticeTile: [36]
         case .banner: [16, 20]
         case .callCapsule: [56]
         case .callControl: [44]

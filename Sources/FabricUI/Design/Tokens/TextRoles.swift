@@ -38,12 +38,6 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case systemEvent
     /// pinnedLabel ("Pinned by …"): 13 regular, one line, Slack's pinned label.
     case pinnedLabel
-    /// localNoticeLabel ("Only visible to you"): 12 regular, one line ([C47]).
-    case localNoticeLabel
-    /// localNoticeTitle: 15 bold, two lines ([C47]).
-    case localNoticeTitle
-    /// localNoticeDetail: 13 regular, line height 18 ([C47]).
-    case localNoticeDetail
     /// fileName (over media): 13 regular, one line, line height 18 ([C42]; Slack's file label, `rich-content/035`).
     case fileName
     /// fileCardTitle: 15 bold, one line ([C42]).
@@ -366,9 +360,6 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .codeBlock: TextStyle(12.5, .regular, design: .monospaced, scaling: .transcript, lineHeight: .exact(18))
         case .systemEvent: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2), lineHeight: .exact(18))
         case .pinnedLabel: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
-        case .localNoticeLabel: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
-        case .localNoticeTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(2))
-        case .localNoticeDetail: TextStyle(13, .regular, scaling: .transcript, lineHeight: .exact(18))
         case .fileName: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
         case .fileCardTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(1))
         case .fileCardDetail: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
@@ -538,9 +529,6 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .codeBlock: .role(.fixed(.codeText))
         case .systemEvent: .role(.fixed(.metaText))
         case .pinnedLabel: .role(.fixed(.metaText))
-        case .localNoticeLabel: .role(.fixed(.metaText))
-        case .localNoticeTitle: .role(.fixed(.bodyText))
-        case .localNoticeDetail: .role(.fixed(.metaText))
         case .fileName: .role(.fixed(.metaText))
         case .fileCardTitle: .role(.fixed(.bodyText))
         case .fileCardDetail: .role(.fixed(.metaText))

@@ -1,8 +1,6 @@
 import AppKit
-import FabricAPI
 import FabricComponents
 import FabricCore
-import FabricMedia
 import FabricPresentation
 import FabricTestTime
 import FabricUI
@@ -161,26 +159,5 @@ struct AvatarRuleTests {
         #expect(alone == [alice])
         #expect(stack.first.side == 24 && stack.second.side == 24)
         #expect(stack.first.frame.minX == 0 && stack.first.frame.maxY == 36 && stack.second.frame.maxX == 36 && stack.second.frame.minY == 0)
-    }
-
-    /// Avatars of 16 pt and smaller request the 32 px crop at 1x, up to 40 pt the 96 px crop, and from 48 pt the
-    /// 320 x 240 scaled thumbnail, centre-cropped to a square (ES 1.2.6, CR-W14-9).
-    @Test func largeAvatarsRequestTheScaledThumbnail() throws {
-        let uri = try MxcUri("mxc://example.org/avatar")
-        let sides: [CGFloat] = [16, 20, 24, 28, 32, 40, 48, 72, 96]
-
-        let buckets = try sides.map { side -> ThumbnailBucket? in
-            let request = try AvatarImageRequest.request(for: uri, diameter: side, backingScale: 2)
-            guard case .serverThumbnail(let bucket, _) = request.key.variant else {
-                return nil
-            }
-            return bucket
-        }
-        let oneX = AvatarImageRequest.bucket(diameter: 16, backingScale: 1)
-        let crop = AvatarImageRequest.centreSquare(of: CGSize(width: 320, height: 240))
-
-        #expect(buckets == [.crop32, .crop96, .crop96, .crop96, .crop96, .crop96, .scale320x240, .scale320x240, .scale320x240])
-        #expect(oneX == .crop32)
-        #expect(crop == CGRect(x: 40, y: 0, width: 240, height: 240))
     }
 }

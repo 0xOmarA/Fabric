@@ -16,7 +16,7 @@ struct DeviceSettingsGalleryTests {
         for state in State.allCases {
             let sample = NSHostingController(rootView: Sample(state: state))
             sample.view.appearance = native
-            let size = sample.sizeThatFits(in: CGSize(width: state == .narrowRequest ? 200 : 496, height: 500))
+            let size = sample.sizeThatFits(in: CGSize(width: 496, height: 500))
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in sample.view })
             try GalleryOutput.devices.save(bitmap, as: "\(state)-\(appearance)")
             heights[state] = size.height
@@ -24,8 +24,6 @@ struct DeviceSettingsGalleryTests {
 
         #expect(heights[.loading] == heights[.listed])
         #expect(heights[.refused] == 64)
-        #expect((heights[.narrowRequest] ?? 0) > DeviceRequestMetrics.height)
-        #expect(heights[.wideRequest] == 28)
     }
 
     /// Transitional and selected presentations within the same component.
@@ -36,10 +34,6 @@ struct DeviceSettingsGalleryTests {
         case refused
         /// Two devices, one selected.
         case listed
-        /// An own-device request with limited room.
-        case narrowRequest
-        /// The same request at the natural width.
-        case wideRequest
     }
 
     /// Supplies the device facts and role inks without a live account.
@@ -47,37 +41,21 @@ struct DeviceSettingsGalleryTests {
         /// The selected gallery state.
         let state: State
 
-        /// Shows the shared card or a request.
         var body: some View {
-            switch state {
-            case .loading, .refused, .listed:
-                let ink = Color(nsColor: .separatorColor)
-                DeviceListFrame(fill: Color(nsColor: .windowBackgroundColor), border: ink) {
-                    switch state {
-                    case .loading:
-                        DeviceListFrame<EmptyView>.skeleton(.gray)
-                        DeviceListFrame<EmptyView>.separator(ink)
-                        DeviceListFrame<EmptyView>.skeleton(.gray)
-                    case .refused:
-                        DeviceListFrame<EmptyView>.refusal { Text("Fabric couldn't load your devices.") }
-                    default:
-                        device("Example Mac", detail: "This Mac", selected: false)
-                        DeviceListFrame<EmptyView>.separator(ink)
-                        device("Personal iPhone", detail: "Last seen yesterday", selected: true)
-                    }
+            let ink = Color(nsColor: .separatorColor)
+            DeviceListFrame(fill: Color(nsColor: .windowBackgroundColor), border: ink) {
+                switch state {
+                case .loading:
+                    DeviceListFrame<EmptyView>.skeleton(.gray)
+                    DeviceListFrame<EmptyView>.separator(ink)
+                    DeviceListFrame<EmptyView>.skeleton(.gray)
+                case .refused:
+                    DeviceListFrame<EmptyView>.refusal { Text("Fabric couldn't load your devices.") }
+                case .listed:
+                    device("Example Mac", detail: "This Mac", selected: false)
+                    DeviceListFrame<EmptyView>.separator(ink)
+                    device("Personal iPhone", detail: "Last seen yesterday", selected: true)
                 }
-            case .narrowRequest, .wideRequest:
-                DeviceRequestLayout(
-                    subject: "“An example device with a long name”",
-                    endings: [" wants to verify."], shortForms: ["Wants to verify."],
-                    sentence: "An example device with a long name wants to verify.", help: "Verify the device",
-                    glyph: NSImage(systemSymbolName: "laptopcomputer", accessibilityDescription: nil),
-                    font: .system(size: 12.5), ink: .primary
-                ) {
-                    Button("Verify…") {}.controlSize(.small).fixedSize()
-                }
-                .frame(width: state == .narrowRequest ? 200 : 496)
-                .background(Color(nsColor: .windowBackgroundColor))
             }
         }
 

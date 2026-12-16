@@ -35,35 +35,6 @@ struct SecuritySettingsRowsTests {
         #expect(unnecessaryReads == 0)
     }
 
-    /// The own-device line (3.14.8): a named device with a supported method reads "“Work iPhone” wants to verify." with
-    /// Verify…; without a name "Your other device"; with no supported method the line's own wording with Ignore, and the
-    /// tooltip holds 3.14.7's whole sentence; the name is apart from the rest so only it truncates.
-    @Test func ownDeviceRequestLineWordsFollowTheNameAndTheMethods() {
-        let name = "Work iPhone"
-
-        let supported = OwnDeviceRequestLine(deviceName: name, methods: .supported)
-        let unnamed = OwnDeviceRequestLine(deviceName: nil, methods: .supported)
-        let unsupported = OwnDeviceRequestLine(deviceName: name, methods: .unsupported)
-
-        #expect(supported.sentence == "“Work iPhone” wants to verify.")
-        #expect(supported.name == name)
-        #expect(supported.rest == " wants to verify.")
-        #expect(supported.action == .verify)
-        #expect(supported.action.title == "Verify…")
-        #expect(supported.help == "“Work iPhone” wants to verify.")
-        #expect(supported.glyph == .phone)
-        #expect(unnamed.sentence == "Your other device wants to verify.")
-        #expect(unnamed.name == nil)
-        #expect(unsupported.sentence == "“Work iPhone” wants to verify, but Fabric doesn't support its methods.")
-        #expect(unsupported.action == .ignore)
-        #expect(unsupported.help == "Your other device “Work iPhone” wants to verify, but it doesn't offer a method Fabric supports.")
-        #expect(supported.restWithoutName == "Wants to verify.")
-        #expect(supported.namelessForms == ["Wants to verify."])
-        #expect(supported.namedRests == [" wants to verify."])
-        #expect(unsupported.namedRests == [" wants to verify, but Fabric doesn't support its methods.", " wants to verify, but Fabric can't."])
-        #expect(unsupported.namelessForms == ["Wants to verify, but Fabric can't.", "Fabric can't verify it.", "Can't verify."])
-    }
-
     /// Device glyphs come from the words of the display name: phones and tablets take the phone, Mac laptops the
     /// laptop, anything else (unnamed included) the desktop.
     @Test func deviceGlyphFollowsTheDisplayName() {

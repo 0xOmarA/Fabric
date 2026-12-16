@@ -56,34 +56,20 @@ struct AppearanceSwitchTests {
             view.mark = .presence(.online)
             return view
         }
-        func tabs(_ key: Bool) -> SheetTabsView {
-            let view = SheetTabsView(titles: ["About", "Members"], selected: 1, contrast: contrast)
-            if !key { view.keyState = .notKey }
-            return view
-        }
         func skeleton(_ surface: SkeletonSurface) -> SkeletonView {
             SkeletonView(shapes: SkeletonView.railTiles, surface: surface, contrast: contrast, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 80))
         }
-        let notice = LocalNoticeBandView(
-            notice: .identityChange, sentence: "Ava’s identity changed", detail: nil,
-            actions: [StateAction(title: "Verify…") {}], contrast: contrast, appearance: appearance)
-        notice.setFrameSize(CGSize(width: 620, height: 120))
         let retry = makeInlineRetryNotice(sentence: "Couldn't load members.", retry: StateAction(title: "Retry") {}, appearance: appearance)
         retry.setFrameSize(CGSize(width: 420, height: 60))
         return [
             (online(.card), .fixed(.presenceOnline)),
             (online(.listPane), .theme(.listPresence)),
-            (CountTileView(count: 3, contrast: contrast), .theme(.listTileEdge)),
             (CountPillView(style: .list(.unselected), count: 1, isMention: false, contrast: contrast), .theme(.listCountPill)),
             (CountPillView(style: .list(.unselected), count: 3, isMention: true, contrast: contrast), .theme(.listCountPill)),
             (CountPillView(style: .iconOnly(.unselected), count: 1, isMention: true, contrast: contrast), .theme(.listCountPill)),
             (CountPillView(style: .list(.selectedInactive), count: 4, isMention: false, contrast: contrast), .theme(.listSelectedInactiveText)),
             (UnreadDotView(kind: .tab, contrast: contrast), .fixed(.accent)),
             (TypingDotsView(motion: .reduced, contrast: contrast), .theme(.listMeta)),
-            (tabs(true), .theme(.tabUnderline)),
-            (tabs(false), .fixed(.tabUnderlineNotKey)),
-            (ContentCardView(rows: [.staticValue(title: "Local time", value: "4:12 PM"), .action(title: "Leave", isDestructive: true)], width: 420, appearance: appearance), .fixed(.hairline)),
-            (notice, .fixed(.controlEdge)),
             (retry, .fixed(.controlEdge)),
             (skeleton(.card), .fixed(.skeleton)),
             (skeleton(.listPane), .theme(.listSkeleton)),

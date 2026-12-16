@@ -55,7 +55,7 @@ package final class GroupGlyphView: FlippedProgrammaticView {
     /// Shows a new count.
     package func update(count: Int) {
         self.count = count
-        glyph.setCountText(CountTileView.text(for: count))
+        glyph.setCountText(count > 9 ? "9+" : String(count))
         applyColours()
     }
 

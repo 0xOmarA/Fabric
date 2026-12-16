@@ -40,9 +40,6 @@ package struct PrefsText: View {
 /// The Settings choice placement, including inline sheet and dependent rows.
 package typealias PrefsCheckboxPlacement = ChoiceRowPlacement
 
-/// Whether the parent checkbox allows changing the dependent choices.
-package typealias PrefsParentState = ChoiceRowParentState
-
 /// Supplies the native choice mark, typography, title activation and help to the C69 layout.
 struct PrefsChoiceLine: View {
     /// Checkbox or radio.

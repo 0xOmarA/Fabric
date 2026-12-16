@@ -456,31 +456,6 @@ package final class MemberStackView: PortraitPileView {
     }
 }
 
-/// The count tile of compact rows (C28): a rounded square of the row's avatar size in `listTile` with its 1 pt edge,
-/// holding the number of other joined members in 11 pt Semibold tabular `listText`, "9+" above nine.
-package final class CountTileView: AvatarCountTile {
-    /// The list size of this tile.
-    package let listSize: ListSize
-    /// The display options' contrast.
-    package let contrast: ContrastSetting
-
-    /// A tile at `listSize` in the sidebar's palette showing `count` other members.
-    package init(count: Int, listSize: ListSize = .medium, contrast: ContrastSetting = .standard) {
-        self.listSize = listSize
-        self.contrast = contrast
-        super.init(
-            count: count, side: FabricMetric.listRowAvatar(listSize),
-            font: FabricFont.font(.listCountTile, list: listSize)
-        ) { appearance in
-            let design = DesignAppearance(appearance, contrast: contrast)
-            return Palette(
-                fill: FabricColor.resolved(.listTile, in: design).color,
-                edge: FabricColor.resolved(.listTileEdge, in: design).color,
-                ink: FabricColor.resolved(.listText, in: design).color)
-        }
-    }
-}
-
 /// The header's overlapping people, resolved to their individual avatar content.
 package final class FacepileView: PortraitPileView {
     /// The avatars, leading first.

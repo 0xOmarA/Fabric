@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import FabricAPI
 import FabricAccount
 import FabricCore
@@ -249,77 +248,6 @@ struct SecuritySettingsRenders {
         }
     }
 
-    /// `ownDeviceRequestLineKeepsItsVerb` (3.14.8): at the 200 pt minimum list width with a 40-character device name the
-    /// line still draws "Wants to verify." whole (its ink spans exactly that sentence's glyphs) and its button Verify…,
-    /// light and dark; in every form and width,
-    /// down to the unsupported form at 200 pt, the button ends 16 pt from the pane's edge (its focus ring's frame in the
-    /// sidecar).
-    @Test func ownDeviceRequestLineKeepsItsVerb() async throws {
-        let folder = try DesignRenders.folder(named: "security-line")
-        let long = OwnDeviceRequestLine(deviceName: "Ava Chen's iPhone 15 Pro Max for Travels", methods: .supported)
-        let states: [(String, OwnDeviceRequestLine, CGFloat)] = [
-            ("own-device-long-name", long, 200),
-            ("own-device-named", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .supported), 300),
-            ("own-device-truncated", OwnDeviceRequestLine(deviceName: "Ava Chen's Work iPhone", methods: .supported), 300),
-            ("own-device-unnamed", OwnDeviceRequestLine(deviceName: nil, methods: .supported), 260),
-            ("own-device-unsupported", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .unsupported), 420),
-            ("own-device-unsupported-300", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .unsupported), 300),
-            ("own-device-unsupported-200", OwnDeviceRequestLine(deviceName: "Work iPhone", methods: .unsupported), 200),
-            ("own-device-unnamed-200", OwnDeviceRequestLine(deviceName: nil, methods: .supported), 200),
-        ]
-
-        var outputs: [RenderOutput] = []
-        for (state, line, width) in states {
-            for appearance in SnapshotAppearance.allCases {
-                let view = ListPaneStrip(width: width) { OwnDeviceRequestLineView(line: line) { _ in } }
-                outputs.append(try SecurityRender.render(view, surface: "s14-line", state: state, appearance: appearance, into: folder))
-            }
-        }
-        let buttons = outputs.map { output in
-            output.sidecar.views.filter { $0.className.contains("FocusRingView") }.map { $0.frame.x + $0.frame.width }
-        }
-
-        #expect(long.name?.count == 40)
-        for (index, ends) in buttons.enumerated() {
-            let (state, _, width) = states[index / SnapshotAppearance.allCases.count]
-            #expect(ends == [Double(width - OwnDeviceRequestLineView.buttonTrailing)], "\(state) at \(width) pt: the button ends at \(ends)")
-        }
-        for output in outputs.prefix(2) {
-            /* The sidecar holds the line's whole sentence (its label) and its button; the sentence itself is hidden
-               from accessibility, so its ink is measured: from the text's leading edge to the button it spans exactly
-               the glyphs of "Wants to verify.", the verb whole, as Core Text sets them in the line's type. */
-            let drawnText = output.sidecar.drawnText
-            #expect(drawnText.contains { $0.role == "AXGroup" && $0.text == long.sentence }, "\(drawnText)")
-            #expect(RenderedText.hosted(long.action.title, role: "AXButton", in: output.sidecar).count == 1, "\(drawnText)")
-            let button = output.sidecar.views.first { $0.className.contains("FocusRingView") }
-            let sentence = button.flatMap { InkMeasure.span(in: Self.lineBand(of: output, before: $0.frame.x - OwnDeviceRequestLineView.buttonGap), of: output.criticPixels) }
-            let drawn = try #require(sentence, "\(output.sidecar.render): no ink before the button")
-            let wanted = Self.inkWidth(of: long.restWithoutName)
-            #expect(abs(drawn.width - wanted) <= 1, "\(output.sidecar.render): the sentence's ink spans \(drawn), \(long.restWithoutName) spans \(wanted) pt")
-            #expect(
-                drawn.x - OwnDeviceRequestLineView.glyphLeading <= 1 || abs(drawn.x - OwnDeviceRequestLineView.textLeading) <= 1,
-                "\(output.sidecar.render): the sentence starts at \(drawn.x)")
-        }
-    }
-
-    /// The band of an own-device line render that holds the sentence: the line's 28 pt row, 8 pt above the strip's
-    /// bottom, from the glyph column's leading edge to `end`, past the glyph column when the row draws its glyph (no
-    /// ink between the glyph column and the text's leading edge).
-    static func lineBand(of output: RenderOutput, before end: Double) -> DesignRect {
-        let height = Double(output.sidecar.render.size.height)
-        let row = DesignRect(x: 0, y: height - 8 - OwnDeviceRequestLineView.height, width: end, height: OwnDeviceRequestLineView.height)
-        let column = OwnDeviceRequestLineView.glyphLeading + OwnDeviceRequestLineView.glyphColumn
-        let gap = DesignRect(x: column + 1, y: row.y, width: OwnDeviceRequestLineView.textLeading - column - 2, height: row.height)
-        let leading = InkMeasure.span(in: gap, of: output.criticPixels) == nil ? OwnDeviceRequestLineView.textLeading - 1 : OwnDeviceRequestLineView.glyphLeading - 1
-        return DesignRect(x: leading, y: row.y, width: end - leading, height: row.height)
-    }
-
-    /// The width of the ink of `text` in the line's type: the bounds of its glyph paths as Core Text sets them.
-    static func inkWidth(of text: String) -> Double {
-        let attributed = NSAttributedString(string: text, attributes: [.font: FabricFont.font(.healthLine)])
-        return Double(CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(attributed), .useGlyphPathBounds).width)
-    }
-
     /// Verification choices of an unverified Mac.
     static let options = VerificationOptions(verifiers: [], recovery: .configured)
     /// An unverified Mac with no other device and no recovery: only Reset Identity… is left.
@@ -478,30 +406,6 @@ struct VerdictGallery: View {
             }
         }
         .frame(width: 496)
-    }
-}
-
-/// A list-pane strip: `listWashOpaque`, the line 8 pt above its bottom edge ([C36]).
-struct ListPaneStrip<Content: View>: View {
-    /// The pane's width.
-    let width: CGFloat
-    /// The line.
-    let content: Content
-
-    /// A strip `width` wide.
-    init(width: CGFloat, @ViewBuilder content: () -> Content) {
-        self.width = width
-        self.content = content()
-    }
-
-    /// The strip.
-    var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            content.padding(.bottom, 8)
-        }
-        .frame(width: width, height: 84)
-        .background(Color(nsColor: FabricColor.color(.theme(.listWashOpaque))))
     }
 }
 

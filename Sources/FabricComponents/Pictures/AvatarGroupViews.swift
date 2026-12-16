@@ -1,4 +1,4 @@
-public import AppKit
+package import AppKit
 
 /// A pair of diagonally stacked faces or a row of people overlapping from the leading end (C28 and C35).
 open class PortraitPileView: ProgrammaticView {
@@ -46,89 +46,5 @@ open class PortraitPileView: ProgrammaticView {
         mask.path = path
         mask.fillRule = .evenOdd
         lower.layer?.mask = mask
-    }
-}
-
-/// The compact count tile for the number of other people in a conversation (C28).
-open class AvatarCountTile: ProgrammaticView {
-    /// The fill, edge and digits for one sidebar appearance.
-    package struct Palette {
-        /// The tile's fill.
-        let fill: NSColor
-        /// The colour of its inside edge.
-        let edge: NSColor
-        /// The digits' text colour.
-        let ink: NSColor
-
-        /// Gives the component the list pane's resolved colours.
-        package init(fill: NSColor, edge: NSColor, ink: NSColor) {
-            self.fill = fill
-            self.edge = edge
-            self.ink = ink
-        }
-    }
-
-    /// The number the tile represents.
-    package private(set) var count: Int
-    /// The centred digits.
-    package let label = NSTextField(labelWithString: "")
-    /// The continuous inside edge.
-    private let edge = ComponentInsideEdgeLayer()
-    /// Resolves the list pane's palette when the appearance changes.
-    private let palette: (NSAppearance) -> Palette
-    /// The compact count tile's border width.
-    private static let edgeWidth: CGFloat = 1
-
-    /// Gives the tile its measured size, tabular type and colours.
-    package init(count: Int, side: CGFloat, font: NSFont, palette: @escaping (NSAppearance) -> Palette) {
-        self.count = count
-        self.palette = palette
-        super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
-        wantsLayer = true
-        layer?.cornerRadius = PersonPictureTokens.radius(side: side)
-        layer?.cornerCurve = .continuous
-        layer?.addSublayer(edge)
-        label.font = font
-        label.alignment = .center
-        label.setAccessibilityElement(false)
-        label.cell?.setAccessibilityElement(false)
-        addSubview(label)
-        setAccessibilityElement(false)
-        update(count: count)
-    }
-
-    /// Above nine the compact tile uses a bounded label.
-    package static func text(for count: Int) -> String {
-        count > 9 ? "9+" : String(count)
-    }
-
-    /// Reuses this tile for the current count.
-    package func update(count: Int) {
-        self.count = count
-        label.stringValue = Self.text(for: count)
-        needsLayout = true
-    }
-
-    /// Centres the label and lays out the edge at the measured size.
-    override public func layout() {
-        super.layout()
-        label.sizeToFit()
-        label.frame.origin = CGPoint(x: (bounds.width - label.frame.width) / 2, y: (bounds.height - label.frame.height) / 2)
-        applyColours()
-    }
-
-    /// Applies the correct list pane colours after an appearance change.
-    override public func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyColours()
-    }
-
-    /// Resolves the fill, the inset stroke and the digits together.
-    private func applyColours() {
-        let colours = palette(effectiveAppearance)
-        layer?.backgroundColor = colours.fill.cgColor
-        edge.placeEdge(
-            in: bounds, radius: PersonPictureTokens.radius(side: bounds.width), width: Self.edgeWidth, colour: colours.edge.cgColor)
-        label.textColor = colours.ink
     }
 }

@@ -272,11 +272,6 @@ package final class TintedPushButton: TintedPushButtonView {
         nil
     }
 
-    /// The appearance the bezel's colour resolves in.
-    package var designAppearance: DesignAppearance {
-        DesignAppearance(effectiveAppearance, contrast: contrast)
-    }
-
     /// Resolves a bezel role and contrast for the native button.
     private static func palette(_ role: ColourRole, contrast: ContrastSetting) -> (NSAppearance) -> NSColor {
         { appearance in FabricColor.resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color }

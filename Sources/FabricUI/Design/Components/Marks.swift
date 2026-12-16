@@ -280,17 +280,6 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
         case .tab: .fixed(.accent)
         }
     }
-
-    /// A name for gallery states and test reports ("hollow-selected", "rail").
-    package var name: String {
-        switch self {
-        case .list(let dot, .unselected): "\(dot)"
-        case .list(let dot, .selected): "\(dot)-selected"
-        case .list(let dot, .selectedInactive): "\(dot)-selected-inactive"
-        case .rail: "rail"
-        case .tab: "tab"
-        }
-    }
 }
 
 /// Adapts the measured C29 dot roles to the kit's geometric dot badge.

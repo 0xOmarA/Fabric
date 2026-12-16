@@ -126,16 +126,6 @@ struct ComponentTests {
         #expect(banner.buttons.allSatisfy { $0.keyEquivalent.isEmpty })
     }
 
-    /// A local notice's buttons have no key equivalent, so an inline notice never takes Return from the composer.
-    @Test func localNoticeNeverTakesReturn() {
-        let actions = [StateAction(title: "Not Now") {}, StateAction(title: "Verify Ava Chen…") {}]
-
-        let band = LocalNoticeBandView(notice: .identityChange, sentence: "Ava Chen's identity changed", detail: nil, actions: actions, appearance: .light)
-
-        #expect(band.buttons.count == 2)
-        #expect(band.buttons.allSatisfy { $0.keyEquivalent.isEmpty })
-    }
-
     /// C38: a card text state holds no image view; the full page exists only for a locked account and a store that
     /// cannot open; skeletons carry no animation and expose one "Loading" element.
     @Test func cardStatesAreTextOnlyAndSkeletonsNeverAnimate() {
@@ -150,22 +140,6 @@ struct ComponentTests {
         #expect(keys.isEmpty)
         #expect(skeleton.shapeLayers.count == 9)
         #expect(skeleton.accessibilityLabel() == "Loading")
-    }
-
-    /// C67: the green button is the default (Return) and the sheet header's close cell cancels as Escape does; a
-    /// static value row is one static-text element outside the key-view loop.
-    @Test func returnTriggersThePrimaryEscapeCancelsAndStaticRowsAreOneElement() {
-        let green = ContentButton(title: "Create", style: .green)
-        let outlined = ContentButton(title: "Cancel", style: .outlined)
-        let header = SheetHeaderView(title: "Create a Room", body: nil, closeLabel: "Close", appearance: .light)
-
-        let card = ContentCardView(rows: [.staticValue(title: "Local time", value: "4:12 PM")], width: 420, appearance: .light)
-        let row = card.rowViews[0]
-
-        #expect(green.keyEquivalent == "\r" && outlined.keyEquivalent.isEmpty)
-        #expect(header.close.action == #selector(NSResponder.cancelOperation(_:)) && header.close.keyEquivalent == "\u{1b}")
-        #expect(row.isAccessibilityElement() && row.accessibilityRole() == .staticText && row.accessibilityLabel() == "Local time, 4:12 PM")
-        #expect(!row.canBecomeKeyView && row.subviews.allSatisfy { !$0.isAccessibilityElement() })
     }
 
     /// C70: a new toast replaces the one showing, each is announced once with its words, it carries no button and is

@@ -20,8 +20,6 @@ struct AvatarFaceGalleryTests {
         let first = Self.avatar(side: 24, user: user)
         let second = Self.avatar(side: 24, user: other)
         let faces = (0..<4).map { Self.avatar(side: 20, user: $0.isMultiple(of: 2) ? user : other) }
-        let count = Self.countTile(3)
-        let many = Self.countTile(12)
         let artwork = try #require(online.picture.artworkIdentity)
         let inset = CGPoint(x: 3.6, y: 3.6)
         let ink = NSColor.systemGreen
@@ -39,9 +37,7 @@ struct AvatarFaceGalleryTests {
         }
         stack.frame.origin = CGPoint(x: 16, y: 14)
         pile.frame.origin = CGPoint(x: 76, y: 22)
-        count.frame.origin = CGPoint(x: 150, y: 22)
-        many.frame.origin = CGPoint(x: 184, y: 22)
-        for group in [stack, pile, count, many] as [NSView] {
+        for group in [stack, pile] as [NSView] {
             surface.addSubview(group)
         }
         let bitmap = try #require(ComponentGallery.bitmap(size: surface.frame.size, appearance: appearance) { _ in surface })
@@ -58,7 +54,6 @@ struct AvatarFaceGalleryTests {
         #expect(second.frame.origin == CGPoint(x: 12, y: 0) && second.layer?.mask == nil)
         #expect(pile.frame.width == 50 && pile.subviews.count == 3)
         #expect(faces.first?.layer?.mask == nil && faces.dropFirst().first?.layer?.mask != nil)
-        #expect(count.label.stringValue == "3" && many.label.stringValue == "9+")
     }
 
     /// A known person or a neutral picture with the established 20–36 point corner geometry.
@@ -70,12 +65,5 @@ struct AvatarFaceGalleryTests {
             face.picture.show(.generated(user))
         }
         return face
-    }
-
-    /// A compact tile on the gallery's sidebar-like surface.
-    private static func countTile(_ count: Int) -> AvatarCountTile {
-        AvatarCountTile(count: count, side: 20, font: .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)) { _ in
-            AvatarCountTile.Palette(fill: .controlBackgroundColor, edge: .separatorColor, ink: .labelColor)
-        }
     }
 }

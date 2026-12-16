@@ -104,21 +104,6 @@ struct PixelGrid: Equatable {
             blue: min(1, CGFloat(bytes[offset + 2]) / 255 / alpha), alpha: alpha)
     }
 
-    /// The `width` by `height` pixels whose top left pixel is (`x`, `y`), when they lie wholly in this grid; nothing
-    /// otherwise.
-    func cropped(x: Int, y: Int, width: Int, height: Int) -> PixelGrid? {
-        guard x >= 0, y >= 0, width > 0, height > 0, x + width <= self.width, y + height <= self.height else {
-            return nil
-        }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(width * height * 4)
-        for row in y..<(y + height) {
-            let start = row * bytesPerRow + x * 4
-            bytes.append(contentsOf: self.bytes[start..<(start + width * 4)])
-        }
-        return PixelGrid(width: width, height: height, bytesPerRow: width * 4, bytes: bytes)
-    }
-
     /// A grid over `bytes` as they are.
     private init(width: Int, height: Int, bytesPerRow: Int, bytes: [UInt8]) {
         self.width = width
@@ -137,27 +122,10 @@ struct PixelGrid: Equatable {
         return (0..<left.height).allSatisfy { y in Data(left.row(y)) == Data(right.row(y)) }
     }
 
-    /// Whether row `y` holds the same bytes in this grid and `other`, both as wide as each other, compared as `Data` in
-    /// one call (see `==`): a scan for changed pixels skips such a row without reading its pixels one by one.
-    func rowMatches(_ other: PixelGrid, y: Int) -> Bool {
-        width == other.width && y >= 0 && y < height && y < other.height && Data(row(y)) == Data(other.row(y))
-    }
-
     /// The bytes of row `y`, padding left out.
     private func row(_ y: Int) -> ArraySlice<UInt8> {
         let start = y * bytesPerRow
         return bytes[start..<(start + width * 4)]
-    }
-
-    /// The four stored bytes at (`x`, `y`) (premultiplied red, green, blue and alpha) as one `0xRRGGBBAA` word; 0
-    /// outside the grid. Two pixels with the same word have the same colour, so a scan compares words before it works
-    /// out a colour, which costs a division per channel.
-    func packed(x: Int, y: Int) -> UInt32 {
-        guard x >= 0, y >= 0, x < width, y < height else {
-            return 0
-        }
-        let offset = y * bytesPerRow + x * 4
-        return UInt32(bytes[offset]) << 24 | UInt32(bytes[offset + 1]) << 16 | UInt32(bytes[offset + 2]) << 8 | UInt32(bytes[offset + 3])
     }
 
     /// The colour at (`x`, `y`) as `0xRRGGBB`, alpha left out.

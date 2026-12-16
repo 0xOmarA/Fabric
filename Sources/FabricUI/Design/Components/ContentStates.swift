@@ -139,26 +139,13 @@ package final class EmojiStateView: ContentStateView {
     package static let gap = ContentStateView.emojiGap
 }
 
-/// The list state of C38, on the pane: the short form is one 13 pt `listMeta` line; the full form a 28 pt symbol in
-/// `listMeta`, 10 pt, the title in 15 pt Bold `listTextUnread`, 6 pt, the body in 12.5/17 pt `listMeta`, 12 pt, then
-/// small push buttons one per line in C32's tone appearance (`PaneTone`: Dark Aqua on the dark pane, in light as well).
-/// Top-aligned 24 pt under the list header, 24 pt from each side. No padlock.
+/// An empty sidebar with an illustration, explanatory text and optional actions.
 package final class ListStateView: ContentStateView {
-    /// The full form's symbol, nil for the short form.
-    package let symbol: SymbolName?
+    package let symbol: SymbolName
     /// The offered sidebar actions, from top to bottom.
     package let buttons: [NSButton]
     /// Keeps the controls' targets alive.
     private let targets: [ClosureButtonTarget]
-
-    /// The short form: one line.
-    package init(line: String, appearance: DesignAppearance) {
-        symbol = nil
-        buttons = []
-        targets = []
-        let label = stateLabel(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, lines: 1)
-        super.init(placement: .sidebar, spokenText: line, heading: label)
-    }
 
     /// The full form with an illustration and available actions.
     package init(

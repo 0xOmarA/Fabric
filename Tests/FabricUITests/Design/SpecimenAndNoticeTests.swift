@@ -9,31 +9,6 @@ import Testing
 @MainActor
 @Suite
 struct SpecimenAndNoticeTests {
-    /// 3.14.7: a verification request's band reads "Verification request · 9:41 AM" in tabular figures with no `eye`,
-    /// since the request is the other person's own message; 3.14.6: an identity change keeps "Only visible to you"
-    /// after the `eye`. Both labels start the text column, and VoiceOver reads the label before the sentence.
-    @Test func verificationRequestBandNamesTheRequestAndNeverClaimsToBePrivate() throws {
-        let actions = [StateAction(title: "Ignore") {}, StateAction(title: "Verify…") {}]
-        let request = LocalNoticeBandView(notice: .verificationRequest(time: "9:41 AM"), sentence: "Ava Chen wants to verify.", detail: nil, actions: actions, appearance: .light)
-        let change = LocalNoticeBandView(notice: .identityChange, sentence: "Ava Chen's identity changed", detail: nil, actions: actions, appearance: .light)
-
-        for band in [request, change] {
-            band.setFrameSize(NSSize(width: 620, height: 120))
-            band.layoutSubtreeIfNeeded()
-        }
-        let eye = try #require(change.eye)
-        let requestImages = TestViews.all(in: request).filter { $0 is NSImageView }
-        let font = Self.font(of: request.visibility.attributedStringValue)
-
-        #expect(request.eye == nil && requestImages == [request.symbol])
-        #expect(StateAndMarkTests.plain(request.visibility.stringValue) == "Verification request · 9:41 AM")
-        #expect(request.visibility.frame.minX == eye.frame.minX, "\(request.visibility.frame) against \(eye.frame)")
-        #expect(font == FabricFont.font(size: FabricFont.font(.localNoticeLabel).pointSize, weight: .regular, design: .monospacedDigits))
-        #expect(request.accessibilityLabel().map(StateAndMarkTests.plain) == "Verification request · 9:41 AM, Ava Chen wants to verify.")
-        #expect(change.visibility.stringValue == "Only visible to you" && change.visibility.frame.minX > eye.frame.maxX)
-        #expect(request.kind == .verificationRequest && change.kind == .identityChange)
-    }
-
     /// C37 and 2.6.10: a banner's glyph draws every layer in its kind's glyph role, so the triangle's and the circle's
     /// bodies meet 3:1 on the fill, at its own 20 pt size (never scaled into a box), its ink top on the title's cap
     /// height and its ink centred in the 20 pt column.
@@ -79,20 +54,6 @@ struct SpecimenAndNoticeTests {
         #expect(dots.dots.allSatisfy { $0.animation(forKey: "opacity") != nil })
     }
 
-    /// C67: a label and value row's "Edit" is 13 pt Semibold in `link`, lighter than the row's 13 pt Bold label.
-    @Test func editLinkIsThirteenPointSemiboldLink() throws {
-        let card = ContentCardView(rows: [.labelValue(label: "Display name", value: "Noor Haddad", edit: "Edit")], width: 420, appearance: .light)
-
-        let labels = TestViews.all(in: card).compactMap { $0 as? NSTextField }
-        let edit = try #require(labels.first { $0.stringValue == "Edit" })
-        let font = Self.font(of: edit.attributedStringValue)
-        let colour = Self.foreground(of: edit.attributedStringValue)
-
-        #expect(font == FabricFont.font(size: 13, weight: .semibold, design: .standard), "\(String(describing: font))")
-        #expect(colour.map { FabricColor.components(of: $0, in: .light) } == FabricColor.resolved(.link, in: .light))
-        #expect(edit.accessibilityRole() == .link)
-    }
-
     /// C69: a pop-up row's select is Slack's (`preferences/003`'s "Everything"): an `NSPopUpButton` that draws its own
     /// 36 pt bordered box, at least 240 pt wide and as wide as its widest item with the insets and chevron.
     @Test func popUpRowIsSlacksThirtySixPointSelect() throws {
@@ -108,15 +69,5 @@ struct SpecimenAndNoticeTests {
         #expect(abs(box.width - max(PrefsSelectButton.minimumWidth, button.intrinsicContentSize.width)) < 0.5, "\(box) against \(button.intrinsicContentSize)")
         #expect(abs(button.frame.height - box.height - 2 * SlackFocus.halo) < 0.5, "the frame leaves room for the focus halo: \(button.frame)")
         #expect(button.titleOfSelectedItem == "Default")
-    }
-
-    /// The foreground colour of the first run of `text`.
-    static func foreground(of text: NSAttributedString) -> NSColor? {
-        (try? AttributedString(text, including: \.appKit))?.runs.first?.appKit.foregroundColor
-    }
-
-    /// The font of the first run of `text`.
-    static func font(of text: NSAttributedString) -> NSFont? {
-        text.length > 0 ? text.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont : nil
     }
 }

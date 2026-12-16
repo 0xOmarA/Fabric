@@ -166,36 +166,14 @@ struct ComponentRuleTests {
         #expect(poster.announcements == ["Your Session Ended"])
     }
 
-    /// C67's anatomy: the header's title in 22 pt Bold at the 24 pt padding, the 20 pt close cell at the top trailing
-    /// corner inside the padding, sending `cancelOperation:` on Escape, the body in 13 pt `metaText` under the title;
-    /// the outlined button 28 pt at radius 6 with 12 pt padding, the small one 22 pt at radius 5 with 8 pt, the green
-    /// one Return's default and the destructive one never the default; the content card at radius 12 with rows of at
-    /// least 44 pt and hairlines inset 16 pt; and the three sheet widths.
-    @Test func sheetAnatomyMatchesSpec() {
-        let header = SheetHeaderView(title: "Create a Room", body: "Rooms people can find in the directory.", closeLabel: "Close", appearance: .light)
-        header.setFrameSize(NSSize(width: 520, height: 160))
+    @Test func sheetButtonsKeepTheirSizeAndReturnShortcut() {
         let buttons = [ContentButtonStyle.outlined, .smallOutlined, .green, .destructive].map { ContentButton(title: "Try Again", style: $0) }
-        let card = ContentCardView(
-            rows: [.labelValue(label: "Topic", value: "Weekly design review", edit: "Edit"), .staticValue(title: "Local time", value: "4:12 PM"), .action(title: "Leave", isDestructive: true)],
-            width: 420, appearance: .light)
 
-        header.layout()
-        card.layout()
-
-        #expect(header.titleLabel.frame.origin == CGPoint(x: 24, y: 24), "\(header.titleLabel.frame)")
-        #expect(firstFont(of: header.titleLabel)?.pointSize == 22 && firstFont(of: header.titleLabel)?.fontDescriptor.symbolicTraits.contains(.bold) == true)
-        #expect(header.close.frame.maxX == 520 - 24 && header.close.frame.size == CGSize(width: 20, height: 20) && header.close.frame.minY >= 24)
-        #expect(header.close.action == #selector(NSResponder.cancelOperation(_:)) && header.close.keyEquivalent == "\u{1b}")
-        let body = header.bodyLabel
-        #expect(body?.frame.minX == 24 && body.flatMap(firstFont(of:))?.pointSize == 13 && (body?.frame.minY ?? 0) > header.titleLabel.frame.maxY)
         #expect(buttons.map(\.frame.height) == [28, 22, 28, 28])
         #expect(buttons.map { $0.layer?.cornerRadius ?? 0 } == [6, 5, 6, 6])
         let titleWidths = buttons.map { $0.attributedTitle.size().width }
         #expect(abs(buttons[0].frame.width - (titleWidths[0] + 24)) <= 1 && abs(buttons[1].frame.width - (titleWidths[1] + 16)) <= 1)
         #expect(buttons[2].keyEquivalent == "\r" && buttons[3].keyEquivalent.isEmpty)
-        #expect(card.layer?.cornerRadius == 12 && card.rowViews.allSatisfy { $0.frame.height >= 44 })
-        let hairlines = (card.layer?.sublayers ?? []).filter { $0.frame.height == 1 && $0.frame.minX == 16 && $0.frame.width == 420 - 32 }
-        #expect(hairlines.count == 2)
         #expect(MetricToken.sheetWidth.numbers == [420, 520, 640])
     }
 
