@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 
 /// A group direct conversation's leading glyph on a compact row, Slack's group DM mark (shell/020): the first other
 /// member's 11 pt avatar at the top leading corner of the 16 pt slot, and over its bottom trailing corner a 10 pt rounded
@@ -7,7 +7,7 @@ internal import FabricComponents
 /// digits on a chip of the pane's own colour in dark (sidebar/036, 056). On a selected row the chip follows the pill in
 /// both modes: the pill's own colour under the selected text's colour, a notch cut into the avatar as Slack's chip is on
 /// a light surface (shell/020: the surface's near-white under dark digits) and on a dark one (sidebar/036).
-package final class GroupGlyphView: NSView {
+package final class GroupGlyphView: FlippedProgrammaticView {
     /// The count tile and its avatar use the same pane palette.
     package var sidebarPalette = SidebarPalette.workspace {
         didSet {
@@ -47,16 +47,6 @@ package final class GroupGlyphView: NSView {
         addSubview(glyph)
         setAccessibilityElement(false)
         update(count: count)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The chip's frame, including the portion above the portrait.

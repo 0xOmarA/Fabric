@@ -1,7 +1,7 @@
 package import AppKit
 
 /// C66's fixed title and scrolling reaction groups, with delayed loading beneath their known counts.
-package final class ReactionsPopoverView: NSView {
+package final class ReactionsPopoverView: FlippedProgrammaticView {
     /// One already bound row in the scrolling body.
     package struct Row {
         /// A native compact group heading, result or notice.
@@ -86,12 +86,6 @@ package final class ReactionsPopoverView: NSView {
         addSubview(scroll)
         setAccessibilityLabel(words)
     }
-
-    /// The popover is composed in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Fixed title and body flow from the top.
-    package override var isFlipped: Bool { true }
 
     /// Begins with the known headings and adds the loading silhouettes only after the grace period.
     package func beginReading(_ headings: [Row], wait: @escaping @MainActor () async throws -> Void) {

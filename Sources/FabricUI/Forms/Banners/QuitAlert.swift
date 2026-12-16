@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricPresentation
 package import FabricRuntime
 
@@ -46,11 +46,6 @@ package final class QuitAlert: FormSheetController {
         super.init()
         end = { [weak self] in self?.close() }
         onCancel = { [weak self] in self?.cancelPressed() }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Builds the dialog.
@@ -198,7 +193,7 @@ package final class QuitAlert: FormSheetController {
 }
 
 /// One delivery warning, with an outlined repair button and a labelled suppression control.
-package final class QuitReasonRow: NSView {
+package final class QuitReasonRow: FlippedProgrammaticView {
     /// The sentence.
     package let sentence: NSTextField
     /// The fix, when the reason has one.
@@ -225,21 +220,11 @@ package final class QuitReasonRow: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel(text)
     }
-
-    /// Rows are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
 }
 
 /// Slack's checkbox with its words after it, as its dialogs draw "Don't ask me again": `DetailsCheckbox`'s 14 pt square
 /// and the words in 15 pt `bodyText` 8 pt after it; a click on the square or the words turns it.
-package final class QuitCheckbox: NSView {
+package final class QuitCheckbox: ProgrammaticView {
     /// The square.
     package let box: DetailsCheckbox
     /// The words.
@@ -275,11 +260,6 @@ package final class QuitCheckbox: NSView {
             words.topAnchor.constraint(equalTo: topAnchor),
             words.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-    }
-
-    /// Checkboxes are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Whether it is ticked.

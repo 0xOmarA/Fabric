@@ -377,7 +377,7 @@ package enum AppKitFormLayout {
 }
 
 /// The sheet controller's root view, which answers Escape with the controller's cancel.
-private final class SheetContainerView: NSView {
+private final class SheetContainerView: FlippedProgrammaticView {
     /// What Escape does.
     let cancel: () -> Void
 
@@ -386,14 +386,6 @@ private final class SheetContainerView: NSView {
         self.cancel = cancel
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-    }
-
-    /// The sheet host is built in code.
-    required init?(coder: NSCoder) { nil }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 
     /// Escape cancels the sheet.

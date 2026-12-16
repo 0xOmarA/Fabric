@@ -89,11 +89,6 @@ package final class SearchPageCardView: SearchResultCardView {
         messagePress = { [weak self] point in self?.press(at: point) }
     }
 
-    /// Cards are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Build the actions with the hovered card as their target.
     private static func makeActions(for card: SearchResultCardView) -> RowActionsBar {
         let buttons = SearchPageCardAction.allCases.map(Self.actionButton)
@@ -289,7 +284,7 @@ package final class SearchPageCardView: SearchResultCardView {
 /// (the picture the conversation shows for it once there is one, else a document's or a picture's glyph), the name with
 /// the query marked and its second line ("Shared by … on …" under a result, "sender · conversation · date" in the Files
 /// results), on a card whose edge lightens under the pointer.
-package final class SearchPageFileCard: NSView {
+package final class SearchPageFileCard: FlippedProgrammaticView {
     /// The attachment variant of the common result plate.
     private let plate = searchResultPlate(attachment: true)
     /// The file.
@@ -401,11 +396,6 @@ package final class SearchPageFileCard: NSView {
         return .tile(SlackFileGlyph.pdfMark.image(side: SearchFileLeadView.side))
     }
 
-    /// Cards are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Places the lead and the words, centred on the card's height as Slack's 62 pt card has them.
     override package func layout() {
         super.layout()
@@ -423,11 +413,6 @@ package final class SearchPageFileCard: NSView {
             let placed = CGRect(x: bounds.width - card.actionsInset - box.width, y: card.actionsInset, width: box.width, height: box.height)
             actions.frame = RowActionsBarMetrics.frame(around: placed)
         }
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// Tracks the pointer over the card.

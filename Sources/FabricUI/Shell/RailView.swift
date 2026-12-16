@@ -808,7 +808,7 @@ nonisolated package enum SpaceTileInitials {
 /// rail.showSpaces(spaces)
 /// rail.onTab = { tab in list.show(tab) }
 /// ```
-package final class RailView: NSView {
+package final class RailView: FlippedProgrammaticView {
     /// The account tile.
     package let accountTile = RailTileButton(kind: .account)
     /// The tab tiles, in order.
@@ -1002,11 +1002,6 @@ package final class RailView: NSView {
         }
     }
 
-    /// Rails are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Cancels the display options' observation.
     isolated deinit {
         optionsRegistration?.cancel()
@@ -1020,11 +1015,6 @@ package final class RailView: NSView {
         }
         spaceTiles?.contrast = contrast
         refreshColours()
-    }
-
-    /// The rail's coordinates run from its top, as 3.3.4 states its places.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// Shows the window's account on the account tile and the own avatar: its photo once decoded (`photo`), its

@@ -7,9 +7,6 @@ package final class ConversationCardController: ConversationCardSlotsController 
     package init(pane: NSViewController) {
         super.init(pane: pane, headerHeight: ConversationHeaderView.height)
     }
-
-    /// Controllers are built in code.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The card's header, status, composer and overlay slots.

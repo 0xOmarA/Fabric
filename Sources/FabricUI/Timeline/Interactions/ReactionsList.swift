@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -16,7 +16,7 @@ internal import FabricStrings
 /// list.show(await model.reactions(of: event))
 /// ```
 @MainActor
-package final class ReactionsListController: NSViewController {
+package final class ReactionsListController: ProgrammaticViewController {
     /// The shipped width and scroll cap come from the common reaction surface.
     package static let width = ReactionsPopoverView.width
     /// The tallest the list grows before it scrolls.
@@ -67,12 +67,7 @@ package final class ReactionsListController: NSViewController {
         self.now = now
         self.avatars = avatars
         self.wait = wait
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The title, then the scrolling rows; the groups' headers while the read is under way.

@@ -35,7 +35,7 @@ nonisolated package struct DraftsPagePlace: Hashable, Sendable {
 /// let page = DraftsPageController(sources: sources, actions: actions)
 /// page.show(.drafts)
 /// ```
-package final class DraftsPageController: NSViewController {
+package final class DraftsPageController: ProgrammaticViewController {
     /// The page's tabs, in Slack's order.
     package enum Tab: String, CaseIterable {
         /// The unsent drafts.
@@ -224,12 +224,7 @@ package final class DraftsPageController: NSViewController {
     package init(sources: Sources, actions: Actions) {
         self.sources = sources
         self.actions = actions
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Stops hearing of the drafts' changes.
@@ -926,7 +921,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
 
 /// The page's view: the header along the top with its buttons at the trailing end, the tabs under it, or Select all
 /// while choosing, and the shown list or empty state in the field below.
-private final class DraftsPageView: NSView {
+private final class DraftsPageView: FlippedProgrammaticView {
     /// Keep focus on this page even when neither table is visible.
     override var acceptsFirstResponder: Bool { true }
 
@@ -983,16 +978,6 @@ private final class DraftsPageView: NSView {
         editing ? Self.selectBarHeight : Self.stripHeight
     }
 
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
-    }
-
     /// The lists' hover follows the new window.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -1042,7 +1027,7 @@ private final class DraftsPageView: NSView {
 /// Select all in the tab strip's place while drafts are chosen, as Slack's: the checkbox and its words, which read
 /// "Selected (N)" over a ticked box while some are chosen; a click anywhere on the band chooses every draft while none is
 /// chosen and lets them go otherwise. VoiceOver reads it as a checkbox.
-private final class DraftsSelectAllBar: NSView {
+private final class DraftsSelectAllBar: FlippedProgrammaticView {
     /// The box's leading edge.
     static let boxInset: CGFloat = 24
     /// The words' leading edge.
@@ -1081,16 +1066,6 @@ private final class DraftsSelectAllBar: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.checkBox)
         setAccessibilityLabel(L10n.draftsPageSelectAll())
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 
     /// The box centred on the words' 22 pt line, where Slack's stand.
@@ -1518,7 +1493,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
 
 /// Slack's framed Draft actions on a hovered draft card: Delete, Edit and Send in a ringed box at the card's top trailing
 /// corner, in the time's place.
-private final class DraftsPageActionGroup: NSView {
+private final class DraftsPageActionGroup: ProgrammaticView {
     /// Space between the box's edge and its buttons.
     static let padding: CGFloat = 2
     /// The box's corners.
@@ -1566,11 +1541,6 @@ private final class DraftsPageActionGroup: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.draftsPageDraftActions())
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
     }
 
     /// Drops the buttons' hover as the box hides.

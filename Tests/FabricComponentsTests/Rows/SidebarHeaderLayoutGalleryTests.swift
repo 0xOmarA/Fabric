@@ -40,7 +40,7 @@ struct SidebarHeaderLayoutGalleryTests {
     }
 
     /// Paints the live switch's on-state in its measured control slot.
-    private final class SwitchStamp: NSView {
+    private final class SwitchStamp: ProgrammaticView {
         /// Resolved switch ink.
         private let ink: NSColor
 
@@ -49,9 +49,6 @@ struct SidebarHeaderLayoutGalleryTests {
             self.ink = ink
             super.init(frame: frame)
         }
-
-        /// Galleries create the stamp from code.
-        required init?(coder: NSCoder) { nil }
 
         /// Uses the exact painter that the native switch calls.
         override func draw(_ dirtyRect: NSRect) {
@@ -88,7 +85,7 @@ struct SidebarHeaderLayoutGalleryTests {
     }
 
     /// A switch drawn by the native switch's painter, at rest or held.
-    private final class HeldSwitchStamp: NSView {
+    private final class HeldSwitchStamp: ProgrammaticView {
         /// Whether the switch is on.
         private let on: Bool
         /// Whether it is held.
@@ -103,9 +100,6 @@ struct SidebarHeaderLayoutGalleryTests {
             self.ink = ink
             super.init(frame: .zero)
         }
-
-        /// Galleries create the stamp from code.
-        required init?(coder: NSCoder) { nil }
 
         /// The painter the native switch calls.
         override func draw(_ dirtyRect: NSRect) {

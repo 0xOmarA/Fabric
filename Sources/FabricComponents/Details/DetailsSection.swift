@@ -11,7 +11,7 @@ nonisolated package enum DetailsSectionMetrics {
 }
 
 /// A bordered card containing details rows with an optional caption.
-open class DetailsSection: NSView {
+open class DetailsSection: FlippedProgrammaticView {
     /// A native row and its height at the available width.
     package struct Row {
         /// The rendered row.
@@ -67,9 +67,6 @@ open class DetailsSection: NSView {
         setAccessibilityElement(false)
     }
 
-    /// Sections are supplied with their rows in code.
-    public required init?(coder: NSCoder) { nil }
-
     /// Inserts and removes rows without detaching retained controls from the window's focus chain.
     package func replaceRows(_ next: [Row]) {
         let mounted = Set(rows.map { ObjectIdentifier($0.view) })
@@ -102,9 +99,6 @@ open class DetailsSection: NSView {
             rules.append(rule)
         }
     }
-
-    /// The caption and body flow down from the top.
-    override public var isFlipped: Bool { true }
 
     /// The caption takes its own line above the card.
     private var captionHeight: CGFloat {

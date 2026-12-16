@@ -70,7 +70,7 @@ nonisolated package enum ProfileCardCommand: Sendable, Hashable {
 /// let card = ProfileCardController(content: content) { command in window.act(on: command) }
 /// popover.contentViewController = card
 /// ```
-package final class ProfileCardController: NSViewController {
+package final class ProfileCardController: ProgrammaticViewController {
     /// The card's width.
     package static let width = ProfilePopoverMetrics.width
     /// The photo's side.
@@ -91,12 +91,7 @@ package final class ProfileCardController: NSViewController {
         self.content = content
         self.isHover = hover
         self.command = command
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Cards are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The card's view, sized to its content.
@@ -286,11 +281,6 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         status?.toolTip = content.status
         photo.show(content.avatar)
         name.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
-    }
-
-    /// Bodies are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Sends Escape to the card's panel while a label's field editor has focus.

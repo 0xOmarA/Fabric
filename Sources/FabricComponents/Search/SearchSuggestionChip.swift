@@ -2,7 +2,7 @@ package import AppKit
 
 /// The quick-filter row (Q17): 28 pt chips, 12 pt from the leading edge, 8 pt apart and 8 pt above and below. A group of
 /// buttons to VoiceOver.
-package final class SearchSuggestionChipRow<Filter: Equatable>: NSView {
+package final class SearchSuggestionChipRow<Filter: Equatable>: FlippedProgrammaticView {
     /// Quick-filter row insets and wrapping gaps.
     private enum Geometry {
         /// Leading and trailing space.
@@ -49,16 +49,6 @@ package final class SearchSuggestionChipRow<Filter: Equatable>: NSView {
         setAccessibilityLabel(accessibilityLabel)
     }
 
-    /// Rows are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
     /// The row's width with every chip in one line.
     package var neededWidth: CGFloat {
         chipViews.reduce(Geometry.edge) { $0 + $1.fittingWidth + Geometry.gap } - Geometry.gap + Geometry.edge
@@ -98,7 +88,7 @@ package final class SearchSuggestionChipRow<Filter: Equatable>: NSView {
 /// One quick-filter chip as Slack draws it (`search/008`): 28 pt tall, a 12 pt symbol, 6 pt, the words in 12.5 pt
 /// regular, on a 1 pt `hairline` outline, radius 6; "More" is a 28 pt square with `plus`. The keyboard's chip is the
 /// selected bar's blue with white ink.
-package final class SearchSuggestionChip<Filter>: NSView {
+package final class SearchSuggestionChip<Filter>: FlippedProgrammaticView {
     /// Quick-filter size and spacing from the suggestions panel.
     private enum Geometry {
         /// The quick filter's height and symbol-only width.
@@ -165,16 +155,6 @@ package final class SearchSuggestionChip<Filter>: NSView {
         setAccessibilityLabel(title)
         toolTip = symbolOnly ? title : nil
         refreshColours()
-    }
-
-    /// Chips are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The width the chip needs.

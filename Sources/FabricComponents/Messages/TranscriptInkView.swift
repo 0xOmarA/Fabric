@@ -9,7 +9,7 @@ package import AppKit
 /// drawing, so a change of appearance redraws them in the new one. The row gives every frame from the left edge; in a
 /// right-to-left language the view draws each line and mark at its mirror across the view (DESIGN.md 3.0, C40: the
 /// row mirrors as a whole), a line's text aligned to the line's leading edge, its right one.
-package class TranscriptInkView<Line: TranscriptInkLine, Mark: TranscriptInkMark>: NSView {
+package class TranscriptInkView<Line: TranscriptInkLine, Mark: TranscriptInkMark>: FlippedProgrammaticView {
     /// The texts drawn, with their frames in this view.
     private var lines: [Line] = []
     /// The marks drawn under the texts.
@@ -31,16 +31,6 @@ package class TranscriptInkView<Line: TranscriptInkLine, Mark: TranscriptInkMark
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Lines are placed from the top.
-    package override var isFlipped: Bool {
-        true
     }
 
     package override func hitTest(_ point: NSPoint) -> NSView? {

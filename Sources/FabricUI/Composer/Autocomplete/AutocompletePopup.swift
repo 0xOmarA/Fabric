@@ -415,7 +415,7 @@ package final class AutocompleteRowView: NSTableRowView {
 /// One suggestion's row (Slack's `message-actions/060` and `composer/030`): the 20 pt emoji or avatar 16 pt in, the
 /// title in 15 pt 8 pt after it, with the match in Slack's gold on its faint gold plate, or underlined in white on the
 /// chosen row's bar. The secondary name uses `metaText`.
-package final class SuggestionCell: NSView, PointerHoverable {
+package final class SuggestionCell: ProgrammaticView, PointerHoverable {
     /// The row's leading inset.
     package static let inset = CompactListRowVariant.completionInset
     /// The picture's side.
@@ -641,13 +641,6 @@ package final class SuggestionCell: NSView, PointerHoverable {
         super.hitTest(point) == nil ? nil : self
     }
 
-
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The range of the typed text in `title`, its first match without case; nil when it is not there.
     package static func match(of typed: String, in title: String) -> NSRange? {
         guard !typed.isEmpty else {
@@ -793,7 +786,4 @@ package final class SuggestionFooter: ComposerCompletionFooter {
             FabricColor.color(.hairline)
         }
     }
-
-    /// The suggestion list assembles the footer in code.
-    package required init?(coder: NSCoder) { nil }
 }

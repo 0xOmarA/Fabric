@@ -45,7 +45,7 @@ struct InlineCodeChipGalleryTests {
 
 /// Draws in the unflipped offscreen AppKit host with the production chip painter.
 @MainActor
-private final class InlineCodeChipSample: NSView {
+private final class InlineCodeChipSample: ProgrammaticView {
     /// The rectangles reserved by the two line fragments and the code each holds.
     private let fragments: [(CGRect, String)]
     /// The code's font, made once: a monospaced system font made afresh inside every offscreen draw intermittently
@@ -57,9 +57,6 @@ private final class InlineCodeChipSample: NSView {
         self.fragments = fragments
         super.init(frame: .zero)
     }
-
-    /// The gallery builds views directly.
-    required init?(coder: NSCoder) { nil }
 
     /// Colours each measured chip without drawing anything between the fragments.
     override func draw(_ dirtyRect: NSRect) {

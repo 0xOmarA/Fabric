@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The measured capsule, label and image of a transient C70 confirmation.
-open class AppKitToastView: NSView {
+open class AppKitToastView: ProgrammaticView {
     /// The native glass placement and its opaque replacement during Reduce Transparency.
     package enum Material {
         /// Lets AppKit draw the glass surround.
@@ -72,9 +72,6 @@ open class AppKitToastView: NSView {
         }
         setAccessibilityElement(false)
     }
-
-    /// Toasts are created from the confirmation the host supplies.
-    public required init?(coder: NSCoder) { nil }
 
     /// Keeps the colours of the opaque toast current.
     override public func viewDidChangeEffectiveAppearance() {

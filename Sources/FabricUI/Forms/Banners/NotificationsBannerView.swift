@@ -57,9 +57,4 @@ package final class NotificationsBannerView: AccountReminderView {
     package static var font: NSFont {
         FabricFont.font(size: textSize, weight: .bold, design: .standard)
     }
-
-    /// The bridge requires a resolved account reminder.
-    package required init?(coder: NSCoder) {
-        nil
-    }
 }

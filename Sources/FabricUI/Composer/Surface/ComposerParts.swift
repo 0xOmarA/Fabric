@@ -30,9 +30,6 @@ package class ComposerFillView: ComposerSurfacePlate {
             (self?.fill.map { FabricColor.color($0) }, self?.edge.map { FabricColor.color($0) })
         }
     }
-
-    /// Plates are installed in code.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The window's Send adapter supplies theme roles, pointing-hand feedback, and the shell's key loop.
@@ -112,11 +109,6 @@ package class ComposerBandView: ComposerFillView {
         super.init(fill: .composerBand, radius: 0)
         rule.isHidden = !ruled
         addSubview(rule)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The rule along the bottom edge.

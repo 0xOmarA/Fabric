@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The cover over an edited message: the base surface under the text column, and the edit highlight across the row.
-package final class InlineEditCover<Editor: NSView>: NSView {
+package final class InlineEditCover<Editor: NSView>: FlippedProgrammaticView {
     /// The editor.
     package let editor: Editor
     /// Whether the editor had the keyboard focus when the cover was hidden, so it takes it back when shown.
@@ -29,16 +29,6 @@ package final class InlineEditCover<Editor: NSView>: NSView {
         editor.wantsLayer = true
         addSubview(editor)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Rows count from the top, as the table does.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The card under the text column, then the row's yellow across the whole row.

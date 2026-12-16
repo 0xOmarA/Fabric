@@ -708,8 +708,6 @@ private final class ActivityLinkView: SenderHitTargetView {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
-    required init?(coder: NSCoder) { nil }
-
     func show(_ link: ActivityFeedLink, row: String, frame: CGRect, label: String?, part: Part,
               hover: @escaping (String, ActivityFeedLink?, NSView) -> Void, open: @escaping (String, ActivityFeedLink) -> Void) {
         if self.row != row || self.link != link || self.frame != frame { disconnect() }

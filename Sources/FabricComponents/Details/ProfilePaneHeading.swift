@@ -19,7 +19,7 @@ nonisolated package enum ProfilePaneHeadingMetrics {
 }
 
 /// The profile title and native navigation controls.
-open class ProfilePaneHeading: NSView {
+open class ProfilePaneHeading: FlippedProgrammaticView {
     /// The heading accessible in either mode.
     private let heading: NSTextField
     /// The native navigation controls.
@@ -38,12 +38,6 @@ open class ProfilePaneHeading: NSView {
         addSubview(heading)
         addSubview(close)
     }
-
-    /// The pane assembles its own navigation controls in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Positions the navigation and title from the top.
-    override public var isFlipped: Bool { true }
 
     /// Shows only the navigation available in the current pane.
     package func showTitle(_ title: String, canGoBack: Bool) {

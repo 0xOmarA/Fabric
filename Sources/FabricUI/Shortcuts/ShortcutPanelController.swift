@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricStrings
 internal import SwiftUI
 
@@ -9,7 +9,7 @@ internal import SwiftUI
 /// ```swift
 /// inspect(.shortcuts, controller: ShortcutPanelController())
 /// ```
-package final class ShortcutPanelController: NSViewController, NSSearchFieldDelegate {
+package final class ShortcutPanelController: ProgrammaticViewController, NSSearchFieldDelegate {
     /// Slack's field placement under the pane's title.
     package enum Metrics {
         /// The field's top, from the top of the card's body.
@@ -34,13 +34,8 @@ package final class ShortcutPanelController: NSViewController, NSSearchFieldDele
     private lazy var list = NSHostingView(rootView: ShortcutHelpView(query: query))
 
     /// An empty search over every shortcut.
-    package init() {
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+    override package init() {
+        super.init()
     }
 
     /// The field, its rule and the list.

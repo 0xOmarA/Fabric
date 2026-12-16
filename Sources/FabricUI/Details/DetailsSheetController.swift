@@ -13,7 +13,7 @@ internal import FabricStrings
 /// sheet.showMembers(members)
 /// window.beginSheet(sheet.makeWindow(windowHeight: window.frame.height))
 /// ```
-package final class DetailsSheetController: NSViewController, NSMenuItemValidation {
+package final class DetailsSheetController: ProgrammaticViewController, NSMenuItemValidation {
     /// What the sheet shows.
     package private(set) var content: DetailsSheetContent
     /// The selected tab.
@@ -59,7 +59,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         self.relay = relay
         header = DetailsSheetHeaderView(mode: .tabs(content, selected: selected), command: relay.handle, chose: relay.choose)
         members = DetailsMembersView(command: relay.handle)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         relay.sheet = self
         nameSheet()
     }
@@ -68,11 +68,6 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// Encryption…), else the room or person the sheet is about. The title names the sheet for VoiceOver (`SheetWindow`).
     private func nameSheet() {
         title = pages.last?.title ?? content.title
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The sheet's container, the header over the body.

@@ -31,7 +31,7 @@ struct ComposerEmojiPressGalleryTests {
 
 /// Draws the actual picker face while no window is on screen.
 @MainActor
-private final class EmojiPressSample: NSView {
+private final class EmojiPressSample: ProgrammaticView {
     /// The pointer state being checked.
     private let state: InteractionState
 
@@ -40,9 +40,6 @@ private final class EmojiPressSample: NSView {
         self.state = state
         super.init(frame: .zero)
     }
-
-    /// The gallery constructs this view in code.
-    required init?(coder: NSCoder) { nil }
 
     /// Paints the production plate alone so the glyph cannot cover its sampled ink.
     override func draw(_ dirtyRect: NSRect) {

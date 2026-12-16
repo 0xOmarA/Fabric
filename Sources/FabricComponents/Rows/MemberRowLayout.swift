@@ -26,7 +26,7 @@ package enum MemberRowLayout {
 }
 
 /// Positions the existing passive coverage line above the read-only member table.
-package final class MemberListPane: NSView {
+package final class MemberListPane: ProgrammaticView {
     /// The height of "Loading all members" when the current read is partial.
     private static let statusHeight: CGFloat = 22
     /// Text setback from the left and right edges.
@@ -57,9 +57,6 @@ package final class MemberListPane: NSView {
         addSubview(status)
         addSubview(scroll)
     }
-
-    /// The native list and label are supplied by the app.
-    package required init?(coder: NSCoder) { nil }
 
     /// Keeps the coverage line in its own strip while resizing the list underneath it.
     package override func layout() {

@@ -28,7 +28,7 @@ internal import SwiftUI
 /// let list = RoomListViewController(environment: environment)
 /// list.show(RoomListModel(account: key, reader: pool, feed: feed, scheduler: scheduler, freshness: board))
 /// ```
-package final class RoomListViewController: NSViewController, FrameClient {
+package final class RoomListViewController: ProgrammaticViewController, FrameClient {
     /// The mounted rows and header use the destination's palette without replacing their views.
     package var sidebarPalette: SidebarPalette {
         get { palette }
@@ -316,7 +316,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         self.environment = environment
         density = environment.density
         hover = HoverTracker(container: .sidebar, clock: environment.clock)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         let apply: (DisplayOptions) -> Void = { [weak capsule = mentionsCapsule] options in
             capsule?.showDisplayOptions(
                 increasedContrast: options.contrast == .increased, reducesTransparency: options.transparency == .reduced)
@@ -337,11 +337,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
             let palette = self?.sidebarPalette ?? .workspace
             return palette.color(.listRule, in: palette.appearance(native))
         }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Warms a likely next conversation only on physical pointer movement.

@@ -2,7 +2,7 @@ package import AppKit
 
 /// A readable noninteractive status inside a native call device menu.
 @MainActor
-package final class CallMenuStatusRow: NSView {
+package final class CallMenuStatusRow: ProgrammaticView {
     /// The menu's current device or availability text.
     private let line: NSTextField
     /// The checkmark next to the choice in effect, if any.
@@ -44,9 +44,6 @@ package final class CallMenuStatusRow: NSView {
             addSubview(check)
         }
     }
-
-    /// Status rows are built in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// Fits the line and checkmark into the native menu's final width.
     override package func layout() {

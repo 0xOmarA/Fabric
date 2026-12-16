@@ -8,7 +8,7 @@ package enum ReferenceWindow {
 }
 
 /// The fitted icon and selectable bundle identity in the About window.
-package final class AboutIdentityView: NSView {
+package final class AboutIdentityView: FlippedProgrammaticView {
     /// The standard identity panel's compact geometry.
     nonisolated private enum Metrics {
         /// The width of the native content area.
@@ -54,12 +54,6 @@ package final class AboutIdentityView: NSView {
         labels.forEach(addSubview)
         accessory.map(addSubview)
     }
-
-    /// The content is built from the current bundle rather than a nib.
-    package required init?(coder: NSCoder) { nil }
-
-    /// The presentation stacks artwork and text from the top of the window.
-    override package var isFlipped: Bool { true }
 
     /// The recommended content size for a fixed reference window.
     package var fittedSize: CGSize {

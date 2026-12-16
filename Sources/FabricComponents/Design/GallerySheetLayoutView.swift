@@ -19,9 +19,6 @@ package final class GallerySheetLayoutView: AppKitFormSurface {
         self.frame = frame
     }
 
-    /// Gallery sheets are built in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// Places a caption and sample on a separate backing plate within the cell.
     package func add(
         _ sample: NSView, caption title: String, font: NSFont, ink: NSColor, background: NSView, in rect: CGRect

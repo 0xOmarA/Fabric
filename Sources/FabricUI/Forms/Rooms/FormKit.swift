@@ -449,9 +449,6 @@ package class FormSurfaceView: AppKitFormSurface {
         updateColours()
     }
 
-    /// Surfaces are built in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// The space reserved by the rendered focus halo.
     package var haloOutset: CGFloat { focusHaloOutset }
 
@@ -599,11 +596,6 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         field.action = #selector(confirmed(_:))
     }
 
-    /// Boxes are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The standard room sheet field height.
     package static let sheetHeight = AppKitFormLayout.sheetFieldHeight
 
@@ -708,7 +700,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
 /// height, the label 13 pt after it in 15 pt `bodyText` and a 15 pt `metaText` line under it aligned with the label.
 /// The radio and the words (a click on them presses the radio) show the pointing hand while the radio is enabled, and the
 /// radio, holding the keyboard, the system's focus ring round its circle (DESIGN.md 3.32.5).
-package final class FormChoiceRow: NSView {
+package final class FormChoiceRow: ProgrammaticView {
     /// The radio button.
     package let radio: NSButton
     /// The pointing hand over the radio.
@@ -740,11 +732,6 @@ package final class FormChoiceRow: NSView {
             label: label, capHeight: FormKit.bodyFont.capHeight, help: self.line, accessory: accessory,
             lineGap: slack ? AppKitChoiceRows.dialogLineGap : nil
         )
-    }
-
-    /// Rows are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// A click on the label chooses the row, as a radio button's title would.
@@ -785,7 +772,7 @@ package final class FormChoiceList: NSStackView {
 
 /// A switch row (Slack's settings switch, [C69], `channel-management/012`'s Make private): a leading symbol, the title
 /// in 15 pt Bold with a 13 pt `metaText` line under it, and Slack's toggle (`FormToggle`) at the trailing end.
-package final class FormSwitchRow: NSView {
+package final class FormSwitchRow: ProgrammaticView {
     /// The toggle.
     package let toggle = FormToggle()
 
@@ -809,11 +796,6 @@ package final class FormSwitchRow: NSView {
         let help = line.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }
         let image = symbol.map { FormKit.symbol($0, size: AppKitChoiceRows.switchSymbolSize, weight: .medium, ink: .bodyText) }
         AppKitChoiceRows.installSwitch(in: self, symbol: image, title: titleLabel, help: help, toggle: track)
-    }
-
-    /// Rows are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
     }
 }
 
@@ -966,16 +948,11 @@ package final class FormSheetView: FormSurfaceView {
         guard widthConstraint?.constant != width else { return }
         widthConstraint?.constant = width
     }
-
-    /// Sheets are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
 }
 
 /// A view controller showing one `FormSheetView` at a time. The window takes the form's fitting size, including
 /// when the body changes in place. It takes the title too, so VoiceOver reads what opened.
-package class FormSheetController: NSViewController {
+package class FormSheetController: ProgrammaticViewController {
     /// The current sheet.
     package private(set) var sheet: FormSheetView?
     /// Called when the sheet is cancelled (the close ×, Escape).
@@ -998,13 +975,8 @@ package class FormSheetController: NSViewController {
     }
 
     /// A controller with no sheet yet.
-    package init() {
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+    override package init() {
+        super.init()
     }
 
     /// A container that takes the sheet's size.

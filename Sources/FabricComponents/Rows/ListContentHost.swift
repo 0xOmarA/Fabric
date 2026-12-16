@@ -15,7 +15,7 @@ package protocol ListSurfacePainting: NSView {
 /// last row scrolls into view above them, and its surface (`ListSurfacePainting`) is continued below it, under the
 /// notices. The content frames itself against the same height (the room list's `footerHeight`), since its header,
 /// rules and section pairs depend on it.
-package final class ListContentHost: NSView {
+package final class ListContentHost: ProgrammaticView {
     /// The native sidebar's proposal before the split view has provided a size.
     nonisolated package static let sidebarSize = CGSize(width: 260, height: 600)
     /// The content view stays mounted while a replacement is shown.
@@ -42,9 +42,6 @@ package final class ListContentHost: NSView {
         addSubview(content)
         content.frame = bounds
     }
-
-    /// The controller supplies the list and any replacement.
-    package required init?(coder: NSCoder) { nil }
 
     /// Retains the original list's selection and scroll position while a different view is visible.
     package func show(_ replacement: NSView?, sideInset: CGFloat = 0) {

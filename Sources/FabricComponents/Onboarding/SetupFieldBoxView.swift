@@ -23,7 +23,7 @@ package protocol SetupEditorSuffix: NSTextField {
 /// scrolls under the field and the suffix stays at the box's trailing end. The suffix takes at most half the box's text
 /// room, cut in its middle beyond that, so a long server name never crowds out what the user types or runs past the
 /// box. On an onboarding step the box takes Slack's step radius, 8 pt (gallery `02-desktop-onboarding/05`).
-open class SetupFieldBoxView: NSView {
+open class SetupFieldBoxView: FlippedProgrammaticView {
     /// The field inside.
     package let textField: NSTextField
     /// How the box is drawn now.
@@ -86,16 +86,6 @@ open class SetupFieldBoxView: NSView {
         field.focusRingType = .none
         addSubview(field)
         applyLook()
-    }
-
-    /// Boxes are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-down coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// The box's rectangle in the view, inside the halo's room.

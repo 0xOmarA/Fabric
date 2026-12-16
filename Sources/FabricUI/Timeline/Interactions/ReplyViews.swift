@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricPlatform
 package import FabricPresentation
 internal import FabricCore
@@ -9,7 +9,7 @@ package import FabricSync
 /// A rich reply's context in its name row (DESIGN.md C52, Slack's "replied to"): `arrowshape.turn.up.left` at 11 pt and
 /// "replied to Ava Chen" in 12.5 pt `metaText`, the name in Semibold body ink. It is part of the reply's button that
 /// scrolls to the original.
-package final class ReplyContextView: NSView, SuiteNontrackingPress {
+package final class ReplyContextView: FlippedProgrammaticView, SuiteNontrackingPress {
     /// The words shown.
     private(set) var words: ReplyQuoteText?
     /// Where a click goes.
@@ -30,16 +30,6 @@ package final class ReplyContextView: NSView, SuiteNontrackingPress {
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
         click.install(on: self)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Drawn from the top.
-    override package var isFlipped: Bool {
-        true
     }
 
     override package var mouseDownCanMoveWindow: Bool { false }
@@ -97,7 +87,7 @@ package final class ReplyContextView: NSView, SuiteNontrackingPress {
 
 /// A rich reply's one-line quote under the name row (DESIGN.md C52): a 4 pt `quoteBar`, an 8 pt gap and the original's
 /// first line in 13/18 `metaText`, tail-truncated; a state's sentence in italic with its symbol.
-package final class ReplyQuoteView: NSView, SuiteNontrackingPress {
+package final class ReplyQuoteView: FlippedProgrammaticView, SuiteNontrackingPress {
     /// The words shown.
     private(set) var words: ReplyQuoteText?
     /// Where a click goes.
@@ -118,16 +108,6 @@ package final class ReplyQuoteView: NSView, SuiteNontrackingPress {
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
         click.install(on: self)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Drawn from the top.
-    override package var isFlipped: Bool {
-        true
     }
 
     override package var mouseDownCanMoveWindow: Bool { false }
@@ -185,7 +165,7 @@ package final class ReplyQuoteView: NSView, SuiteNontrackingPress {
 /// the last reply ("Today at 9:46 AM", "Last reply 3 days ago") in 13 pt `repliesBarDetail` 8 pt after the count and a
 /// `repliesBarChevron` › centred 14 pt from its trailing edge, the box filled with a 1 pt `repliesBarEdge`; at rest the
 /// count stands alone. VoiceOver reads the last reply either way.
-package final class RepliesBarView: NSView, PointerFollowing {
+package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
     /// Where a click goes.
     package var onActivate: () -> Void = {}
     /// The count's words (tests read them back).
@@ -228,16 +208,6 @@ package final class RepliesBarView: NSView, PointerFollowing {
 
     /// The pointing hand where a click reaches the bar (never on the thread card's divider), and the click on release.
     package let click = RowClickTarget()
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Drawn from the top.
-    override package var isFlipped: Bool {
-        true
-    }
 
     /// How the bar is drawn: the button under a root in the conversation, or the divider under the root in its own
     /// thread card ("4 replies" and a hairline to the card's edge, C54), which is no button.

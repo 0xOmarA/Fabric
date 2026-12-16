@@ -116,11 +116,6 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         super.init()
     }
 
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Builds the sheet: the title, the line, the list and the footer.
     override package func viewDidLoad() {
         super.viewDidLoad()

@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The C37 notice slot under a conversation header, taking no space while there is no notice.
-open class NoticeCardSlot: NSView {
+open class NoticeCardSlot: FlippedProgrammaticView {
     /// The clearance around a shown notice (DESIGN 3.20.3).
     private static let inset: CGFloat = 8
     /// The width of the host before its containing card lays it out.
@@ -17,14 +17,6 @@ open class NoticeCardSlot: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: Self.initialWidth, height: 0))
         setAccessibilityElement(false)
     }
-
-    /// Slots are created and supplied with notices by their host.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-down coordinates shared with the card.
-    override public var isFlipped: Bool { true }
 
     /// Replaces the previous display and asks the host to place its content again.
     package func setNotice(_ notice: NoticeCardView?) {
@@ -66,19 +58,14 @@ open class NoticeCardSlot: NSView {
 }
 
 /// Connects the notice slot's measured height to its enclosing AppKit view.
-package final class NoticeCardSlotController: NSViewController {
+package final class NoticeCardSlotController: ProgrammaticViewController {
     /// The already-created slot that receives the current notice.
     private let host: NoticeCardSlot
 
     /// Mounts a conversation status slot.
     package init(host: NoticeCardSlot) {
         self.host = host
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// The containing controller supplies its own notice slot.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The slot's changes invalidate the parent layout while it is mounted.

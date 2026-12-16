@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricStrings
 
 /// The row that ends the sidebar's expanded Rooms section (DESIGN.md 3.4.3), Slack's Add channels at the end of its
@@ -190,7 +190,7 @@ package final class SidebarAddRowView: NSTableRowView, HoverLook {
 }
 
 /// The Add rooms row's tile: a rounded square in `fill` with Slack's + in `ink` at its centre.
-final class SidebarAddTile: NSView {
+final class SidebarAddTile: FlippedProgrammaticView {
     /// The square's fill.
     var fill: NSColor? {
         didSet { needsDisplay = true }
@@ -204,16 +204,6 @@ final class SidebarAddTile: NSView {
     init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates, as the glyphs are drawn.
-    override var isFlipped: Bool {
-        true
     }
 
     /// Clicks reach the row.
@@ -237,16 +227,11 @@ final class SidebarAddTile: NSView {
 }
 
 /// The Add row's pill as a view, which draws nothing and takes no click: the place its menu opens under.
-package final class SidebarAddAnchor: NSView {
+package final class SidebarAddAnchor: ProgrammaticView {
     /// An empty anchor.
     init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
     }
 
     /// Clicks reach the row.

@@ -26,7 +26,7 @@ package struct ThreadPanelHeaderMetrics {
 }
 
 /// The thread panel's title and its trailing native controls.
-open class ThreadPanelHeader: NSView {
+open class ThreadPanelHeader: FlippedProgrammaticView {
     /// The title row's alignments.
     private let metrics: ThreadPanelHeaderMetrics
     /// The title's measured native label.
@@ -48,12 +48,6 @@ open class ThreadPanelHeader: NSView {
             addSubview(view)
         }
     }
-
-    /// Headers are composed in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Aligns the title and the controls in top-leading coordinates.
-    override public var isFlipped: Bool { true }
 
     /// Centres the title and the controls in the title row. A panel too narrow for the title beside the controls gives
     /// the title the row's top and the controls its foot.

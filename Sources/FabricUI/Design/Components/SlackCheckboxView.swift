@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 
 /// Slack's checkbox on its pages (the Drafts & sent page's Edit mode, the reference Slack, 2026-12-05): the 13 pt box its
 /// `c-input_checkbox` leaves to the browser's dark form control, a 1 pt `checkboxEdge` round `checkboxFill` with 2 pt
@@ -10,7 +10,7 @@ internal import FabricComponents
 /// let box = SlackCheckboxView()
 /// box.checked = chosen
 /// ```
-package final class SlackCheckboxView: NSView {
+package final class SlackCheckboxView: FlippedProgrammaticView {
     /// The box's side.
     package static let side: CGFloat = 13
     /// The corners.
@@ -42,16 +42,6 @@ package final class SlackCheckboxView: NSView {
     /// The pointer left the box.
     override package func mouseExited(with event: NSEvent) {
         hovered = false
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates, as the tick is stated.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The box's size.

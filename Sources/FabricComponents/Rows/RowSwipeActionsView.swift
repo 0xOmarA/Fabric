@@ -5,7 +5,7 @@ package import AppKit
 /// width). Every action takes the same width, the widest action's; its icon and title are one group, centred across
 /// and down its area, the title's capitals on the area's middle; the strip lies in the row's plate and takes its
 /// corners (`cornerRadius`), so the actions read as the row's own.
-package final class RowSwipeActionsView: NSView {
+package final class RowSwipeActionsView: ProgrammaticView {
     /// A command with measured text and optional glyph, its surface and its native activation.
     package struct Action {
         /// Title read and drawn by the native button.
@@ -111,9 +111,6 @@ package final class RowSwipeActionsView: NSView {
             return button
         }
     }
-
-    /// A swipe action group always has a supplied set of commands.
-    package required init?(coder: NSCoder) { nil }
 
     /// The width every action takes when the strip has room: the widest action's icon, title and padding.
     private var naturalActionWidth: CGFloat {

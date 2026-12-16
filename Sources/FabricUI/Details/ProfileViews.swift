@@ -60,9 +60,6 @@ package final class ProfileBodyView: ProfileDocument {
         show(content)
     }
 
-    /// Bodies are assembled in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// Shows `content`.
     package func show(_ content: ProfileContent) {
         let previous = self.content
@@ -309,9 +306,6 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
         showPage(nil)
     }
 
-    /// Headers are built in code only.
-    required init?(coder: NSCoder) { nil }
-
     /// Titles a pushed page and makes its Back action reachable.
     func showPage(_ title: String?) {
         showTitle(title ?? L10n.detailsProfile(), canGoBack: title != nil)
@@ -350,7 +344,7 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
 /// sideCard.slots.fill(.header, with: panel.headerController)
 /// inspector.show(.profile(user), controller: panel)
 /// ```
-package final class ProfilePanelController: NSViewController {
+package final class ProfilePanelController: ProgrammaticViewController {
     /// What the panel shows.
     package private(set) var content: ProfileContent
     /// The header.
@@ -390,7 +384,7 @@ package final class ProfilePanelController: NSViewController {
         scrollView = DetailsScrollView(document: body, fittedHeight: body.height(forWidth:))
         // Slack's pane hides its scroll bar until scrolling, so the sections reach the pane's edge.
         scrollView.scrollerStyle = .overlay
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         header.onClose = { command(.close) }
         header.onBack = { [weak self] in self?.pop() }
     }
@@ -414,11 +408,6 @@ package final class ProfilePanelController: NSViewController {
         (pages.last?.body ?? scrollView).isHidden = false
         header.showPage(pages.last?.title)
         view.needsLayout = true
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The title, for tests: the header's.

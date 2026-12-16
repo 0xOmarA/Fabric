@@ -1,7 +1,7 @@
 package import AppKit
 
 /// C56 reply context. The app provides the translated title, a plain excerpt, and any already available media pixels.
-package final class ComposerReplyContent: NSView {
+package final class ComposerReplyContent: FlippedProgrammaticView {
     /// The reply or thread icon.
     private let glyph = NSImageView()
     /// The formatted reply heading.
@@ -34,12 +34,6 @@ package final class ComposerReplyContent: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
-
-    /// The context row is composed in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// The content uses the upper-left origin of the surrounding band.
-    override package var isFlipped: Bool { true }
 
     /// Replaces the reply facts together so the visible quote and its accessible name agree.
     package func show(glyph: NSImage?, title: NSAttributedString, quote: String, thumbnail: CGImage?) {

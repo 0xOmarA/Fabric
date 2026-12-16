@@ -119,7 +119,7 @@ package enum SetupDecorativeRows {
 }
 
 /// A passive hairline adapting to the setup page's effective appearance.
-private final class SetupRuleView: NSView {
+private final class SetupRuleView: ProgrammaticView {
     /// Reads the divider role in the current appearance.
     private let colour: (NSAppearance) -> NSColor
 
@@ -131,9 +131,6 @@ private final class SetupRuleView: NSView {
         layer?.backgroundColor = colour(effectiveAppearance).cgColor
         setAccessibilityElement(false)
     }
-
-    /// Rules are created in code only.
-    required init?(coder: NSCoder) { nil }
 
     /// Resolves the role again when the page changes appearance.
     override func viewDidChangeEffectiveAppearance() {

@@ -1,5 +1,5 @@
-package import AppKit
-internal import FabricComponents
+internal import AppKit
+package import FabricComponents
 package import FabricCore
 internal import FabricStore
 package import FabricSync
@@ -42,7 +42,7 @@ extension DetailsMember {
 
 /// Approve and Decline at the trailing end of an Asked to Join row, in the details' pill style (Slack's request row: an
 /// outlined Decline, then Approve): each shown only when the row's answers offer it.
-package final class DetailsRequestButtons: NSView {
+package final class DetailsRequestButtons: ProgrammaticView {
     /// The pair is only needed in rows with an answerable request. Ordinary members still have
     /// a placement slot, without building two hidden controls or their accessibility strings.
     private lazy var controls: (approve: DetailsPillButton, decline: DetailsPillButton, actions: MemberRequestActions) = {
@@ -70,11 +70,6 @@ package final class DetailsRequestButtons: NSView {
     init() {
         super.init(frame: .zero)
         isHidden = true
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows the buttons `answers` offers, labelled for VoiceOver with the person's `name`.

@@ -13,7 +13,7 @@ public import AppKit
 /// card.showMessage(row, height: 64, foldX: 56, folded: true)
 /// ```
 @MainActor
-open class SearchResultCardView: NSView {
+open class SearchResultCardView: FlippedProgrammaticView {
     /// The card's measures, from the host's tokens.
     package struct Metrics {
         /// The message view's top inset.
@@ -172,11 +172,6 @@ open class SearchResultCardView: NSView {
         addSubview(parts.fold)
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
-    }
-
-    /// Cards are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows the conversation line: `lead`'s words, its mark, its words and the badges that have words.
@@ -372,11 +367,6 @@ open class SearchResultCardView: NSView {
         super.viewDidChangeEffectiveAppearance()
         needsLayout = true
         needsDisplay = true
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// The click that only brings the app forward does nothing.

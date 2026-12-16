@@ -35,7 +35,7 @@ nonisolated package enum DetailsMemberRowMetrics {
 }
 
 /// The member name, portrait, optional detail and trailing controls share one fitted row.
-package final class DetailsMemberRowFace: NSView {
+package final class DetailsMemberRowFace: FlippedProgrammaticView {
     /// The list's leading and trailing inset.
     private let inset: CGFloat
     /// The person's or invitation's portrait slot.
@@ -94,9 +94,6 @@ package final class DetailsMemberRowFace: NSView {
         sealTip?.setAccessibilityElement(false)
     }
 
-    /// The row is assembled from its native parts in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// Composes the member's native name and aligns the tooltip with any verification seal.
     package func showName(
         _ name: String, suffix: String?, aside: (text: String, ink: NSColor)? = nil, font: NSFont, ink: NSColor,
@@ -120,9 +117,6 @@ package final class DetailsMemberRowFace: NSView {
         memberName.attributedStringValue = ProfileIdentityName.text(name, suffix: suffix, aside: aside, font: font, ink: ink, marks: marks)
         needsLayout = true
     }
-
-    /// Measures from the row's top and leading edge.
-    override package var isFlipped: Bool { true }
 
     /// The row's height at `width`: the standard pitch, taller by the detail's lines past its first when it wraps.
     package func fittingHeight(width: CGFloat) -> CGFloat {

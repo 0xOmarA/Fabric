@@ -1,7 +1,7 @@
 public import AppKit
 
 /// A passive typing line with a mark, a compact fallback, and a full description for VoiceOver.
-open class TypingStatusLineView: NSView {
+open class TypingStatusLineView: ProgrammaticView {
     /// The animated or still mark.
     package private(set) var indicator: NSView
     /// The named line before width fitting.
@@ -58,9 +58,6 @@ open class TypingStatusLineView: NSView {
         setAccessibilityRole(.staticText)
         isHidden = true
     }
-
-    /// Typing lines are created in code.
-    public required init?(coder: NSCoder) { nil }
 
     /// Shows the active typists and preserves their full description at any width.
     package func show(named: NSAttributedString?, compact: String?, spoken: String?, fitCompact: (((String) -> Bool) -> String?)? = nil) {

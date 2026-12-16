@@ -46,7 +46,7 @@ package protocol NativeControlSizing: AnyObject {
 
 /// The plain view a `NativeFormControl` places in SwiftUI: it holds the control over its whole bounds and takes the
 /// control's size, and is no accessibility element itself, so the control is the element an assistive client reaches.
-package final class NativeControlHost<Control: NSView>: NSView {
+package final class NativeControlHost<Control: NSView>: ProgrammaticView {
     /// The hosted control.
     package let control: Control
 
@@ -65,9 +65,6 @@ package final class NativeControlHost<Control: NSView>: NSView {
     private func remeasure() -> () -> Void {
         { [weak self] in self?.invalidateIntrinsicContentSize() }
     }
-
-    /// Built in code only.
-    package required init?(coder: NSCoder) { nil }
 
     /// The control's own size; a control whose size changes outside an update invalidates its container's.
     override package var intrinsicContentSize: NSSize { control.intrinsicContentSize }

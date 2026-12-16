@@ -474,6 +474,7 @@ ConversationHeaderChrome legacy
 ConversationTransitionCover legacy
 EdgeFade legacy
 FlippedContainerView legacy
+FlippedProgrammaticView kit:flipped-programmatic-view
 FloatingCardSurface legacy
 Header legacy
 HeaderButtonOutline legacy
@@ -481,6 +482,8 @@ HeaderFocusControl legacy
 HeaderPrivacyBadge legacy
 HeaderUnderline legacy
 PitchClip legacy
+ProgrammaticView kit:programmatic-view
+ProgrammaticViewController kit:programmatic-view-controller
 RailScrollView legacy
 RailViewport legacy
 SideCardFrame legacy

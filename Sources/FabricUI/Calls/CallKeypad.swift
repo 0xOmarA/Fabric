@@ -1,10 +1,10 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricVoIP
 
 /// Connects the call's permitted tones to the keypad's visible and typed actions.
 @MainActor
-package final class CallKeypadController: NSViewController {
+package final class CallKeypadController: ProgrammaticViewController {
     /// The window hands off each tone to the active call.
     private let send: (DialTone) -> Void
     /// Returns to the call's More button.
@@ -14,12 +14,8 @@ package final class CallKeypadController: NSViewController {
     package init(cancel: @escaping () -> Void = {}, send: @escaping (DialTone) -> Void) {
         self.cancel = cancel
         self.send = send
-        super.init(nibName: nil, bundle: nil)
+        super.init()
     }
-
-    /// The controller requires the current call's action.
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
 
     /// The key for a tone in the currently visible keypad.
     package func key(for tone: DialTone) -> NSButton? {

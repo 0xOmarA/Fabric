@@ -2,7 +2,7 @@ package import AppKit
 
 /// The measured C64 result-card surface shared by hits, attachments and loading cards.
 @MainActor
-package final class SearchResultPlateView: NSView {
+package final class SearchResultPlateView: ProgrammaticView {
     /// The precedence of a result card's appearance.
     package enum State: Equatable {
         /// The ordinary card fill and edge.
@@ -63,9 +63,6 @@ package final class SearchResultPlateView: NSView {
         autoresizingMask = [.width, .height]
         setAccessibilityElement(false)
     }
-
-    /// Plates need an appearance source.
-    package required init?(coder: NSCoder) { nil }
 
     /// The result border stays inside its own bounds in every state.
     override package func draw(_ dirtyRect: NSRect) {

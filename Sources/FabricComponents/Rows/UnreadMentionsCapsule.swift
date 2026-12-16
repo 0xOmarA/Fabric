@@ -126,7 +126,7 @@ package final class UnreadMentionsCapsule: GlassJumpCapsule {
 /// that names the `list-capsule-host` region, the one place on the list pane where glass may sit, so the capsule is
 /// glass in a host and never glass inside the pane's content (`GlassAudit`). It draws nothing and passes no click of its
 /// own: the capsule fills it.
-package final class UnreadMentionsCapsuleHost: NSView {
+package final class UnreadMentionsCapsuleHost: ProgrammaticView {
     /// The identifier that names the region (`fabric.design.<region>`).
     package static let identifier = NSUserInterfaceItemIdentifier("fabric.design.list-capsule-host")
 
@@ -135,10 +135,5 @@ package final class UnreadMentionsCapsuleHost: NSView {
         super.init(frame: .zero)
         identifier = Self.identifier
         setAccessibilityElement(false)
-    }
-
-    /// Hosts are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
     }
 }

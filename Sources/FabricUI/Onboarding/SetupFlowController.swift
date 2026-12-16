@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
@@ -16,7 +16,7 @@ package import FabricPresentation
 /// let setup = SetupFlowController(model: signIn.model, appIcon: NSApp.applicationIconImage, options: window.options)
 /// container.show(setup, back: nil)
 /// ```
-package final class SetupFlowController: NSViewController {
+package final class SetupFlowController: ProgrammaticViewController {
     /// The sign-in model.
     package let model: SignInModel
     /// What the window knows besides the model's state.
@@ -45,7 +45,7 @@ package final class SetupFlowController: NSViewController {
         self.cancelAddAccount = cancelAddAccount
         context = SetupContext(openedByAddAccount: openedByAddAccount, region: model.phoneRegion)
         pageView = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: appIcon, options: options)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         pageView.onAction = { [weak self] action in
             self?.perform(action)
         }
@@ -53,11 +53,6 @@ package final class SetupFlowController: NSViewController {
             self?.edit(field, text: text)
         }
         refresh()
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The page view is the controller's view.

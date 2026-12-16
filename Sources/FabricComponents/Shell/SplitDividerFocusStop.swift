@@ -8,7 +8,7 @@ public import AppKit
 /// let stop = SplitDividerFocusStop(label: "Sidebar divider")
 /// stop.keyHandler = { event in event.keyCode == 48 }
 /// ```
-open class SplitDividerFocusStop: NSView {
+open class SplitDividerFocusStop: ProgrammaticView {
     /// Handles a key pressed while the stop has the keyboard; true when handled.
     public var keyHandler: (NSEvent) -> Bool = { _ in false }
     /// The split view the stop belongs to for Accessibility, as AppKit's own splitters do: drawn on the window's field
@@ -22,11 +22,6 @@ open class SplitDividerFocusStop: NSView {
         setAccessibilityRole(.splitter)
         setAccessibilityLabel(label)
         focusRingType = .exterior
-    }
-
-    /// Stops are built in code.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// The part of the stop Accessibility reads, in its own coordinates: the gap between the panes it divides, so it

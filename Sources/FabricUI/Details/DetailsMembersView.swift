@@ -146,11 +146,6 @@ package final class DetailsMembersView: DetailsMembersSurface {
         }
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Shows `content`'s rows. When the rows are the same people in the same places (a presence report, a status
     /// message, a name or role changed), only the rows that changed are drawn again, in place: the table is not
     /// reloaded, so every other row, the hover under a still pointer and its ⋯ button stay. When people joined, left or
@@ -768,11 +763,6 @@ package final class DetailsAddPeopleCell: DetailsMemberActionRow {
         pressTarget.read = { L10n.detailsAddPeople() }
     }
 
-    /// Rows are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
 }
 
 /// A line of the Members tab: a group header in 13 pt Semibold `metaText` with its count, or the partial-list line.
@@ -789,15 +779,10 @@ package final class DetailsLineCell: DetailsListLabel {
         target.read = { text }
     }
 
-    /// Lines are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
 }
 
 /// A member row (3.13.5).
-final class DetailsMemberCell: NSView {
+final class DetailsMemberCell: FlippedProgrammaticView {
     /// The component that fits the live row's portrait, identity and accessory slots.
     private let face: DetailsMemberRowFace
     /// The member.
@@ -919,14 +904,6 @@ final class DetailsMemberCell: NSView {
             + (member.hasDeviceWithoutKeys ? [L10n.trustMemberHasUnverifiedDevice()] : []) + member.spokenDetail
             + [member.role].compactMap { $0 }).joined(separator: ", ")
     }
-
-    /// Rows are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Uses the member face's top-down coordinates.
-    override var isFlipped: Bool { true }
 
     /// The row's height at `width`, its reason wrapped.
     func fittingHeight(width: CGFloat) -> CGFloat {

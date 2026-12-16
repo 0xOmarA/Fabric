@@ -450,7 +450,7 @@ struct ComponentTests {
 
 /// An opaque view of one colour, for cut-out renders.
 @MainActor
-final class SurfaceHost: NSView {
+final class SurfaceHost: ProgrammaticView {
     /// The colour.
     let colour: SRGBValue
 
@@ -458,11 +458,6 @@ final class SurfaceHost: NSView {
     init(colour: SRGBValue, size: CGSize) {
         self.colour = colour
         super.init(frame: CGRect(origin: .zero, size: size))
-    }
-
-    /// Hosts are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
     }
 
     /// Fills the bounds.

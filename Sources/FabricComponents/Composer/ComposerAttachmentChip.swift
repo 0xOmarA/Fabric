@@ -187,9 +187,6 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         return (super.accessibilityChildren() ?? []) + [action]
     }
 
-    /// Chips are created with draft attachment facts.
-    public required init?(coder: NSCoder) { nil }
-
     /// Uses the application's warning role for a refused chip.
     package func setFailureInk(_ colour: NSColor) {
         failureInk = colour

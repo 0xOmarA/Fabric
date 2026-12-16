@@ -490,9 +490,6 @@ package final class SetupTileView: ServerTileView {
         }
     }
 
-    /// Tiles are built from server display data.
-    package required init?(coder: NSCoder) { nil }
-
     /// The same tile in a method button's measured image slot.
     static func image(of server: SetupServer, side: CGFloat, appearance: DesignAppearance) -> NSImage {
         let colours = colours(appearance)
@@ -633,9 +630,6 @@ package final class SetupFieldBox: SetupFieldBoxView {
             suffixContents: { SetupText.plain($0, font: SetupText.fieldSuffixFont, colour: .nameText, alignment: .left) },
             labelForSuffix: { SetupLineLabel($0) }, colours: style.palette)
     }
-
-    /// Fields are created with their native editor.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The setup country select with the sign-in palette and the menu the account already uses.
@@ -676,9 +670,6 @@ package final class SetupSelectBox: SetupSelectBoxView {
             popUp: popUp, chrome: SetupEditorStyle.chrome(), image: FabricSymbol.image(SymbolUse(.chevronDown, SetupEditorMetrics.chevronPointSize, .medium)),
             imageTint: FabricColor.color(.nameText), colours: style.palette)
     }
-
-    /// Region menus are created with application choices.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The region select's pop-up: borderless, with no arrows of its own, its title in the select's 18 pt `nameText`. It
@@ -1031,9 +1022,6 @@ package final class SetupSpinner: ProgressArcView {
             FabricColor.resolved(colour, in: DesignAppearance(appearance, contrast: contrast)).color
         }
     }
-
-    /// Progress is supplied by the surrounding page.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The primary's cell: AppKit draws a disabled button's title in its own dimmed grey, where Slack's disabled button keeps

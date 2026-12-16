@@ -14,7 +14,7 @@ nonisolated package enum ServerAdministrationLayout {
 }
 
 /// A device connection with optional metadata and complete native tooltips for clipped values.
-package final class AppKitFormMetadataView: NSView {
+package final class AppKitFormMetadataView: ProgrammaticView {
     /// A metadata line's pitch under a Details title.
     private static let detailPitch: CGFloat = 18
     /// The heading's line, kept apart from the details cards' Slack-matched line.
@@ -51,9 +51,6 @@ package final class AppKitFormMetadataView: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel(labels.map(\.stringValue).joined(separator: ", "))
     }
-
-    /// Session fields are supplied by the server after a read.
-    package required init?(coder: NSCoder) { nil }
 
     /// Shortens the middle visually while keeping the original value in its tooltip.
     private static func makeLine(_ value: String, font: NSFont, ink: NSColor) -> NSTextField {

@@ -81,7 +81,7 @@ nonisolated package enum ProfileDocumentMetrics {
 }
 
 /// The profile identity, commands and sections shared by a side panel and a page.
-open class ProfileDocument: NSView {
+open class ProfileDocument: FlippedProgrammaticView {
     /// How the pane presents the person's presence.
     package enum PresenceLook: Equatable {
         /// No mark next to the text.
@@ -185,12 +185,6 @@ open class ProfileDocument: NSView {
         }
         layer?.addSublayer(presenceMark)
     }
-
-    /// Profile documents are installed in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// The page flows downward from the shared slot.
-    override public var isFlipped: Bool { true }
 
     /// Swaps an optional action view.
     private func replace(_ old: NSView?, with new: NSView?) {

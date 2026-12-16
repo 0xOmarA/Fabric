@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The visual content of a Settings navigation row. The table supplies its selection and owns accessibility and actions.
-package final class AppKitSettingsNavigationCell: NSView {
+package final class AppKitSettingsNavigationCell: FlippedProgrammaticView {
     /// How the table's choice is painted in the current window.
     nonisolated package enum Selection: Equatable {
         /// No committed selection on this row.
@@ -141,12 +141,6 @@ package final class AppKitSettingsNavigationCell: NSView {
         glyph.imageScaling = .scaleNone
         glyph.drawsFlat = true
     }
-
-    /// Navigation cells are built in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// The baseline and glyph position are measured from the top.
-    override package var isFlipped: Bool { true }
 
     /// The row uses the same inks as the rest of the opaque Settings surface.
     override package var allowsVibrancy: Bool { false }

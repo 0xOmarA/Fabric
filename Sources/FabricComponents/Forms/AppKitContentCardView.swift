@@ -43,11 +43,6 @@ open class AppKitContentCardView: AppKitFormSurface {
         updateLayer()
     }
 
-    /// The form supplies its rows when creating the view.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Minimum height of any row.
     package static let minimumRow: CGFloat = 44
     /// Side inset for rows and separators.

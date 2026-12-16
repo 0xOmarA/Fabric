@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The C36 footer positions current rows against the bottom of the sidebar.
-open class StatusLineStackView: NSView {
+open class StatusLineStackView: FlippedProgrammaticView {
     /// The footer shows two rows before its host replaces the last with a disclosure.
     package static let maximumRows = 2
     /// Space below the last line when the footer is present.
@@ -21,12 +21,6 @@ open class StatusLineStackView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: HealthLineMetrics.initialWidth, height: 0))
         setAccessibilityElement(false)
     }
-
-    /// The footer needs resolved status rows.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Reading order runs down from the top of the stack.
-    override public var isFlipped: Bool { true }
 
     /// VoiceOver reads each row as part of the sidebar.
     override public func isAccessibilityElement() -> Bool { false }

@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The click and accessibility behavior shared by visual tiles and document rows in a file grid.
-open class FileEntryCard: NSView {
+open class FileEntryCard: FlippedProgrammaticView {
     /// Opens the visible file.
     package var open: () -> Void = {}
     /// Supplies the capabilities of the current file to the native context menu.
@@ -29,12 +29,6 @@ open class FileEntryCard: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
     }
-
-    /// File cards are built with the current item.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Uses top-left geometry for label layouts.
-    override public var isFlipped: Bool { true }
 
     /// Opens the file on the native gesture.
     @objc private func doubleClicked() { open() }
@@ -100,9 +94,6 @@ package final class FilePreviewTile: FileEntryCard {
         addSubview(actions)
         paint()
     }
-
-    /// A tile requires its external play mark.
-    package required init?(coder: NSCoder) { nil }
 
     /// Resets thumbnail, video affordance and placeholder when a cell is reused.
     package func showPlaceholder(_ image: NSImage?, playable: Bool) {

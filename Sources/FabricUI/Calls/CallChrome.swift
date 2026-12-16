@@ -37,9 +37,6 @@ package final class CallControlCircle: CallSplitControl {
         apply(state)
     }
 
-    /// The control requires the room's action.
-    package required init?(coder: NSCoder) { nil }
-
     /// Applies the current call state to the native action and its measured face.
     func apply(_ state: CallControlState) {
         self.state = state
@@ -256,9 +253,6 @@ package final class CallParticipantTile: CallParticipantTileView {
             })
     }
 
-    /// The adapter requires the participant's role.
-    package required init?(coder: NSCoder) { nil }
-
     /// Updates the supplied identity and the tile's mute and invitation markings.
     func show(name: String, face: AvatarContent?, muted: Bool, invited: Bool) {
         if self.face != face {
@@ -292,11 +286,6 @@ package final class CallStatusPill: CountBadgeView {
                 ink: FabricColor.resolved(.onPrimary, in: design).color)
         }
         words.font = CallType.status
-    }
-
-    /// Pills are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows the current status with the stage's tabular font.

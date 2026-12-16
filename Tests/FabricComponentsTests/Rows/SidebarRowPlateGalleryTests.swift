@@ -70,7 +70,7 @@ struct SidebarRowPlateGalleryTests {
     }
 
     /// The reference draws a flat colour without calling the row plate.
-    private final class InkSwatch: NSView {
+    private final class InkSwatch: ProgrammaticView {
         /// The reference colour of a fully covered pixel.
         let colour: NSColor
 
@@ -80,9 +80,6 @@ struct SidebarRowPlateGalleryTests {
             super.init(frame: .zero)
         }
 
-        /// Swatches are built in code.
-        required init?(coder: NSCoder) { nil }
-
         /// Fills the entire reference swatch.
         override func draw(_ dirtyRect: NSRect) {
             colour.setFill()
@@ -91,7 +88,7 @@ struct SidebarRowPlateGalleryTests {
     }
 
     /// Uses the same drawing order as the native table's row callbacks.
-    private final class PlateView: NSView {
+    private final class PlateView: FlippedProgrammaticView {
         /// The exact body the screen mounts.
         let plate: SidebarRowPlate
         /// The hover or selected fill, when one is present.
@@ -106,12 +103,6 @@ struct SidebarRowPlateGalleryTests {
             plate = SidebarRowPlate(variant, in: frame, metrics: metrics)
             super.init(frame: frame)
         }
-
-        /// This offscreen fixture is constructed in code.
-        required init?(coder: NSCoder) { nil }
-
-        /// The sidebar table places subviews in top-down coordinates.
-        override var isFlipped: Bool { true }
 
         /// Applies the shared painter under the current gallery appearance.
         func render(in appearance: ComponentGalleryAppearance) throws -> NSBitmapImageRep {

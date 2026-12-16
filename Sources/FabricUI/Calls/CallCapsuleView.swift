@@ -44,9 +44,6 @@ package final class CallCapsuleView: DockedCallBar {
         show(name: name, face: face, duration: duration)
     }
 
-    /// The adapter needs the current call and its commands.
-    package required init?(coder: NSCoder) { nil }
-
     /// Refreshes the title and duration announcement for the current call.
     package func show(name: UserText, face: AvatarContent, duration: String) {
         showWindowButton.toolTip = CallStrings.showCallWindow + " · " + CallStrings.windowTitle(with: name)

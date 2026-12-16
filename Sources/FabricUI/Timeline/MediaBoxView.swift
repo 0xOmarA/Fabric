@@ -19,7 +19,7 @@ internal import FabricStrings
 /// - a picture larger than the automatic download limit whose message has no thumbnail: the tile with its size and Load;
 /// - a picture that could not be had: the tile with why, in plain words, and Try Again where trying again can help.
 /// A tile too small for words keeps the glyph and the button alone; the row's VoiceOver label says the rest.
-package final class MediaBoxView: NSView {
+package final class MediaBoxView: ProgrammaticView {
     /// The reserved box.
     private var box: DisplayBox?
     /// What a click on the box does (Quick Look, C42 and 3.26.1); nil where the message has no Open, which leaves the
@@ -146,11 +146,6 @@ package final class MediaBoxView: NSView {
             return
         }
         click.release(event, in: self) { onOpen?() }
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The background and image live on the layer.

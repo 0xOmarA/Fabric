@@ -1,3 +1,4 @@
+package import FabricComponents
 package import AppKit
 package import FabricCore
 internal import FabricUI
@@ -9,7 +10,7 @@ internal import FabricUI
 /// ```swift
 /// inspector.show(.members(room), controller: members)
 /// ```
-package final class InspectorController: NSViewController {
+package final class InspectorController: ProgrammaticViewController {
     /// What the inspector shows.
     package private(set) var content = InspectorContent.empty
     /// The controller shown, if any.
@@ -22,13 +23,8 @@ package final class InspectorController: NSViewController {
     private let status = TextStateView(title: nil, body: AppCopy.inspectorEmpty, appearance: .light)
 
     /// An empty inspector.
-    package init() {
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+    override package init() {
+        super.init()
     }
 
     /// Builds the container and its status line.

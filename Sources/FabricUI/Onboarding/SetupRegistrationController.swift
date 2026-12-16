@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricPresentation
 
 /// The setup window's Create Account page over the legacy registration form (DESIGN 3.22.6): the user name with the
@@ -12,7 +12,7 @@ package import FabricPresentation
 /// ```swift
 /// let page = SetupRegistrationController(model: form, server: "example.org", appIcon: icon, options: window.options) { leaveRegistration() }
 /// ```
-package final class SetupRegistrationController: NSViewController {
+package final class SetupRegistrationController: ProgrammaticViewController {
     /// The registration form.
     package let model: RegistrationModel
     /// The server the page names.
@@ -42,18 +42,13 @@ package final class SetupRegistrationController: NSViewController {
         stages = SetupStageDriver(model: model.stages, form: .registration(SetupServer(name: server)), region: region, open: open)
         pageView = SetupPageView(
             page: SetupPages.createAccountPage(server: SetupServer(name: server), problem: nil, busy: false, context: context), appIcon: appIcon, options: options)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         pageView.onAction = { [weak self] action in
             self?.perform(action)
         }
         pageView.onEdit = { [weak self] field, text in
             self?.edit(field, text: text)
         }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The page view is the controller's view.

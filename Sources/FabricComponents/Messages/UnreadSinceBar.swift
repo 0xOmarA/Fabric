@@ -161,7 +161,7 @@ package final class UnreadBarMarkReadButton: NSButton {
 }
 
 /// The bar's content: the words at the leading padding under their button, Mark as Read at the trailing padding.
-private final class UnreadSinceBarContent: NSView {
+private final class UnreadSinceBarContent: ProgrammaticView {
     /// The words.
     private let words: NSTextField
     /// The button over the words.
@@ -184,11 +184,6 @@ private final class UnreadSinceBarContent: NSView {
         addSubview(words)
         addSubview(jump)
         addSubview(markRead)
-    }
-
-    /// Content views are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
     }
 
     /// The bar is solid, as Slack's is: a row the person scrolls under it, or a tall row left drawn at a landing, is hidden

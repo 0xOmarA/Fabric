@@ -25,11 +25,6 @@ package final class ComposerReplyRow: ComposerBandView {
         addSubview(content)
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Shows `preview`: "Replying to Ava Chen" over its quote, or "Replying in thread to Ava Chen" over the thread's
     /// first message when `inThread`.
     package func show(_ preview: ComposerReplyPreview, inThread: Bool = false) {
@@ -235,11 +230,6 @@ package final class ComposerFormattingRow: ComposerBandView, TooltipStrip {
             if style.band == nil { cell.slackTooltip?.delay = ComposerToolMotion.tooltipDelay }
             cell.setVoiceOverLabel(format.commandName)
         }
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows `active` pressed, `paragraph` chosen in the Paragraph menu, and quieter ink while the text field is

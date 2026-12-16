@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 package import FabricComponents
 internal import FabricStrings
 
@@ -15,10 +15,5 @@ package final class SidebarResizeHandle: SplitDividerFocusStop {
             guard let self, let direction = ShellWindow.tabDirection(of: event) else { return false }
             return self.onTab(direction) == .handled
         }
-    }
-
-    /// Views are built in code.
-    package required init?(coder: NSCoder) {
-        nil
     }
 }

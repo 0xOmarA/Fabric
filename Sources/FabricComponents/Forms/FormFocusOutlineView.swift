@@ -2,7 +2,7 @@ public import AppKit
 
 /// The 2 pt `focusRing` ring a directory row, the server chip or a space browser group header shows while it holds
 /// keyboard focus (DESIGN.md 3.16.6), drawn by its layer; it takes no clicks and VoiceOver does not read it.
-open class FormFocusOutlineView: NSView {
+open class FormFocusOutlineView: ProgrammaticView {
     /// The measured stroke on the directory rows and filter chip.
     private static let lineWidth: CGFloat = 2
     /// Supplies the outline role in the current appearance.
@@ -18,11 +18,6 @@ open class FormFocusOutlineView: NSView {
         layer?.cornerCurve = .continuous
         isHidden = true
         applyColour()
-    }
-
-    /// Rings are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// Re-resolves the colour.

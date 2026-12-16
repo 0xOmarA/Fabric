@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -21,7 +21,7 @@ internal import os
 /// let pane = RoomPaneController(timeline: timeline)
 /// pane.showRoom(composer: composer)
 /// ```
-package final class RoomPaneController: NSViewController {
+package final class RoomPaneController: ProgrammaticViewController {
     /// The height of a bar in the composer's place, before the composer's surface sizes it.
     package static let composerHeight: CGFloat = 44
 
@@ -207,12 +207,7 @@ package final class RoomPaneController: NSViewController {
         self.timeline = timeline
         composerSurface = ComposerSurfaceView(formatting: formatting)
         uploads = ComposerUploadsFollower(surface: composerSurface, timeline: timeline)
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The composer of the shown room, if a room is shown.

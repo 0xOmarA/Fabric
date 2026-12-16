@@ -2,7 +2,7 @@ package import AppKit
 internal import CoreImage
 
 /// The call window's root view: Slack's huddle aubergine, laid out by its controller.
-package final class CallStageView: NSView {
+package final class CallStageView: ProgrammaticView {
     /// Lays the stage's parts out.
     package var onLayout: () -> Void = {}
     /// The views that take no click now: the chrome while it fades out. A click there reaches the stage, which moves
@@ -128,11 +128,6 @@ package final class CallStageView: NSView {
     /// The pointer came over the window.
     override package func mouseEntered(with event: NSEvent) {
         onPointerMoved()
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Asks the controller to lay the parts out.

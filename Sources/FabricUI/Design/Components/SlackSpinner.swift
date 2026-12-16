@@ -35,11 +35,6 @@ package final class SlackSpinnerView: ProgressArcView {
         super.init(side: side, animates: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, ink: Self.arcInk(.standard))
     }
 
-    /// Progress is created from its measured role.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The compact work indicator's ink for the current appearance.
     private static func arcInk(_ contrast: ContrastSetting) -> (NSAppearance) -> NSColor {
         { native in FabricColor.resolved(.spinnerArc, in: DesignAppearance(native, contrast: contrast)).color }

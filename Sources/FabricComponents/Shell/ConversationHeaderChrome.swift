@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The labels, rules and fitting tokens of the C35 conversation header.
-package final class ConversationHeaderChrome: NSView {
+package final class ConversationHeaderChrome: ProgrammaticView {
     /// Width at which the people capsule shows just the count.
     package static let peopleCountOnlyWidth: CGFloat = 420
     /// Each compact tab's visible and reachable box.
@@ -37,9 +37,6 @@ package final class ConversationHeaderChrome: NSView {
         wantsLayer = true
         setAccessibilityElement(false)
     }
-
-    /// Dividers are built in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// A label placed by the header's layout.
     package static func label(_ text: String = "") -> NSTextField { NSTextField(labelWithString: text) }

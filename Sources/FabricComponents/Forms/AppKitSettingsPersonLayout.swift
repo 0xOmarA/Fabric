@@ -89,7 +89,7 @@ package enum AppKitSettingsPersonLayout {
 }
 
 /// A card-owned person row. Its button, menu and VoiceOver action identify the same member.
-package final class RoomSettingsMemberView: NSView {
+package final class RoomSettingsMemberView: ProgrammaticView {
     /// The canonical member identity.
     package let user: String
     /// The independent moderation or role action.
@@ -109,9 +109,6 @@ package final class RoomSettingsMemberView: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel(spoken)
     }
-
-    /// The renderer constructs member rows from the current room.
-    required init?(coder: NSCoder) { nil }
 
     /// VoiceOver invokes the same native button as the pointer.
     override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {

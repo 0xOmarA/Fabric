@@ -1,7 +1,7 @@
 package import AppKit
 
 /// Holds Quick Look's own renderer and its fallback. The host clears the renderer's item as soon as the request changes.
-package final class DocumentPreviewPane: NSView {
+package final class DocumentPreviewPane: ProgrammaticView {
     /// The display phases of the currently selected document.
     nonisolated package enum Phase: Equatable, Sendable {
         /// Awaiting the file, with the progress indicator past its grace period.
@@ -38,9 +38,6 @@ package final class DocumentPreviewPane: NSView {
         progress.identifier = NSUserInterfaceItemIdentifier("fabric.design.quick-look-progress")
         update(.loading(showProgress: false))
     }
-
-    /// The component's native views are assembled in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// Updates the loading affordance and exposes the native preview when appropriate.
     package func update(_ phase: Phase) {

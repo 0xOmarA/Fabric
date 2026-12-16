@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The flipped, appearance-aware fill, inside border and optional focus halo shared by AppKit forms.
-open class AppKitFormSurface: NSView {
+open class AppKitFormSurface: FlippedProgrammaticView {
     /// The appearance-dependent colours of the plate, edge and focus halo.
     package var colours: (NSAppearance) -> (fill: NSColor?, edge: NSColor?, focus: NSColor?) {
         didSet { paint() }
@@ -67,16 +67,6 @@ open class AppKitFormSurface: NSView {
         layer?.addSublayer(edgeLayer)
         translatesAutoresizingMaskIntoConstraints = false
         paint()
-    }
-
-    /// Surfaces are never decoded from archives.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// The surface paints its layer.

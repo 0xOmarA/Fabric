@@ -1,7 +1,7 @@
 public import AppKit
 
 /// A native sheet radio strip with a measured underline below the selected title.
-open class AppKitSheetTabsView: NSView {
+open class AppKitSheetTabsView: FlippedProgrammaticView {
     /// The tabs, in order.
     package let tabs: [NSButton]
     /// The selected tab's index.
@@ -46,16 +46,6 @@ open class AppKitSheetTabsView: NSView {
         layer?.addSublayer(underline)
         setAccessibilityElement(true)
         setAccessibilityRole(.tabGroup)
-    }
-
-    /// Tabs are never decoded from archives.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// Selects the clicked tab.

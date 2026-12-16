@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
@@ -232,7 +232,7 @@ extension ThreadListViewController: ComposerHost {
 
 /// A card's reply box at rest: the thread's message box as it rests (an unbound surface resting for a thread reply),
 /// with the same entry actions as a live box. VoiceOver enters through the single reply target.
-package final class ThreadsTabRestingBox: NSView {
+package final class ThreadsTabRestingBox: ProgrammaticView {
     /// The message box at rest.
     package let surface: ComposerSurfaceView
     /// Bind the thread's own editor before passing it the chosen tool.
@@ -251,11 +251,6 @@ package final class ThreadsTabRestingBox: NSView {
             button.target = self
             button.action = #selector(openTool(_:))
         }
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The box fills the frame the card's reply slot gives it.

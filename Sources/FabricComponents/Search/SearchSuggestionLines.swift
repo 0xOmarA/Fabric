@@ -36,7 +36,7 @@ private enum SearchSuggestionLineMetrics {
 
 /// A section header in the meta ink, with the space under it; Recent Searches has "Clear" trailing in `link`. A heading
 /// that follows other rows has a faint rule above it.
-open class SearchSuggestionHeader: NSView {
+open class SearchSuggestionHeader: FlippedProgrammaticView {
     /// The title.
     private let title: NSTextField
     /// The rule above a heading that follows other rows.
@@ -81,16 +81,6 @@ open class SearchSuggestionHeader: NSView {
         refreshColours()
     }
 
-    /// Headers are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
-    }
-
     /// Places the title and Clear.
     override public func layout() {
         super.layout()
@@ -124,7 +114,7 @@ open class SearchSuggestionHeader: NSView {
 }
 
 /// A one-line notice (S7, S8, S9): `exclamationmark.circle` and the sentence in `metaText`, never selectable.
-open class SearchSuggestionNotice: NSView {
+open class SearchSuggestionNotice: FlippedProgrammaticView {
     /// The symbol.
     private let glyph = SearchSuggestionGlyph()
     /// The sentence.
@@ -145,16 +135,6 @@ open class SearchSuggestionNotice: NSView {
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(words.stringValue)
         refreshColours()
-    }
-
-    /// Notices are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// Places the symbol and the sentence.
@@ -183,7 +163,7 @@ open class SearchSuggestionNotice: NSView {
 }
 
 /// The key-hint footer, as Slack's: each key a keycap with a glyph or a symbol, then its words, over a rule.
-package final class SearchSuggestionFooter: NSView {
+package final class SearchSuggestionFooter: FlippedProgrammaticView {
     /// A hint's key: Slack's glyph, or a symbol in the key font.
     package enum Key {
         /// A glyph drawn in the keycap's ink, named for tests and VoiceOver.
@@ -193,7 +173,7 @@ package final class SearchSuggestionFooter: NSView {
     }
 
     /// One keycap.
-    private final class SearchSuggestionKeycap: NSView {
+    private final class SearchSuggestionKeycap: FlippedProgrammaticView {
         /// The key.
         let key: Key
         /// The glyph or symbol.
@@ -217,12 +197,6 @@ package final class SearchSuggestionFooter: NSView {
             addSubview(mark)
             addSubview(label)
         }
-
-        /// Keycaps are built in code only.
-        required init?(coder: NSCoder) { nil }
-
-        /// Top-left coordinates.
-        override var isFlipped: Bool { true }
 
         /// The words of the key.
         var words: String {
@@ -284,16 +258,6 @@ package final class SearchSuggestionFooter: NSView {
         }
         setAccessibilityElement(false)
         refreshColours()
-    }
-
-    /// Footers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The hints' words, in order (tests).

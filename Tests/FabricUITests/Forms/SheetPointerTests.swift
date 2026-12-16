@@ -490,7 +490,7 @@ struct SheetPointerTests {
 }
 
 /// A canvas that draws a control's focus ring mask `scale` times its size, in black.
-private final class FocusMaskCanvas: NSView {
+private final class FocusMaskCanvas: ProgrammaticView {
     let control: NSView
     let scale: CGFloat
 
@@ -499,10 +499,6 @@ private final class FocusMaskCanvas: NSView {
         self.scale = scale
         let size = control.focusRingMaskBounds.size
         super.init(frame: CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale))
-    }
-
-    required init?(coder: NSCoder) {
-        nil
     }
 
     override func draw(_ dirtyRect: NSRect) {

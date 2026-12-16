@@ -18,9 +18,6 @@ package final class ProfilePhotoButton: ProfilePictureEditorView {
             attachedWindow: FormKit.window(of:)
         )
     }
-
-    /// Profile editors are created by the account form.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The data that distinguishes a photo, a monogram and an in-flight upload.

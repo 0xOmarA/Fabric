@@ -23,7 +23,7 @@ internal import SwiftUI
 /// page.opened = { result in window.showBeside(result.record.event) }
 /// page.model.search("pricing")
 /// ```
-package final class SearchResultsPageController: NSViewController {
+package final class SearchResultsPageController: ProgrammaticViewController {
     /// The page's state.
     package let model: SearchPageModel
     /// The account's connection notice while this page covers the sidebar.
@@ -194,7 +194,7 @@ package final class SearchResultsPageController: NSViewController {
         self.loadingClock = loadingClock
         self.avatars = avatars
         self.displayOptions = displayOptions
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         displayRegistration = displayOptions.observe { [weak self] options in
             guard let self else { return }
@@ -215,11 +215,6 @@ package final class SearchResultsPageController: NSViewController {
     isolated deinit {
         replacement?.timer.cancel()
         displayRegistration?.cancel()
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The scroll view holding the page.
@@ -2163,9 +2158,6 @@ package final class SearchArcSpinner: ProgressArcView {
             FabricColor.resolved(.spinnerArc, in: DesignAppearance(appearance)).color
         }
     }
-
-    /// The page creates its decorative indicator.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The rows of the Files, Conversations and People kinds. A file is DESIGN 3.6.3's 52 pt row: its 36 pt lead, its name

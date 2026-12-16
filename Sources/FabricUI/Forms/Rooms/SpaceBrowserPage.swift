@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricCore
-internal import FabricComponents
+package import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 
@@ -15,7 +15,7 @@ internal import FabricStrings
 /// ```swift
 /// let page = SpaceBrowserPageController(model: model, space: "Fabric Design", topic: "Everything about the design")
 /// ```
-package final class SpaceBrowserPageController: NSViewController {
+package final class SpaceBrowserPageController: ProgrammaticViewController {
     /// The model.
     package let model: SpaceExplorerModel
     /// The space's name.
@@ -109,12 +109,7 @@ package final class SpaceBrowserPageController: NSViewController {
         self.spaceName = spaceName
         self.topic = topic
         self.placement = placement
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The header, the scrolling groups and the footer band.
@@ -555,33 +550,6 @@ package final class SpaceBrowserPageController: NSViewController {
     }
 }
 
-/// Connects the group's disclosure to the page's coordinated pointer and hover tracker.
-final class GroupHeaderView: SpaceGroupDisclosure, RoomRowsHoverable {
-    /// The group's identity in the page's tracker.
-    let hoverElement: RoomRowsHover.Element
-    /// The pointer over an actionable header.
-    let pointerHand = PointerHand()
-
-    /// Displays a group and connects its tracked pointer.
-    init(row: NSView, title: String, collapsed: Bool) {
-        hoverElement = .group(title)
-        super.init(
-            title: title, row: row, collapsed: collapsed, focusRing: KeyFocusRingView(radius: SpaceBrowserLayout.groupRadius),
-            hoverInk: { FabricColor.resolved(.rowHover, in: DesignAppearance($0)).color },
-            pressedInk: { ContentButtonLook.fill(of: .plain, in: .pressed, appearance: DesignAppearance($0)) })
-        pointerHand.install(on: self) { [weak self] in self?.onClick != nil }
-    }
-
-    /// Disclosure headers are built in code.
-    required init?(coder: NSCoder) { nil }
-
-    /// Records the changed hover with the rest of the directory rows.
-    override func showHover(_ on: Bool) {
-        if isHovered != on { HoverWork.lookChanges += 1 }
-        super.showHover(on)
-    }
-}
-
 /// Join All's card over the space browser (the lead's decision on the third audit's SB1): while the space's remaining
 /// pages load, "Finding every room in Engineering…" with a spinner and Cancel; then "Join 23 rooms in Engineering?",
 /// "People in these rooms will see you join.", the rooms' names in a list that scrolls past eight, the rooms that take a
@@ -661,11 +629,6 @@ package final class JoinAllQuestionCard: FormSurfaceView {
             buttons.append(join)
         }
         SpaceJoinAllLayout.install(in: self, content: parts, actions: buttons, title: title)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The title's font: Lato Black 22, as Slack's confirm dialogs.

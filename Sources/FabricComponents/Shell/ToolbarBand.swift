@@ -66,7 +66,7 @@ nonisolated package struct ToolbarBandMetrics: Sendable {
 }
 
 /// The mounted toolbar band. The host supplies its native controls, measured tokens, actions and history images.
-open class ToolbarBand: NSView {
+open class ToolbarBand: FlippedProgrammaticView {
     /// The mounted history controls keep their native actions and focus state during layout.
     private let history: (back: NSButton, forward: NSButton)
     /// The existing search field remains mounted when the suggestions panel opens.
@@ -134,12 +134,6 @@ open class ToolbarBand: NSView {
         for view in [back, forward, historyMenu, search, help].compactMap({ $0 }) as [NSView] { addSubview(view) }
         pointArrows()
     }
-
-    /// The native controls and actions are attached when the band is composed.
-    public required init?(coder: NSCoder) { nil }
-
-    /// The controls are placed from the top of the band.
-    override public var isFlipped: Bool { true }
 
     /// The native toolbar chooses the width, and the measured controls define the band's height.
     override public var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: metrics.controlHeight) }

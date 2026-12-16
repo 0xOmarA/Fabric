@@ -2,7 +2,7 @@ package import AppKit
 internal import SwiftUI
 
 /// The key itself, drawn by the same passive component in setup and Settings.
-package final class RecoveryKeyCardView: NSView {
+package final class RecoveryKeyCardView: ProgrammaticView {
     /// The labelled key text.
     package let label: SetupFormLabel
     /// The line and card colour roles resolved by its host.
@@ -25,9 +25,6 @@ package final class RecoveryKeyCardView: NSView {
         addSubview(label)
         paint()
     }
-
-    /// Key cards must be created with the key to display.
-    package required init?(coder: NSCoder) { nil }
 
     /// The card's text is centred in both coordinates with 16 pt around the prepared lines.
     override package func layout() {

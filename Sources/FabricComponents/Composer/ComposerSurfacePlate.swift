@@ -1,7 +1,7 @@
 public import AppKit
 
 /// A composer plate resolves its palette in the current appearance and keeps one measured inside border.
-open class ComposerSurfacePlate: NSView {
+open class ComposerSurfacePlate: FlippedProgrammaticView {
     /// The current face and outline are supplied as roles by the caller.
     package var colours: () -> (fill: NSColor?, edge: NSColor?) {
         didSet { needsDisplay = true }
@@ -22,12 +22,6 @@ open class ComposerSurfacePlate: NSView {
         super.init(frame: .zero)
         wantsLayer = true
     }
-
-    /// Plates are installed in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Accessories use the composer coordinate system.
-    override public var isFlipped: Bool { true }
 
     /// The native layer draws the face and border.
     override public var wantsUpdateLayer: Bool { true }

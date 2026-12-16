@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The measured glass actions of a Files tab card (C51).
-open class FilesActionBar: NSView {
+open class FilesActionBar: ProgrammaticView {
     /// The bar's fixed height.
     package static let height = FileActionBarMetrics.height
     /// The native glass plate.
@@ -25,9 +25,6 @@ open class FilesActionBar: NSView {
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel(label)
     }
-
-    /// The controls and edge colour come from the host.
-    public required init?(coder: NSCoder) { nil }
 
     /// The full width needed to fit these actions.
     package var width: CGFloat {
@@ -70,7 +67,7 @@ open class FilesActionBar: NSView {
 }
 
 /// The C51 hairline on top of native glass.
-private final class FilesActionBarContents: NSView {
+private final class FilesActionBarContents: ProgrammaticView {
     /// Resolves the bar's outline for the current appearance.
     private let edgeColour: (NSAppearance) -> NSColor
 
@@ -79,9 +76,6 @@ private final class FilesActionBarContents: NSView {
         self.edgeColour = edgeColour
         super.init(frame: .zero)
     }
-
-    /// The host supplies the dynamic outline.
-    required init?(coder: NSCoder) { nil }
 
     /// The glass outline follows the same measured corner as its material.
     override func draw(_ dirtyRect: NSRect) {

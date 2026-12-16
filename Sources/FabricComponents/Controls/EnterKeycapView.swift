@@ -9,7 +9,7 @@ package import AppKit
 /// keycap.frame = CGRect(x: row.width - EnterKeycapView.trailing - keycap.width, y: 10, width: keycap.width, height: keycap.height)
 /// ```
 @MainActor
-package final class EnterKeycapView: NSView {
+package final class EnterKeycapView: FlippedProgrammaticView {
     /// The mention list's text size.
     package static let standardSize: CGFloat = 13
     /// The mention list's height.
@@ -43,12 +43,6 @@ package final class EnterKeycapView: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Drawn from the top.
-    override package var isFlipped: Bool { true }
 
     /// The word's attributes.
     private var attributes: [NSAttributedString.Key: Any] {

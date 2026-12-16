@@ -37,7 +37,7 @@ nonisolated package enum DirectoryPlacement: Sendable, Equatable {
 /// ```swift
 /// let page = DirectoryPageController(model: model, server: "example.org")
 /// ```
-package final class DirectoryPageController: NSViewController {
+package final class DirectoryPageController: ProgrammaticViewController {
     /// The model whose state is shown.
     package let model: DirectoryModel
     /// The account's server, which the header and the search field name.
@@ -118,12 +118,7 @@ package final class DirectoryPageController: NSViewController {
         self.server = server
         self.placement = placement
         showAsk = { content, anchor in presentation.showPopover(content, from: anchor) }
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The header, the scrolling column and the band.
@@ -914,11 +909,6 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         litWithRow.forEach { $0.litByRow = on || isHovered }
     }
 
-    /// Rows are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Fills the row `rowHover` and turns its outcome button green, or drops both.
     package func showHover(_ on: Bool) {
         guard on != isHovered else {
@@ -1037,11 +1027,6 @@ package final class HairlineView: FormSurfaceView {
         super.init(fill: .hairline, edge: nil, radius: 0)
         heightAnchor.constraint(equalToConstant: 1).isActive = true
     }
-
-    /// Hairlines are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
 }
 
 /// The shared row focus outline in Fabric's appearance role.
@@ -1052,9 +1037,6 @@ package final class KeyFocusRingView: FormFocusOutlineView {
             FabricColor.resolved(.focusRing, in: DesignAppearance(native)).color
         }
     }
-
-    /// Focus outlines are built in code.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// Keeps keyboard focus on a room's row across a redraw: a page draws its rows anew when its model's state changes (a

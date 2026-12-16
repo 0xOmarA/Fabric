@@ -127,7 +127,7 @@ nonisolated package struct TypingDotMotion {
 }
 
 /// The three-dot typing mark shared by the list and typing line. Its surrounding text owns the accessible status.
-open class TypingIndicatorView: NSView {
+open class TypingIndicatorView: ProgrammaticView {
     /// The diameter in a list row's trailing slot.
     package static let dot: CGFloat = 3
     /// The space between dots.
@@ -160,11 +160,6 @@ open class TypingIndicatorView: NSView {
         }
         setAccessibilityElement(false)
         applyLook()
-    }
-
-    /// Marks are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// Measures three dots with two gaps.

@@ -188,7 +188,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
 }
 
 /// The same passive body or linear option in the poll, reactions and suggestion lists.
-package final class CompactListRowView: NSView {
+package final class CompactListRowView: FlippedProgrammaticView {
     /// The named measured placement.
     private let variant: CompactListRowVariant
     /// Whether the row is an entry, a heading, or an empty-group line.
@@ -240,12 +240,6 @@ package final class CompactListRowView: NSView {
             setAccessibilityElement(false)
         }
     }
-
-    /// The host supplies row content and presentation.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Labels are positioned using top-down coordinates.
-    package override var isFlipped: Bool { true }
 
     /// The table's own cell or the list's parent target can supply an activation.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }

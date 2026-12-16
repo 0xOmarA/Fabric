@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricCore
 package import FabricPresentation
 package import FabricSearch
@@ -12,7 +12,7 @@ internal import FabricStrings
 /// name in 13.5 pt at 74. Checking a row applies
 /// at once and the popover stays open; several checked are ORed (Q5). It is drawn in the page, over the results, as a
 /// floating card: the page's tests and renders reach it, and Escape or a click outside closes it.
-package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
+package final class SearchFacetPopover: FlippedProgrammaticView, NSSearchFieldDelegate {
     /// Its width: Slack's about 300 at 0.9.
     package static let width: CGFloat = 270
     /// A row's height: Slack's about 34 at 0.9.
@@ -134,11 +134,6 @@ package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(operation.stringValue)
-    }
-
-    /// Popovers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Removes stale actions and shows progress while the current text is being looked up.
@@ -282,11 +277,6 @@ package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
         }
     }
 
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
-    }
-
     /// The field's text changed: the values are asked for again.
     package func controlTextDidChange(_ obj: Notification) {
         typed(field.stringValue)
@@ -324,7 +314,7 @@ package final class SearchFacetPopover: NSView, NSSearchFieldDelegate {
 }
 
 /// A row of a filter popover: a checkbox, an 18 pt avatar or glyph, the name.
-package final class SearchFacetRow: NSView {
+package final class SearchFacetRow: FlippedProgrammaticView {
     /// The value.
     package let value: SearchFacetValue
     /// The checkbox, named by the value.
@@ -403,11 +393,6 @@ package final class SearchFacetRow: NSView {
         addSubview(press)
     }
 
-    /// Rows are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Makes lookalike choices distinguishable on screen and in the same spoken checkbox.
     func showAddress(_ identity: String?) {
         address.isHidden = identity == nil
@@ -449,10 +434,5 @@ package final class SearchFacetRow: NSView {
         name.frame = CGRect(x: layout.name, y: top, width: textWidth, height: titleHeight)
         address.frame = CGRect(x: layout.name, y: name.frame.maxY, width: textWidth, height: identityHeight)
         press.frame = bounds
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 }

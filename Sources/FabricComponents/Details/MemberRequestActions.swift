@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The measured pair of reachable controls for a request to join.
-package final class MemberRequestActions: NSView {
+package final class MemberRequestActions: ProgrammaticView {
     /// A native control and its measured size for the current locale.
     package struct Button {
         /// The button used by AppKit and accessibility.
@@ -30,9 +30,6 @@ package final class MemberRequestActions: NSView {
             addSubview(item.view)
         }
     }
-
-    /// Requests configure the availability of each control in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// Places the offered controls and reports where the row's identity column can end.
     package func place(trailing: CGFloat, rowHeight: CGFloat) -> CGFloat {

@@ -9,7 +9,7 @@ public import AppKit
 /// reach.control = tile
 /// reach.frame = tile.frame.union(label.frame)
 /// ```
-open class ControlClickReach: NSView {
+open class ControlClickReach: ProgrammaticView {
     /// The control that takes the area's clicks.
     public weak var control: NSControl?
 
@@ -17,11 +17,6 @@ open class ControlClickReach: NSView {
     public init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
-    }
-
-    /// Built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// A click in the area reaches the control, while the control shows and takes clicks.

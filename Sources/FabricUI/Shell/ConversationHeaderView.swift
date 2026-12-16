@@ -241,7 +241,7 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// header.onDetails = { window.showDetails() }
 /// header.show(ConversationHeaderContent(name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, ...))
 /// ```
-package final class ConversationHeaderView: NSView {
+package final class ConversationHeaderView: FlippedProgrammaticView {
     /// The header's height.
     package static let height = MetricToken.headerHeight.numbers[0]
     /// The title row's height.
@@ -718,11 +718,6 @@ package final class ConversationHeaderView: NSView {
         observeOptions()
     }
 
-    /// Headers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Cancels the display options' observation.
     isolated deinit {
         optionsRegistration?.cancel()
@@ -750,11 +745,6 @@ package final class ConversationHeaderView: NSView {
     /// The colour of the theme's `role` at the header's contrast.
     private func roleColour(_ role: ThemeColourRole) -> NSColor {
         FabricColor.color(.theme(role), contrast: contrast)
-    }
-
-    /// Top-left coordinates, as C35 states its places.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The direction changed: every part takes the mirrored place, each tab drawing its symbol at its leading end.
@@ -1511,9 +1501,6 @@ package final class HeaderButtonBox: HeaderButtonOutline, PointerHoverable {
 
     /// An outline using the shell's current colour roles.
     init() { super.init(colours: Self.palette(contrast: .standard)) }
-
-    /// Boxes are built in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// Resolves edge and hover roles when AppKit draws the box.
     private static func palette(contrast: ContrastSetting) -> @MainActor (NSAppearance) -> HeaderOutlineColours {

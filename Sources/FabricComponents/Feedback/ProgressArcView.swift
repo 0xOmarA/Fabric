@@ -2,7 +2,7 @@ public import AppKit
 
 /// A compact indeterminate work indicator. Its measured arc rests at its original angle until motion is enabled.
 /// The adjacent status says what is waiting. This decorative view adds no second accessibility announcement.
-open class ProgressArcView: NSView {
+open class ProgressArcView: ProgrammaticView {
     /// The open content arc and the tracked sign-in arc.
     package enum Variant {
         /// A standalone 216-degree arc.
@@ -121,11 +121,6 @@ open class ProgressArcView: NSView {
         shape.lineWidth = strokeWidth
         shape.actions = ["path": NSNull(), "strokeColor": NSNull(), "bounds": NSNull(), "position": NSNull(), "transform": NSNull(), "lineWidth": NSNull()]
         layer?.addSublayer(shape)
-    }
-
-    /// Spinners are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// The spinner's size.

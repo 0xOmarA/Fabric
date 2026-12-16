@@ -168,7 +168,7 @@ struct ActivityCardGalleryTests {
     }
 
     /// A grouped card paints its span with the same entry point the real table uses.
-    private final class ThreadPaint: NSView {
+    private final class ThreadPaint: ProgrammaticView {
         /// The injected fixture's roles.
         private let palette: ActivityCard.Palette
 
@@ -177,9 +177,6 @@ struct ActivityCardGalleryTests {
             self.palette = palette
             super.init(frame: .zero)
         }
-
-        /// The fixture creates the view in code.
-        required init?(coder: NSCoder) { nil }
 
         /// A band about a quarter of the way up an ordinary AppKit view.
         override func draw(_ dirtyRect: NSRect) {

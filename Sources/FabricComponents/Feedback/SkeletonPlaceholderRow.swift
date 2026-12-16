@@ -1,7 +1,7 @@
 package import AppKit
 
 /// A picture and bars that hold the place of an incoming room, or Slack's skeleton message card for a search result.
-package final class SkeletonPlaceholderRow: NSView {
+package final class SkeletonPlaceholderRow: FlippedProgrammaticView {
     /// The measure of the content expected at this position.
     nonisolated package enum Placement: CaseIterable, Sendable {
         /// Public directory rooms and the conversations in a space.
@@ -91,12 +91,6 @@ package final class SkeletonPlaceholderRow: NSView {
         placeholder.setAccessibilityElement(false)
         setAccessibilityElement(false)
     }
-
-    /// Rows are created for the current read.
-    required init?(coder: NSCoder) { nil }
-
-    /// Measures in the same top-left coordinates as the incoming content.
-    override package var isFlipped: Bool { true }
 
     /// Keeps the existing layers when results resize or the window moves between appearances.
     override package func layout() {

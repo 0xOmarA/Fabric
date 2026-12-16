@@ -4,7 +4,7 @@ internal import FabricStrings
 internal import FabricUI
 
 /// The menu sizes to its rows. Short screens scroll the document; checking a row keeps the panel and its controls alive.
-final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
+final class ActivityFiltersController: ProgrammaticViewController, NSSearchFieldDelegate {
     let checklist = ActivityFacetChecklist()
     /// VIP and cleared filters have independent state from the type checklist.
     let additional = ActivityFacetChecklist()
@@ -43,11 +43,9 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         self.style = style
         self.seeksScopes = seeksScopes
         source = ActivityFilterLook.senderPicker(font: style.font(ActivityFilterLook.headingSize))
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         preferredContentSize = CGSize(width: ActivityInboxMetrics.filtersSize.width * max(1, min(1.4, style.scale)), height: ActivityInboxMetrics.filtersSize.height)
     }
-
-    required init?(coder: NSCoder) { nil }
 
     override func loadView() {
         view = NSView(frame: NSRect(origin: .zero, size: preferredContentSize))

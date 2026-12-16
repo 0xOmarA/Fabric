@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 
 /// Ask to Join's popover on a directory or space browser row (DESIGN.md 3.16.2, [C66]): 300 pt wide, [C60]'s request
 /// field (placeholder "Add a message (optional)", two lines) and Send Request, the dialog's 36 pt button with 15 pt Bold
@@ -11,7 +11,7 @@ internal import FabricComponents
 /// let ask = AskToJoinPopoverController { message in model.knock(room, message: message) }
 /// FormPopovers.show(ask, from: button)
 /// ```
-package final class AskToJoinPopoverController: NSViewController {
+package final class AskToJoinPopoverController: ProgrammaticViewController {
     /// Sends the request with the typed message.
     private let send: (String) -> Void
     /// The request field.
@@ -24,12 +24,7 @@ package final class AskToJoinPopoverController: NSViewController {
     /// A popover that hands its message to `send`.
     package init(send: @escaping (String) -> Void) {
         self.send = send
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The field over Send Request, 16 pt in from the card's edges.

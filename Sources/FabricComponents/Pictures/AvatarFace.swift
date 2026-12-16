@@ -1,7 +1,7 @@
 public import AppKit
 
 /// A rounded picture with a presence indicator or a badge cut out of its trailing corner (C28 and C29).
-open class AvatarFace: NSView {
+open class AvatarFace: ProgrammaticView {
     /// The measurements for the two kinds of corner mark at this portrait size.
     package struct Metrics {
         /// The presence diameter, when this size has room for a dot.
@@ -68,9 +68,6 @@ open class AvatarFace: NSView {
         layer?.addSublayer(badge)
         setAccessibilityElement(false)
     }
-
-    /// Avatars are built in code.
-    public required init?(coder: NSCoder) { nil }
 
     /// The slot size stays fixed when the image or its mark changes.
     override public var intrinsicContentSize: NSSize {

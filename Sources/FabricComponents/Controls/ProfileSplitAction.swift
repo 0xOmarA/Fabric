@@ -15,7 +15,7 @@ nonisolated package enum ProfileSplitActionMetrics {
 }
 
 /// An outlined profile action with an optional neighboring menu.
-open class ProfileSplitAction: NSView {
+open class ProfileSplitAction: FlippedProgrammaticView {
     /// A shorthand for the measured profile placement.
     private typealias Metrics = ProfileSplitActionMetrics
     /// The primary native action.
@@ -48,12 +48,6 @@ open class ProfileSplitAction: NSView {
         addSubview(primary)
         addSubview(menu)
     }
-
-    /// Split actions are built with native controls.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Both targets start at the top of the fitted row.
-    override public var isFlipped: Bool { true }
 
     /// The main action fills the menu's slot when it has no available menu.
     override public func layout() {

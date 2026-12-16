@@ -1,3 +1,4 @@
+import FabricComponents
 import AppKit
 import Testing
 
@@ -39,16 +40,12 @@ struct WindowHitTests {
 }
 
 /// A content view of a chosen orientation.
-private final class OrientedView: NSView {
+private final class OrientedView: ProgrammaticView {
     let flippedContent: Bool
 
     init(flipped: Bool, frame: NSRect) {
         flippedContent = flipped
         super.init(frame: frame)
-    }
-
-    required init?(coder: NSCoder) {
-        nil
     }
 
     override var isFlipped: Bool {

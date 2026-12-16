@@ -56,7 +56,7 @@ nonisolated package enum RowActionsBarMetrics {
 /// let bar = RowActionsBar(buttons: [more], fill: .textBackgroundColor, ring: .separatorColor)
 /// bar.frame = RowActionsBarMetrics.frame(around: RowActionsBarMetrics.box(buttons: 1, inRow: row.bounds))
 /// ```
-package final class RowActionsBar: NSView {
+package final class RowActionsBar: FlippedProgrammaticView {
     /// The buttons, leading to trailing.
     package let buttons: [NSView]
     /// The last button's width, where it is narrower than the others as Slack's file card's More is.
@@ -82,12 +82,6 @@ package final class RowActionsBar: NSView {
         // The buttons are the elements an assistive application reads; the box around them is none.
         setAccessibilityElement(false)
     }
-
-    /// The bar is built in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// The buttons are placed from the top.
-    override package var isFlipped: Bool { true }
 
     /// The box in the view's bounds.
     package var box: CGRect {

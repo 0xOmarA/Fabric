@@ -45,7 +45,7 @@ struct MessageBodyInkGalleryTests {
     }
 
     /// White words on a dark card under the spoiler plate, as a message body draws them.
-    private final class SpoilerSample: NSView {
+    private final class SpoilerSample: FlippedProgrammaticView {
         /// Where the mask lies.
         private let plate: CGRect
 
@@ -54,12 +54,6 @@ struct MessageBodyInkGalleryTests {
             self.plate = plate
             super.init(frame: .zero)
         }
-
-        /// Views are assembled in code.
-        required init?(coder: NSCoder) { nil }
-
-        /// The text engine coordinates start top-leading.
-        override var isFlipped: Bool { true }
 
         /// The card, the words, then the mask over them.
         override func draw(_ dirtyRect: CGRect) {
@@ -86,7 +80,7 @@ struct MessageBodyInkGalleryTests {
     }
 
     /// Draws the same premeasured decoration and text ink path as a message body.
-    private final class Sample: NSView {
+    private final class Sample: FlippedProgrammaticView {
         /// The baseline origin in the canvas.
         private static let baseline = CGPoint(x: 10, y: 28)
         /// The full Core Text line, including both colours' letters.
@@ -106,12 +100,6 @@ struct MessageBodyInkGalleryTests {
             start = CTLineGetOffsetForStringIndex(line, 4, nil)
             super.init(frame: .zero)
         }
-
-        /// Views are assembled in code.
-        required init?(coder: NSCoder) { nil }
-
-        /// The text engine coordinates start top-leading.
-        override var isFlipped: Bool { true }
 
         /// Paints the measured code block and gives each glyph its part's ink.
         override func draw(_ dirtyRect: CGRect) {

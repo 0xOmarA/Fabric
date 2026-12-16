@@ -104,7 +104,7 @@ private final class SingleMemberRow: NSObject, NSTableViewDataSource {
 }
 
 /// Hosts the actual member plate below the fitted identity.
-private final class HeldMemberPlate: NSView {
+private final class HeldMemberPlate: ProgrammaticView {
     /// The hover ink restored when a press leaves the row.
     private let hover: NSColor
     /// The ink applied between down and release.
@@ -120,9 +120,6 @@ private final class HeldMemberPlate: NSView {
         self.pressed = pressed
         super.init(frame: .zero)
     }
-
-    /// The gallery binds its explicit palette in code.
-    required init?(coder: NSCoder) { nil }
 
     /// Uses the production rounded path in both states.
     override func draw(_ dirtyRect: NSRect) {

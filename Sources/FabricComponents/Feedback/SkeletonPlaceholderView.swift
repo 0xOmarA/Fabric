@@ -45,7 +45,7 @@ nonisolated package enum SkeletonPlaceholderFade: Sendable, Hashable, CaseIterab
 }
 
 /// The C38 loading placeholder. Shapes are decorative parts of one named loading group.
-open class SkeletonPlaceholderView: NSView {
+open class SkeletonPlaceholderView: FlippedProgrammaticView {
     /// Resolves the placeholder colour in its current appearance.
     private var ink: (NSAppearance) -> NSColor
 
@@ -106,16 +106,6 @@ open class SkeletonPlaceholderView: NSView {
         pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         pulse.isRemovedOnCompletion = false
         layer.add(pulse, forKey: key)
-    }
-
-    /// Skeletons are never decoded from archives.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// Updates the appearance role without replacing the measured sheets or their accessibility element.

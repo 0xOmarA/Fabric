@@ -38,9 +38,6 @@ package final class RingMirrorView: RingInvitationCard {
         show(content, name: name, face: face)
     }
 
-    /// The adapter requires the call's response handlers.
-    package required init?(coder: NSCoder) { nil }
-
     /// The response button when the current invitation offers it.
     package func button(for control: CallControl) -> CallFlatButton? {
         guard let button = buttons[control], !button.isHidden else { return nil }

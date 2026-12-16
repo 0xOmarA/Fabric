@@ -29,7 +29,7 @@ nonisolated package enum ServerTileMetrics {
 }
 
 /// A server's initial, displayed as either a sign-in heading or a provider's native button image.
-open class ServerTileView: NSView {
+open class ServerTileView: ProgrammaticView {
     /// The server's monogram.
     private let initial: String
     /// Resolves the foreground and background colours.
@@ -52,9 +52,6 @@ open class ServerTileView: NSView {
             setAccessibilityLabel(label)
         }
     }
-
-    /// The tile needs the server's display data.
-    public required init?(coder: NSCoder) { nil }
 
     /// Repaints the tile in its current appearance.
     override public func draw(_ dirtyRect: NSRect) {

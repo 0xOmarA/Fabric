@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The conversation's drop destination draws its border and explanation together while a drag can reach it.
-open class ConversationDropSurface: NSView {
+open class ConversationDropSurface: FlippedProgrammaticView {
     /// The card is centred within the dimmed drop target.
     private let card = NSGlassEffectView()
     /// The visual status drawn above the explanation.
@@ -76,12 +76,6 @@ open class ConversationDropSurface: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
     }
-
-    /// The drop card is assembled in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Layout starts at the card's top edge.
-    override public var isFlipped: Bool { true }
 
     /// Both clicks and the drag remain with the underlying drop destination.
     override public func hitTest(_ point: NSPoint) -> NSView? { nil }

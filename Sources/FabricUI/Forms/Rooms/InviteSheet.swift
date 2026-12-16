@@ -83,11 +83,6 @@ package final class InviteSheetController: FormSheetController {
         super.init()
     }
 
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Follows the model.
     override package func viewDidLoad() {
         super.viewDidLoad()
@@ -327,7 +322,7 @@ package final class InviteSheetController: FormSheetController {
 /// One person's result after Add (3.17.3): 44 pt, a 28 pt avatar, the name in 14 pt Semibold and the result in 13 pt
 /// `metaText` at the trailing end: Invited with a green `checkmark`, Already a member, or the failure's reason with a
 /// 24 pt outlined Try Again; a guest's hint for another server under the name.
-private final class InviteResultRow: NSView {
+private final class InviteResultRow: ProgrammaticView {
     /// Retries the single person this row represents.
     private let retry: (() -> Void)?
     /// The page of the account limit this row's invitation was refused for, which Learn More opens.
@@ -406,11 +401,6 @@ private final class InviteResultRow: NSView {
     /// Learn More: the account limit's page.
     @objc private func learnMorePressed() {
         if let limitPage { openPage?(limitPage) }
-    }
-
-    /// Rows are never decoded from archives.
-    required init?(coder: NSCoder) {
-        nil
     }
 
     /// Lays the row out.

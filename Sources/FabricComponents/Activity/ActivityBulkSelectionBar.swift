@@ -2,7 +2,7 @@ package import AppKit
 
 /// The toolbar shown for a selection frozen by the Activity host, as Slack's: Mark selected as read and Clear selected
 /// after the page checkbox, over a tinted band that counts the selection and offers to select every match.
-package final class ActivityBulkSelectionBar: NSView {
+package final class ActivityBulkSelectionBar: FlippedProgrammaticView {
     private let read = ActivityToolbarButton(frame: .zero)
     private let clear = ActivityToolbarButton(frame: .zero)
     private let count = NSTextField(labelWithString: "")
@@ -31,10 +31,6 @@ package final class ActivityBulkSelectionBar: NSView {
         }
         addSubview(count)
     }
-
-    package required init?(coder: NSCoder) { nil }
-
-    package override var isFlipped: Bool { true }
 
     package func show(_ state: ActivityFeedState, style: ActivityFeedStyle, labels: ActivityFeedLabels = .init(), onAction: @escaping (ActivityFeedAction) -> Void) {
         self.onAction = onAction

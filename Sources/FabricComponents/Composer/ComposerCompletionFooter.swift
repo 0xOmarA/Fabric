@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The C58 explanation beneath a list of custom emoji in an encrypted room.
-open class ComposerCompletionFooter: NSView {
+open class ComposerCompletionFooter: FlippedProgrammaticView {
     /// The shield slot aligns with the completion row's gutter.
     package static let glyphSize: CGFloat = 11
     /// The smaller supplementary text stands apart from completion titles.
@@ -40,12 +40,6 @@ open class ComposerCompletionFooter: NSView {
         label.lineBreakMode = .byWordWrapping
         [rule, shield, label].forEach(addSubview)
     }
-
-    /// The parent list creates the footer in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Lays out the explanation from the top edge of the popup.
-    override public var isFlipped: Bool { true }
 
     /// The popup's height grows with the whole explanation.
     package static func height(of text: String, width: CGFloat, font: NSFont) -> CGFloat {

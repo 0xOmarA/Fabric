@@ -22,7 +22,7 @@ package import FabricUI
 /// let mentions = MentionsListViewController(scheduler: scheduler, locale: locale) { destination in window.openMention(destination) }
 /// mentions.show(MentionsListModel(own: device, rooms: .every, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter))
 /// ```
-package final class MentionsListViewController: NSViewController, FrameClient {
+package final class MentionsListViewController: ProgrammaticViewController, FrameClient {
     /// A row's height.
     static let rowHeight = ActivityCardGeometry.mentionHeight
 
@@ -128,7 +128,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         self.people = people
         self.keptPictures = keptPictures
         self.open = open
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         people?.onPhoto = { [weak self] photo in
             self?.updatePhoto(photo)
         }
@@ -137,11 +137,6 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     /// Gives back this list's subscriptions when it closes.
     isolated deinit {
         people?.releaseAll()
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Builds the header, the table and the empty state.
@@ -567,7 +562,7 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
 
 /// The first read's failure at the top of the Mentions pane, in the rows' place: the end line's cell at the height it
 /// takes in the list, so the sentence and its Try Again stand where a failed page's would.
-final class MentionsFailureState: NSView {
+final class MentionsFailureState: FlippedProgrammaticView {
     /// The cell.
     let cell: MentionsEndCell
     /// The cell's font, which its height is measured in.
@@ -580,14 +575,6 @@ final class MentionsFailureState: NSView {
         super.init(frame: .zero)
         addSubview(cell)
     }
-
-    /// Built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The cell stands at the top.
-    override var isFlipped: Bool { true }
 
     /// The cell takes the width and the height the list would give its row.
     override func layout() {

@@ -249,9 +249,6 @@ package final class ComposerChipView: ComposerAttachmentChip {
     /// Slack's small × in Remove's disc, at the weight Slack draws it there.
     static let removeGlyphSide: CGFloat = 25
 
-    /// The composer assembles its chips in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// Formats and applies a video duration after its poster or metadata arrives.
     package func showLength(_ seconds: Double?) {
         showDuration(seconds.map(Self.lengthText))

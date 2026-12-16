@@ -185,7 +185,7 @@ private final class PinnedMessagesDocument: NSView {
 }
 
 /// The passive message face inside a clickable pinned-message card.
-package final class PinnedMessageCard: NSView {
+package final class PinnedMessageCard: FlippedProgrammaticView {
     /// The host resolves the card fill and border roles for the current appearance.
     private let colours: (NSAppearance) -> (fill: NSColor, border: NSColor)
     /// A resolving message shows a C38 placeholder inside the same card.
@@ -211,12 +211,6 @@ package final class PinnedMessageCard: NSView {
         setAccessibilityElement(false)
         addSubview(message)
     }
-
-    /// The card is configured in code with its message.
-    package required init?(coder: NSCoder) { nil }
-
-    /// The message and skeleton share top-down alignment.
-    override package var isFlipped: Bool { true }
 
     /// The enclosing keyboard target reads the message as a single element.
     override package func accessibilityChildren() -> [Any]? { [] }

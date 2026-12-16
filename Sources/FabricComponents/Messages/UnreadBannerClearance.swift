@@ -37,7 +37,7 @@ nonisolated package enum UnreadBannerClearance {
 
 /// A passive backdrop below the glass that masks preceding rows without changing their own drawing.
 @MainActor
-package final class UnreadBannerCoverView: NSView {
+package final class UnreadBannerCoverView: ProgrammaticView {
     /// The transcript card's surface in the host's appearance.
     private let fill: NSColor
     /// A part of the cover left unpainted, in the cover's own coordinates: the New line's label, which overhangs its
@@ -56,9 +56,6 @@ package final class UnreadBannerCoverView: NSView {
         clipsToBounds = true
         setAccessibilityElement(false)
     }
-
-    /// The cover is never decoded from an archive.
-    package required init?(coder: NSCoder) { nil }
 
     /// Keeps this flat portion of the transcript clear of backing ink.
     package override func draw(_ dirtyRect: NSRect) {

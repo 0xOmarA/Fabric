@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The headings and coverage notices in the Members tab's results.
-open class DetailsListLabel: NSView {
+open class DetailsListLabel: FlippedProgrammaticView {
     /// The measured distance from the top of each kind of row.
     nonisolated package enum Placement: Sendable, Equatable {
         /// A partial list or filtered list notice.
@@ -28,12 +28,6 @@ open class DetailsListLabel: NSView {
         super.init(frame: .zero)
         addSubview(label)
     }
-
-    /// Rows are constructed by their section.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Each baseline is measured from the top of its row.
-    override public var isFlipped: Bool { true }
 
     /// Keeps the notice and group heading aligned to the Members column.
     override public func layout() {

@@ -113,7 +113,7 @@ package enum StickerTab: Equatable {
 /// picker.onChoose = { sticker in send(sticker) }
 /// picker.show(from: plusButton)
 /// ```
-package final class StickerPickerController: NSViewController, NSTextFieldDelegate {
+package final class StickerPickerController: ProgrammaticViewController, NSTextFieldDelegate {
     /// Called with the sticker chosen; the picker closes first.
     package var onChoose: @MainActor (StickerChoice) -> Void = { _ in }
     /// Called once the picker closed.
@@ -139,7 +139,7 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
     package init(content: StickerPickerContent, images: any InlineImageSource, presentation: SurfacePresentation) {
         self.presentation = presentation
         pickerView = StickerPickerView(content: content, images: images)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         pickerView.search.delegate = self
         pickerView.onChoose = { [weak self] sticker in
             self?.choose(sticker)
@@ -160,11 +160,6 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
             self.close()
             self.onManagePacks()
         }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The picker's view.
@@ -426,11 +421,6 @@ package final class StickerPickerView: ComposerPickerCard {
         build()
         show(activeTab)
         frame.size = preferredSize
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Whether any pack offers stickers here.

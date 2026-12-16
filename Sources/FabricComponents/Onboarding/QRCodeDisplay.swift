@@ -77,7 +77,7 @@ package struct QRCodeImage: View {
 }
 
 /// The fitted QR plate used when signing in from another device.
-package final class DeviceGrantCodeView: NSView {
+package final class DeviceGrantCodeView: ProgrammaticView {
     /// The one image accessible by the caller's description.
     package let code = NSImageView()
     /// The surface and optional edge appropriate to the current appearance.
@@ -97,9 +97,6 @@ package final class DeviceGrantCodeView: NSView {
         addSubview(code)
         applyColours()
     }
-
-    /// Codes are created with an exact payload.
-    package required init?(coder: NSCoder) { nil }
 
     /// Gives the page its preferred QR size and keeps it square when the column has less height.
     package func row(availableWidth: CGFloat) -> SetupRow {

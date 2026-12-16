@@ -2,7 +2,7 @@ internal import AppKit
 internal import FabricComponents
 
 /// A heading over a section of the Files tab's All view, with See all at the trailing side, as Slack's.
-final class FilesSectionHeader: NSView, NSCollectionViewElement {
+final class FilesSectionHeader: FlippedProgrammaticView, NSCollectionViewElement {
     /// The identifier the grid makes headers with.
     static let identifier = NSUserInterfaceItemIdentifier("fabric.files.sectionHeader")
     /// The header's height, the heading's line and the space round it.
@@ -33,12 +33,6 @@ final class FilesSectionHeader: NSView, NSCollectionViewElement {
         addSubview(title)
         addSubview(seeAll)
     }
-
-    /// Headers are built in code only.
-    required init?(coder: NSCoder) { nil }
-
-    /// Lays out top-down.
-    override var isFlipped: Bool { true }
 
     /// Places the heading at the leading side and See all at the trailing side.
     override func layout() {

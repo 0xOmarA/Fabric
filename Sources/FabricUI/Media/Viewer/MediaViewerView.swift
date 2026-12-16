@@ -70,9 +70,6 @@ package final class MediaViewerView: MediaViewerPane {
         showPlaybackControls(bar)
     }
 
-    /// The adapter requires the live picture and design dependencies.
-    package required init?(coder: NSCoder) { nil }
-
     /// Binds a sender and opens the item with the actions the source offers.
     package func show(
         _ item: MediaViewerItem, preview: CGImage?, position: Int, count: Int, hasPrevious: Bool, hasNext: Bool,

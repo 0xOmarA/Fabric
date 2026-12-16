@@ -586,7 +586,7 @@ struct ComposerSurfaceTests {
 
 /// A bar of a fixed height.
 @MainActor
-final class FixedBar: NSView, ComposerReplacementBar {
+final class FixedBar: ProgrammaticView, ComposerReplacementBar {
     /// The bar's height.
     let height: CGFloat
 
@@ -594,11 +594,6 @@ final class FixedBar: NSView, ComposerReplacementBar {
     init(height: CGFloat) {
         self.height = height
         super.init(frame: .zero)
-    }
-
-    /// Bars are built in code only.
-    required init?(coder: NSCoder) {
-        nil
     }
 
     /// The fixed height.

@@ -51,11 +51,6 @@ package final class DetailsCallSplitButton: ProfileSplitAction {
         apply(item)
     }
 
-    /// Split buttons are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Draws `item`: the call segment's symbol, title and enablement, and the chevron while a call can be placed.
     package func apply(_ item: CallToolbarItem) {
         self.item = item

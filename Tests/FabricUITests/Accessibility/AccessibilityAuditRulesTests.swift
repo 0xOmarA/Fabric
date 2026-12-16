@@ -1,3 +1,4 @@
+import FabricComponents
 import AppKit
 import FabricUI
 import Testing
@@ -291,7 +292,7 @@ struct AccessibilityAuditRulesTests {
 
 /// Two radio buttons and a plain button; in the fixed form the radio buttons sit in a `VoiceOverGroup` named "Views".
 @MainActor
-final class RadioHost: NSView {
+final class RadioHost: ProgrammaticView {
     /// The radio buttons.
     let radios = [NSButton(radioButtonWithTitle: "Home", target: nil, action: nil), NSButton(radioButtonWithTitle: "DMs", target: nil, action: nil)]
     /// The group, in the fixed form.
@@ -310,11 +311,6 @@ final class RadioHost: NSView {
         }
     }
 
-    /// Built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The children, the radio buttons in their group in the fixed form.
     override func accessibilityChildren() -> [Any]? {
         group?.gather(super.accessibilityChildren()) ?? super.accessibilityChildren()
@@ -323,7 +319,7 @@ final class RadioHost: NSView {
 
 /// A named group holding a button; in the planted form it reads no children, so the button that shows is unreachable.
 @MainActor
-final class ClosedGroup: NSView {
+final class ClosedGroup: ProgrammaticView {
     /// Whether it reads its children.
     private let fixed: Bool
 
@@ -337,11 +333,6 @@ final class ClosedGroup: NSView {
         let button = NSButton(title: "Edit", target: nil, action: nil)
         button.frame = CGRect(x: 0, y: 0, width: 80, height: 24)
         addSubview(button)
-    }
-
-    /// Built in code only.
-    required init?(coder: NSCoder) {
-        nil
     }
 
     /// Its children, none in the planted form.

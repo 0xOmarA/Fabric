@@ -1,3 +1,4 @@
+import FabricComponents
 import AppKit
 import Testing
 
@@ -128,7 +129,7 @@ private final class Scene: NSObject {
 
 /// A view that logs the pointer events it gets, with the event's location.
 @MainActor
-private final class Tracked: NSView {
+private final class Tracked: ProgrammaticView {
     let name: String
     let moves: Bool
     var onEvent: (String) -> Void = { _ in }
@@ -137,10 +138,6 @@ private final class Tracked: NSView {
         self.name = name
         self.moves = moves
         super.init(frame: frame)
-    }
-
-    required init?(coder: NSCoder) {
-        nil
     }
 
     override func updateTrackingAreas() {

@@ -3,7 +3,7 @@ public import AppKit
 /// The C60 status in the composing slot while the room requires another action: its caption beside its buttons, or,
 /// for a refusal and wherever that column would be narrower than 260 pt, the caption across the bar and the buttons on
 /// a row under it.
-open class RoomStatusStrip: NSView {
+open class RoomStatusStrip: FlippedProgrammaticView {
     /// A native control and the size it needs for its resolved title.
     package struct Control {
         /// The button supplied by the room.
@@ -120,14 +120,6 @@ open class RoomStatusStrip: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
-
-    /// A room assembles the strip using its native controls and resolved copy.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-down coordinates shared with the composer.
-    override public var isFlipped: Bool { true }
 
     /// Registers the actual native controls, in reading and key order.
     package func installControls(_ controls: [Control]) {

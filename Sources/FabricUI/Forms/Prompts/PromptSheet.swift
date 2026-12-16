@@ -133,11 +133,6 @@ package final class PromptSheet: FormSheetController {
             repetition: .singlePress, perform: { [weak self] in self?.confirmPressed() })
     }
 
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Builds the sheet.
     override package func viewDidLoad() {
         super.viewDidLoad()

@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The completion row's full-width transient plate stays separate from its keyboard selection.
-package final class ComposerCompletionPlate: NSView {
+package final class ComposerCompletionPlate: ProgrammaticView {
     /// Whether the current pointer state supplies a plate.
     private var hasPlate = false
 
@@ -11,9 +11,6 @@ package final class ComposerCompletionPlate: NSView {
         wantsLayer = true
         alphaValue = 0
     }
-
-    /// Completion rows assemble their plates in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// The candidate's whole bounds remain its hit target.
     override package func hitTest(_ point: NSPoint) -> NSView? { nil }

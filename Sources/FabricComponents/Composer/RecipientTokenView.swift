@@ -70,9 +70,6 @@ open class RecipientTokenView: ComposerSurfacePlate {
         setAccessibilityHelp(help)
     }
 
-    /// The recipient editor assembles its live tokens in code.
-    public required init?(coder: NSCoder) { nil }
-
     /// A mouse press on the chip opens its menu.
     override public func mouseDown(with event: NSEvent) { onClick?() }
 

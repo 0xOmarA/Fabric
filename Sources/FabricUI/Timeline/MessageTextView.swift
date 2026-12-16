@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricTextLayout
 package import FabricCore
 package import FabricRichText
@@ -21,7 +21,7 @@ internal import FabricStrings
 /// textView.show(prepared)
 /// textView.onActivate = { target in handler.open(target) }
 /// ```
-package final class MessageTextView: NSView, NSServicesMenuRequestor {
+package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequestor {
     /// What activating a link, pill or disclosure does; spoilers are revealed in place.
     package var onActivate: (RegionTarget) -> Void = { _ in }
     /// The person or room mention under the pointer, anchored to the hit fragment of its text.
@@ -88,16 +88,6 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Text coordinates grow downwards, as the prepared lines' are.
-    package override var isFlipped: Bool {
-        true
     }
 
     /// The pointer's shape over the text: the pointing hand over a link or pill, as Slack shows it.

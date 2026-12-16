@@ -26,7 +26,7 @@ package protocol MessageAccessibilitySource: AnyObject {
 }
 
 /// The accessibility element of a transcript row, which keeps its label and actions while the row's view is unloaded.
-open class MessageAccessibilityCell: NSView {
+open class MessageAccessibilityCell: FlippedProgrammaticView {
     /// The row whose current accessibility actions and label this cell exposes.
     package weak var source: (any MessageAccessibilitySource)?
     /// The label of an offscreen row without a loaded view.
@@ -39,16 +39,6 @@ open class MessageAccessibilityCell: NSView {
         super.init(frame: frameRect)
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
-    }
-
-    /// Views are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Framed from the top, as the row view is, so its parts' frames read the same in both.
-    public override var isFlipped: Bool {
-        true
     }
 
     /// Clicks reach the row view's parts.

@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -25,7 +25,7 @@ package import FabricAPI
 ///     open: { event in ... }, unpin: { event in ... }, copyLink: { event in ... })
 /// pane.showTabContent(tab)
 /// ```
-package final class PinsTabViewController: NSViewController, FrameClient, TabContentWait {
+package final class PinsTabViewController: ProgrammaticViewController, FrameClient, TabContentWait {
     /// The inset around a message row.
     package static let padding = PinnedMessagesLayout.padding
     /// What the tab shows.
@@ -106,12 +106,7 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         self.open = open
         self.unpin = unpin
         self.copyLink = copyLink
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Builds the scroll view and starts following the model.

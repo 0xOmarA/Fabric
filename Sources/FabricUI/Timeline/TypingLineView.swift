@@ -115,9 +115,6 @@ package final class TypingLineView: TypingStatusLineView {
         super.init(frame: frame, indicator: dots, font: FabricFont.font(.typingLine), ink: FabricColor.color(.metaText))
     }
 
-    /// Typing lines are built in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// Formats the full line for display and VoiceOver, with a collective fallback for narrow slots.
     package func show(_ members: [TypingMember]) {
         show(named: TypingLine.attributedText(of: members), compact: nil, spoken: TypingLine.spoken(of: members)) { fits in

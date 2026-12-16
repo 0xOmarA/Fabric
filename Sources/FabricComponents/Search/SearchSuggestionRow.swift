@@ -46,7 +46,7 @@ private enum SuggestionRowMetrics {
 /// One selectable row of the new panel: a symbol, an avatar or a glyph on a tile, the words, and what trails them (a
 /// clause, a user ID, or the selected recent search's `xmark`); a message row has a larger avatar, one line of body with
 /// its matches marked, and the sender's name, a bullet and the time under it, as Slack's quick messages do.
-open class SearchSuggestionRow: NSView {
+open class SearchSuggestionRow: FlippedProgrammaticView {
     /// The portrait side in a message preview.
     package static let messagePortraitSide = SuggestionRowMetrics.messagePortraitSide
     /// The leading symbol or portrait side in a standard suggestion.
@@ -173,11 +173,6 @@ open class SearchSuggestionRow: NSView {
         refreshColours()
     }
 
-    /// Rows are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Applies the current display facts, including the leading treatment and the spoken text.
     package func show(
         title: NSAttributedString, subtitle: String, timestamp: String, excerpt: NSAttributedString,
@@ -204,11 +199,6 @@ open class SearchSuggestionRow: NSView {
         setAccessibilityLabel(accessibilityTitle)
         refreshColours()
         needsLayout = true
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// Places the parts.

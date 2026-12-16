@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The native C66 list places a fixed title above compact groups and bounds the scrolling document.
-package final class AppKitPopoverListView: NSView {
+package final class AppKitPopoverListView: ProgrammaticView {
     /// Width of the popover content.
     private static let width: CGFloat = 300
     /// Tallest list, including the title.
@@ -144,11 +144,6 @@ package final class AppKitPopoverListView: NSView {
             document.heightAnchor.constraint(equalToConstant: height),
         ])
         addSubview(scroll)
-    }
-
-    /// Content is provided through the popover initializer.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The list is the popover's one keyboard stop, so Tab and arrows act on it rather than the window under it (B-109).

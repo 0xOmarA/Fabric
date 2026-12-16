@@ -143,11 +143,6 @@ package final class SetupPageView: SetupPageLayoutView {
         optionsRegistration?.cancel()
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The size the page asks its window for: the main window's default content size, or a sheet's own, as tall as its
     /// page (`SetupSheetSize`).
     package var preferredSize = SetupPageView.contentSize {

@@ -43,7 +43,7 @@ struct RightCardPlacementGalleryTests {
 
 /// Schematic of the split's actual fit calculation, at half scale with the rail alongside.
 @MainActor
-private final class RightCardPlacementSample: NSView {
+private final class RightCardPlacementSample: ProgrammaticView {
     /// The split widths for the gallery rows.
     let widths: [CGFloat]
 
@@ -52,9 +52,6 @@ private final class RightCardPlacementSample: NSView {
         self.widths = widths
         super.init(frame: .zero)
     }
-
-    /// The gallery creates this view in code.
-    required init?(coder: NSCoder) { nil }
 
     /// Draws the fixed window outline, rail, and its fitted cards.
     override func draw(_ dirtyRect: NSRect) {

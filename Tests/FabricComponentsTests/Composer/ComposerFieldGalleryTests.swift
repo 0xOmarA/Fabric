@@ -609,7 +609,7 @@ struct ComposerFieldGalleryTests {
 
 /// Draws the production emoji cell on a transparent sample without joining a window.
 @MainActor
-private final class EmojiCellSample: NSView {
+private final class EmojiCellSample: ProgrammaticView {
     /// The pointer or keyboard treatment under test.
     private let state: InteractionState
 
@@ -618,9 +618,6 @@ private final class EmojiCellSample: NSView {
         self.state = state
         super.init(frame: .zero)
     }
-
-    /// The gallery builds samples in code.
-    required init?(coder: NSCoder) { nil }
 
     /// Pins the pixels to the shared cell paint.
     override func draw(_ dirtyRect: NSRect) {

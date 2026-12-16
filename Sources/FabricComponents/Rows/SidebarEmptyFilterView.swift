@@ -76,9 +76,6 @@ package final class SidebarEmptyFilterView: ContentStateView {
         super.init(placement: .sidebar, spokenText: heading.string, heading: label, actions: [button].compactMap { $0 })
     }
 
-    /// Empty states are built from scope data.
-    package required init?(coder: NSCoder) { nil }
-
     /// Fits a scope command within the available text measure, including wrapped lines.
     package override func layout() {
         super.layout()

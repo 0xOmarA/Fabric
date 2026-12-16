@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The neutral activity list with its 46 pt header, table viewport, and empty or failure state (DESIGN.md 3.5.6).
-package final class MentionsListPane: NSView {
+package final class MentionsListPane: ProgrammaticView {
     /// The measured header height.
     private static let headerHeight: CGFloat = 46
     /// Space from each side to the heading.
@@ -43,9 +43,6 @@ package final class MentionsListPane: NSView {
         addSubview(self.heading)
         addSubview(content)
     }
-
-    /// The host supplies text, colors and rows.
-    package required init?(coder: NSCoder) { nil }
 
     /// The pane itself holds the keyboard while the empty state covers its table.
     package override var acceptsFirstResponder: Bool { true }

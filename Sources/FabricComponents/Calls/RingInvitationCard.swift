@@ -19,7 +19,7 @@ nonisolated package enum RingAnswerRead {
 }
 
 /// An incoming-call card with inline identity, a two-line invitation and the available responses.
-open class RingInvitationCard: NSView {
+open class RingInvitationCard: ProgrammaticView {
     /// The visible plate, identified separately for the design audit.
     package let card = NSView()
     /// The localized visible invitation.
@@ -63,9 +63,6 @@ open class RingInvitationCard: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
-
-    /// The card requires its resolved presentation facts.
-    public required init?(coder: NSCoder) { nil }
 
     /// Caller, account and response state keep separate lines within the card.
     package func showInvitation(caller: String, account: String?, kind: String, status: String? = nil, spoken: String) {

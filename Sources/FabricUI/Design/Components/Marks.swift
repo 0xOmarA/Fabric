@@ -111,11 +111,6 @@ package final class CountPillView: CountBadgeView {
         update(count: count, isMention: isMention)
     }
 
-    /// Pills are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The badge's existing height.
     package var height: CGFloat { badgeStyle.height }
     /// The badge's existing side padding.
@@ -195,11 +190,6 @@ package final class SettingsCountBadgeView: CountBadgeView {
     /// Installs an empty badge for a Settings pane row.
     package init() {
         super.init(style: .hidden) { _ in CountBadgeColours(fill: .clear, ink: .clear) }
-    }
-
-    /// Badges are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows the current badge. Only selection in the key window inverts the Settings colours.
@@ -325,11 +315,6 @@ package final class UnreadDotView: DotBadgeView {
         }
     }
 
-    /// Dots are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The hollow ring's stroke.
     package var strokeWidth: CGFloat {
         DotBadgeShape.unreadRing(increasedContrast: contrast == .increased)
@@ -358,11 +343,6 @@ package final class TypingDotsView: TypingIndicatorView {
         super.init(diameter: diameter, timing: Self.timing, isMotionReduced: motion == .reduced) { appearance in
             FabricColor.resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color
         }
-    }
-
-    /// Dots are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The moment the leading dot reaches full opacity.

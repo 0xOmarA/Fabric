@@ -1,7 +1,7 @@
 package import AppKit
 
 /// A local utility read's progress, terminal explanation or recoverable failure, beside its own Retry.
-package final class ReferenceSourceStatusView: NSView {
+package final class ReferenceSourceStatusView: FlippedProgrammaticView {
     /// The reading inset for the utility window's status content.
     private static let inset: CGFloat = 16
     /// The notice drawn with the existing measured notice layouts.
@@ -30,12 +30,6 @@ package final class ReferenceSourceStatusView: NSView {
         super.init(frame: CGRect(origin: .zero, size: size))
         row.views.forEach(addSubview)
     }
-
-    /// The utility view is always built with the result it describes.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Reads from the top of the utility window.
-    override package var isFlipped: Bool { true }
 
     /// Places the status where the document normally begins.
     override package func layout() {

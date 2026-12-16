@@ -17,7 +17,7 @@ nonisolated package struct SearchTextLink: Sendable, Hashable {
 /// Text of the results page whose only interactive parts are its links (a card's Show More, the coverage note's Show
 /// Conversations and Try Again, a correction's links): a click elsewhere goes to the view under it. It owns its text
 /// system and draws it, background marks included.
-package final class SearchLinkTextView: NSView {
+package final class SearchLinkTextView: FlippedProgrammaticView {
     /// Told the link pressed.
     package var followed: (String) -> Void = { _ in }
     /// The text.
@@ -37,11 +37,6 @@ package final class SearchLinkTextView: NSView {
         container.lineFragmentPadding = 0
         layoutManager.addTextContainer(container)
         storage.addLayoutManager(layoutManager)
-    }
-
-    /// Texts are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows `text`, whose links are `links`.
@@ -171,11 +166,6 @@ package final class SearchLinkTextView: NSView {
         if let pressed, bounds.contains(point), link(at: point) == pressed {
             followed(pressed.link)
         }
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The pointing hand over the links.

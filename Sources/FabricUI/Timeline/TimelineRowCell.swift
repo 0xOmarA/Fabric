@@ -31,9 +31,6 @@ package final class TimelineRowCell: MessageCellView {
         self.element = element
         super.init(frame: frame, element: element, identifier: Self.reuseIdentifier)
     }
-
-    /// Cells are built in code only.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// Binds the shared accessibility cell to the message row and its offscreen description.

@@ -19,7 +19,7 @@ package struct SearchResultPill: Equatable {
 
 /// The row of count pills under a search result's text (replies, reactions), as Slack's result card draws them.
 @MainActor
-package final class SearchResultPillsView: NSView {
+package final class SearchResultPillsView: FlippedProgrammaticView {
     /// A pill's measures and type.
     package struct Look {
         /// The pill's fill, edge and ink.
@@ -73,9 +73,6 @@ package final class SearchResultPillsView: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
-
-    /// Rows are built in code only.
-    public required init?(coder: NSCoder) { nil }
 
     /// The pills' frames along the row.
     private func frames(in look: Look) -> [CGRect] {
@@ -136,9 +133,6 @@ package final class SearchResultPillsView: NSView {
 
     /// Clicks go to the card.
     override public func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool { true }
 
     /// Colours follow the appearance.
     override public func viewDidChangeEffectiveAppearance() {

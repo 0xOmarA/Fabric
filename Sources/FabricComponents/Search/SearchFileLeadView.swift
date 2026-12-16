@@ -5,7 +5,7 @@ package import AppKit
 /// in that square while there is no picture (a document, a picture not loaded yet, or one that failed). Decorative: the
 /// row or card that holds it carries the file's accessible label.
 @MainActor
-package final class SearchFileLeadView: NSView {
+package final class SearchFileLeadView: ProgrammaticView {
     /// What the lead shows.
     package enum Content: Equatable {
         /// The file's symbol, centred.
@@ -77,11 +77,6 @@ package final class SearchFileLeadView: NSView {
         addSubview(glyph)
         setAccessibilityElement(false)
         show(content)
-    }
-
-    /// Leads are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows `content`: a picture replaces the glyph, and the glyph comes back when the picture goes.

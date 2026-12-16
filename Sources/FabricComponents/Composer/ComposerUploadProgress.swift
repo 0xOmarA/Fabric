@@ -43,9 +43,6 @@ open class ComposerUploadProgress: ComposerSurfacePlate {
         setAccessibilityRole(.progressIndicator)
     }
 
-    /// The upload progress is composed in code.
-    public required init?(coder: NSCoder) { nil }
-
     /// Updates spoken and visible progress together.
     package func show(caption: String, value: String) {
         label.stringValue = caption

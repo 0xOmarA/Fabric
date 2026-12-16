@@ -3,7 +3,7 @@ package import FabricComponents
 package import FabricCore
 
 /// Supplies Poll Details with account portraits and the system popover's dismissal. The kit owns its list and title.
-package final class PopoverListController: NSViewController {
+package final class PopoverListController: ProgrammaticViewController {
     /// What the list shows.
     package private(set) var content: PopoverListContent
     /// The status that stands in for the groups.
@@ -27,12 +27,7 @@ package final class PopoverListController: NSViewController {
     package init(content: PopoverListContent, avatars: (any RoomAvatarImages)? = nil) {
         self.content = content
         self.avatars = avatars
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The system popover asks for the size before loading its content view.

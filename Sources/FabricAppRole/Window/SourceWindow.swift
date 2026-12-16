@@ -105,7 +105,7 @@ package final class SourceWindowController: NSWindowController, NSWindowDelegate
 }
 
 /// Keeps formatting and the original document in separate native views.
-private final class SourceDocumentView: NSView {
+private final class SourceDocumentView: ProgrammaticView {
     private let source: String
     private let title: String
     private let controls = NSStackView()
@@ -154,8 +154,6 @@ private final class SourceDocumentView: NSView {
             controls.topAnchor.constraint(equalTo: topAnchor, constant: inset),
         ])
     }
-
-    required init?(coder: NSCoder) { nil }
 
     private func showText(_ text: String, mode: String) {
         let host = FormKit.window(of: self)

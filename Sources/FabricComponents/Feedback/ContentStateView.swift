@@ -1,7 +1,7 @@
 public import AppKit
 
 /// C38's empty, failed and blocked content on the measured card, sidebar and whole-page placements.
-open class ContentStateView: NSView {
+open class ContentStateView: FlippedProgrammaticView {
     /// A blocking state occupies the card and removes the covered content from drawing and keyboard navigation.
     @MainActor
     package struct BlockingSlot {
@@ -241,14 +241,6 @@ open class ContentStateView: NSView {
     package static func recolourDestructiveButton(_ button: NSButton, title: String, ink: NSColor) {
         button.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: ink])
     }
-
-    /// States require resolved presentation data.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Uses top-left coordinates in each of the measured placements.
-    override public var isFlipped: Bool { true }
 
     /// One sized child in the text and action stack.
     private struct Part {

@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricCore
 package import FabricPresentation
 internal import FabricStore
@@ -14,7 +14,7 @@ internal import SwiftUI
 /// let members = MemberListViewController(scheduler: scheduler)
 /// members.show(MemberListModel(room: room, own: account, reader: pool, feed: feed, scheduler: scheduler))
 /// ```
-package final class MemberListViewController: NSViewController, FrameClient {
+package final class MemberListViewController: ProgrammaticViewController, FrameClient {
     /// The row height.
     package static let rowHeight = MemberRowLayout.summaryHeight
 
@@ -36,12 +36,7 @@ package final class MemberListViewController: NSViewController, FrameClient {
     /// A member list applying at `scheduler`'s frames.
     package init(scheduler: any FrameScheduling) {
         self.scheduler = scheduler
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Builds the table and the coverage line.

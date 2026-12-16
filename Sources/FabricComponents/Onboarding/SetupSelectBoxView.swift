@@ -5,7 +5,7 @@ public import AppKit
 /// pop-up, the chosen country in 18 pt `nameText` where a field's text starts, and Slack's chevron in `nameText` at the
 /// box's trailing end (`preferences/007` at 2x: its ink 9 pt wide and 10.5 pt in from the edge). A click anywhere in the
 /// box opens the menu. The view is the box with the halo's 4 pt around it.
-open class SetupSelectBoxView: NSView {
+open class SetupSelectBoxView: FlippedProgrammaticView {
     /// The pop-up inside.
     package let regionMenu: NSPopUpButton
     /// How the box is drawn now.
@@ -51,16 +51,6 @@ open class SetupSelectBoxView: NSView {
         (menu.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
         menu.focusRingType = .none
         menu.font = font
-    }
-
-    /// Boxes are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-down coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// The box's rectangle in the view, inside the halo's room.

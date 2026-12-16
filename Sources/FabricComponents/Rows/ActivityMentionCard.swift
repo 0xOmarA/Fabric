@@ -2,7 +2,7 @@ package import AppKit
 package import FabricCore
 
 /// A neutral activity entry with its own portrait, text, interaction state and event identity.
-package final class ActivityMentionCard: NSView {
+package final class ActivityMentionCard: FlippedProgrammaticView {
     /// The two distinct parts of a mention's context line.
     package struct ContextParts {
         /// The room name when the list supplies a separately measured timestamp.
@@ -145,12 +145,6 @@ package final class ActivityMentionCard: NSView {
         setAccessibilityElement(false)
         applyStyle()
     }
-
-    /// The table creates the view with its style.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Text columns use top-down coordinates.
-    package override var isFlipped: Bool { true }
 
     /// The native row retains pointer hit testing and forwards its activation here.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }

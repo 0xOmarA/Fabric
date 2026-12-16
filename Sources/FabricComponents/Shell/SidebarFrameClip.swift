@@ -1,7 +1,7 @@
 package import AppKit
 
 /// Clips the sidebar's live content to the same outline as the surrounding pane (DESIGN 2.4).
-package final class SidebarFrameClip: NSView {
+package final class SidebarFrameClip: ProgrammaticView {
     /// The existing painter's outline in top-down coordinates, mirrored for right-to-left.
     package var outline: (CGRect, Bool) -> CGPath = { bounds, _ in
         /// The plain outline of the bounds.
@@ -20,11 +20,6 @@ package final class SidebarFrameClip: NSView {
         wantsLayer = true
         shape.actions = ["bounds": NSNull(), "position": NSNull(), "path": NSNull()]
         layer?.mask = shape
-    }
-
-    /// Sidebar frames are composed in code.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Rebuilds the outline after a native split changes the pane size.

@@ -175,7 +175,7 @@ struct AppKitSheetGalleryTests {
     }
 
     /// A view with fixed text or control dimensions. Body fields take the full column width.
-    private final class Tile: NSView {
+    private final class Tile: ProgrammaticView {
         /// The intrinsic width when the surrounding layout does not supply it.
         private let width: CGFloat
         /// The natural height of the supplied text or control.
@@ -197,8 +197,5 @@ struct AppKitSheetGalleryTests {
                 setContentCompressionResistancePriority(.required, for: .horizontal)
             }
         }
-
-        /// The probes are created in code.
-        required init?(coder: NSCoder) { nil }
     }
 }

@@ -117,7 +117,7 @@ package struct SetupRow {
 
 
 /// The sign-in or onboarding page's fitted column, with an overlay scroller only when its rows overflow.
-open class SetupPageLayoutView: NSView {
+open class SetupPageLayoutView: FlippedProgrammaticView {
     /// Whether the column is centred for sign-in or leading-aligned for an onboarding step.
     package var arrangement: SetupPageArrangement
     /// The placed rows, in reading order.
@@ -145,12 +145,6 @@ open class SetupPageLayoutView: NSView {
         contentColumn.wantsLayer = true
         addSubview(contentColumn)
     }
-
-    /// The page is assembled in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// The page uses top-down coordinates.
-    override public var isFlipped: Bool { true }
 
     /// Replaces the rows while retaining native controls and the existing decorations that move with them.
     package func install(_ rows: [SetupRow], retaining decorations: [NSView] = []) {

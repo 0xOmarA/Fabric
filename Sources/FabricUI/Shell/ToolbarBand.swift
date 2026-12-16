@@ -95,9 +95,6 @@ package final class ToolbarBandView: ToolbarBand {
     /// Slack hangs the title bar's tooltips from the bar's band rather than from its buttons.
     private static let tooltipBelow = TooltipPlacement(.below, distance: 8)
 
-    /// Bands are composed with the window's actions.
-    package required init?(coder: NSCoder) { nil }
-
     /// A plain glyph button of the band (Slack's title-bar arrows and Help): the icon button with no plate and no
     /// hover unless given one (History's), its glyph in `railGlyph`, fainter while pressed and the whole button at 42
     /// percent while disabled, with the window's keyboard policy and pointing hand.

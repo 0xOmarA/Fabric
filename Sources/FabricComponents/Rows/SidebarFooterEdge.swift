@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The deliberate end of a scrolling sidebar above its health footer.
-package final class SidebarFooterEdge: NSView {
+package final class SidebarFooterEdge: ProgrammaticView {
     /// Clear space from the rule to the health footer.
     nonisolated package static let breathingSpace: CGFloat = 8
     /// The thickness of the single boundary line.
@@ -18,9 +18,6 @@ package final class SidebarFooterEdge: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
-
-    /// The boundary's colour comes from its host.
-    package required init?(coder: NSCoder) { nil }
 
     /// The edge passes input through.
     package override func hitTest(_ point: CGPoint) -> NSView? { nil }

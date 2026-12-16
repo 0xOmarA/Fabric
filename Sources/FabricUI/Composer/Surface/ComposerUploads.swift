@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 package import FabricComponents
 package import FabricPresentation
 internal import FabricCore
@@ -73,9 +73,6 @@ package final class ComposerUploadPill: ComposerUploadProgress {
             ink: FabricColor.color(.onPrimary), fill: FabricColor.color(.uploadPill),
             finishing: L10n.composerUploadFinishing(), complete: "100%")
     }
-
-    /// The composer installs the progress pill in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// Shows the progress and spoken value of the current batch.
     package func show(_ uploads: ComposerUploads) {

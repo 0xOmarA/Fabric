@@ -5,7 +5,7 @@ internal import FabricStrings
 
 /// The transport sits below the video so an idle mouse cannot hide a focused control.
 @MainActor
-final class VideoPlaybackBar: NSView {
+final class VideoPlaybackBar: ProgrammaticView {
     private let playback = KeyStopButton()
     private let position = PlaybackSlider(step: 5)
     private let volume = PlaybackSlider(step: 0.05)
@@ -42,8 +42,6 @@ final class VideoPlaybackBar: NSView {
             MainActor.assumeIsolated { self?.update() }
         }
     }
-
-    required init?(coder: NSCoder) { nil }
 
     isolated deinit {
         if let observation { player.removeTimeObserver(observation) }

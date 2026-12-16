@@ -177,7 +177,7 @@ open class GlassJumpCapsule: NSGlassEffectView {
 }
 
 /// The symbol and caption centred as one line under the native button.
-private final class GlassJumpCapsuleContent: NSView {
+private final class GlassJumpCapsuleContent: ProgrammaticView {
     /// The caption.
     private let title: NSTextField
     /// The symbol.
@@ -198,9 +198,6 @@ private final class GlassJumpCapsuleContent: NSView {
         addSubview(arrow)
         addSubview(button)
     }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) { nil }
 
     /// The caption and artwork width in whole points.
     var contentWidth: CGFloat {

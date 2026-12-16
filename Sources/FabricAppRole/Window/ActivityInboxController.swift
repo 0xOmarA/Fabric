@@ -13,7 +13,7 @@ internal import FabricUI
 internal import FabricWork
 
 /// One window's inbox query and selection. The reader and local commands are bound to the session's account.
-final class ActivityInboxController: NSViewController {
+final class ActivityInboxController: ProgrammaticViewController {
     private weak var session: AccountSession?
     private let inbox: ActivityInbox
     private let feed = ActivityFeedPane(labels: .localized, header: ActivityInboxController.pageHeader()) { $0.attachPointer() }
@@ -93,7 +93,7 @@ final class ActivityInboxController: NSViewController {
         tasks = ModelTasks(census: session.surface.feed.census)
         inbox = ActivityInbox(account: session.surface.key, user: session.surface.account.userId,
                               plaintext: DecryptedRelationPlaintext(), vocabulary: AppProcess.vocabulary)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         feed.onAction = { [weak self] action in self?.perform(action) }
         feed.onDismissActions = { bar in
             if let target = Tooltips.shared.target, target === bar || target.isDescendant(of: bar) {
@@ -125,8 +125,6 @@ final class ActivityInboxController: NSViewController {
         feed.addViewAnchor.tooltipPlacement = .above
         feed.rowActions.tooltipPlacement = .above
     }
-
-    required init?(coder: NSCoder) { nil }
 
     private func link(_ link: ActivityFeedLink, in id: String) -> (MentionTarget, TimelineKey)? {
         guard presented, let session, let preview = groups.first(where: { $0.id == id })?.preview else { return nil }
@@ -1446,7 +1444,7 @@ extension ActivityInboxController {
 }
 
 /// The anchored view editor keeps invalid names in place so the user can correct them.
-private final class ActivityViewNameController: NSViewController {
+private final class ActivityViewNameController: ProgrammaticViewController {
     private let field: NSTextField
     private let error = NSTextField(labelWithString: L10n.activityInboxInvalidViewName())
     var validate: (String) -> Bool = { _ in false }
@@ -1454,11 +1452,9 @@ private final class ActivityViewNameController: NSViewController {
 
     init(title: String) {
         field = NSTextField(string: title)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         preferredContentSize = ActivityInboxMetrics.nameSize
     }
-
-    required init?(coder: NSCoder) { nil }
 
     override func loadView() {
         view = NSView()

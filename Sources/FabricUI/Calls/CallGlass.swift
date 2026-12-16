@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 package import FabricComponents
 internal import QuartzCore
 
@@ -65,7 +65,4 @@ package final class CallTileView: CallPreviewTileView {
         case .peerCamera: break
         }
     }
-
-    /// The tile requires the active call's display kind.
-    package required init?(coder: NSCoder) { nil }
 }

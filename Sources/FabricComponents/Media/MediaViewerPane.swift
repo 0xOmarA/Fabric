@@ -38,7 +38,7 @@ nonisolated package enum MediaViewerCommand: Sendable, Hashable, CaseIterable {
 /// mode too. A click on the backdrop (not on the picture or a control) closes; the backdrop never takes the first click
 /// into an inactive window. VoiceOver reads it as a group named by the file.
 @MainActor
-open class MediaViewerPane: NSView {
+open class MediaViewerPane: FlippedProgrammaticView {
     // MARK: Parts
 
     /// The picture.
@@ -235,11 +235,6 @@ open class MediaViewerPane: NSView {
         setAccessibilityRole(.group)
     }
 
-    /// Views are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Installs an opaque matte before the viewer so its entrance cannot reveal the conversation.
     package func install(in host: NSView) {
         self.host = host
@@ -259,11 +254,6 @@ open class MediaViewerPane: NSView {
         removeFromSuperview()
         transitionBackdrop.removeFromSuperview()
         host = nil
-    }
-
-    /// Top-left origin, as the field.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// The viewer takes the keyboard while it shows.
@@ -1067,7 +1057,7 @@ open class MediaViewerPane: NSView {
 /// The 3 pt loading bar (C71): `viewerText` over `viewerProgressTrack`; a fraction when the size is known, otherwise a
 /// segment that runs along the track.
 @MainActor
-package final class MediaViewerProgressBar: NSView {
+package final class MediaViewerProgressBar: ProgrammaticView {
     /// A unit-width layer means a resize changes scale without touching the current sweep.
     private let trackSpace = CALayer()
     /// The fill, positioned in fractions of the full width.
@@ -1095,11 +1085,6 @@ package final class MediaViewerProgressBar: NSView {
         layer?.addSublayer(trackSpace)
         setAccessibilityElement(true)
         setAccessibilityRole(.progressIndicator)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The track and fill use the current viewer palette.

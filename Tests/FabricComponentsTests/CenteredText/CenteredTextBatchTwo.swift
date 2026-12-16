@@ -50,7 +50,7 @@ extension Specimen {
 }
 
 /// A view drawing one search filter chip in its bounds, as the search page's chip view does.
-final class FilterChipProbeView: NSView {
+final class FilterChipProbeView: FlippedProgrammaticView {
     /// The words' ink.
     private let ink: NSColor
     /// The face drawn.
@@ -63,12 +63,6 @@ final class FilterChipProbeView: NSView {
         self.ink = ink
         super.init(frame: .zero)
     }
-
-    /// Built in code only.
-    required init?(coder: NSCoder) { nil }
-
-    /// Drawn from the top, as the search page is.
-    override var isFlipped: Bool { true }
 
     /// The chip over the whole bounds.
     override func draw(_ dirtyRect: NSRect) {

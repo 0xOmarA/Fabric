@@ -23,7 +23,7 @@ nonisolated package enum SearchPanelSelection: Sendable, Hashable {
 /// the row under it (`HoverTracker`), which opens and sends nothing; only a click acts. No part of the panel takes the
 /// first click that only brings Fabric forward: every part is a plain view, which AppKit gives that click to the window
 /// alone.
-package final class SearchPanelView: NSView {
+package final class SearchPanelView: FlippedProgrammaticView {
     /// Where people's photos come from: the account's, the sidebar's source; set by the window.
     package weak var avatars: (any RoomAvatarImages)?
     /// What the panel shows.
@@ -125,16 +125,6 @@ package final class SearchPanelView: NSView {
         ) { [weak self] in
             self?.hover.recompute(.scroll)
         }
-    }
-
-    /// Panels are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The scrolled parts' top inset: none under the chips, which carry their own, else 6 pt.
@@ -412,9 +402,6 @@ package final class SearchPanelHeaderView: SearchSuggestionHeader {
             actionTitle: header == .recentSearches ? L10n.searchClearRecentSearches() : nil,
             font: FabricFont.SearchPopover.header, palette: SearchSuggestionStyle.palette)
     }
-
-    /// Headings are built in code.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// Supplies a localized notice to the catalogue line.
@@ -429,9 +416,6 @@ package final class SearchPanelNoticeView: SearchSuggestionNotice {
             title: SearchPanelWords.notice(notice), image: FabricSymbol.image(SymbolUse(.exclamationmarkCircle, 13)),
             font: FabricFont.SearchPopover.title, palette: SearchSuggestionStyle.palette)
     }
-
-    /// Notices are built in code.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// Projects a search result into the library's selectable suggestion.
@@ -492,9 +476,6 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             palette: SearchSuggestionStyle.palette)
         apply()
     }
-
-    /// Rows are built in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// What keeps a row's view while the text changes: the conversation, the person, the message, the recent search; the
     /// search-for row is one row whatever the text. A message keeps its own key, so a view's height never changes kind.

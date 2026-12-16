@@ -55,7 +55,7 @@ nonisolated package enum DetailsRowMetrics {
 }
 
 /// A row that measures, places and paints the supplied native controls.
-open class DetailsRowFace: NSView {
+open class DetailsRowFace: FlippedProgrammaticView {
     /// The supported row layouts.
     nonisolated package enum Kind: CaseIterable, Sendable, Equatable {
         /// Label over a value, sometimes with a picture or trailing link.
@@ -136,12 +136,6 @@ open class DetailsRowFace: NSView {
             }
         }
     }
-
-    /// Details rows are assembled in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Details rows read downward.
-    override public var isFlipped: Bool { true }
 
     /// The row's height at `width` (3.13.2), as Slack's rows: a label row is its label's 22 pt line over its value's
     /// lines with 16 pt above and below, at least 76 pt and at least its avatar with the same padding, and in a card the

@@ -203,11 +203,6 @@ package final class SettingsCardView: FormSurfaceView {
         }
     }
 
-    /// Cards are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// `label` on Slack's line pitch for its font (`DetailsType.pitch(of:)`): 22 pt lines for 15 pt text, 18 pt for 13 pt,
     /// as Slack wraps a setting's sentence.
     private static func lined(_ label: NSTextField) -> NSTextField {
@@ -412,7 +407,7 @@ nonisolated package enum SettingsWords {
 /// ```swift
 /// let tab = RoomSettingsTabController(model: model, roomName: "Design Review")
 /// ```
-package final class RoomSettingsTabController: NSViewController {
+package final class RoomSettingsTabController: ProgrammaticViewController {
     /// The model.
     package let model: RoomSettingsModel
     /// The column of cards, Slack's 16 pt apart.
@@ -497,12 +492,7 @@ package final class RoomSettingsTabController: NSViewController {
     package init(model: RoomSettingsModel, chooser: any FileChoosing = PanelFileChooser()) {
         self.model = model
         self.chooser = chooser
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// A scrolling column on the sheet's own background, placed by its host's frame.
@@ -973,11 +963,6 @@ package final class SettingsEditSheet: FormSheetController {
         opened = model.settingsShown
         joinRules = model.pickableJoinRules(current: model.settingsShown.joinRule)
         super.init()
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows the sheet.

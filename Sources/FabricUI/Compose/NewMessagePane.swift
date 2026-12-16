@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 internal import FabricStrings
 
@@ -34,7 +34,7 @@ nonisolated package enum NewMessageRequest: Sendable, Equatable {
 /// card.slots.fill(.overlay, with: pane)
 /// ```
 @MainActor
-package final class NewMessagePaneController: NSViewController {
+package final class NewMessagePaneController: ProgrammaticViewController {
     /// The title row's height.
     package static let titleRowHeight = NewMessageHeader.titleHeight
     /// The To row's height with one line of chips.
@@ -65,12 +65,7 @@ package final class NewMessagePaneController: NSViewController {
         field.photos = photos
         picker = PeoplePicker(field: field, people: people, server: server, style: .newMessage, photos: photos)
         picker.recent = recent
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The token field.

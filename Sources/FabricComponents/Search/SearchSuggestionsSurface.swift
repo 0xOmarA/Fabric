@@ -21,7 +21,7 @@ package struct SearchSuggestionsMaterial {
 }
 
 /// A single opaque sheet around the live editor, scrollable suggestions and pinned key hints (DESIGN C63).
-package final class SearchSuggestionsSurface: NSView {
+package final class SearchSuggestionsSurface: FlippedProgrammaticView {
     /// The reserved row for the native editor.
     package static let queryHeight: CGFloat = 48.5
     /// The fixed keyboard hints beneath the scroller.
@@ -96,14 +96,6 @@ package final class SearchSuggestionsSurface: NSView {
         plate.addSubview(queryRule)
         updateMaterial()
     }
-
-    /// The surface is composed with a document and footer in code.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The query, suggestions and footer are placed from the top down.
-    override package var isFlipped: Bool { true }
 
     /// Reflows the document and keeps the shadow path aligned when the window resizes.
     override package func setFrameSize(_ newSize: NSSize) {

@@ -25,7 +25,7 @@ nonisolated package enum TimelineJumpStatus: Sendable, Equatable {
 
 /// The view of a `TimelineJumpStatus`: its line, centred over the transcript, and Try Again under it when offered.
 @MainActor
-package final class TimelineJumpStatusView: NSView {
+package final class TimelineJumpStatusView: FlippedProgrammaticView {
     /// The line.
     package let label = NSTextField(wrappingLabelWithString: "")
     /// Try Again.
@@ -43,11 +43,6 @@ package final class TimelineJumpStatusView: NSView {
         addSubview(label)
         addSubview(retry)
         isHidden = true
-    }
-
-    /// Built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows `status`.
@@ -72,11 +67,6 @@ package final class TimelineJumpStatusView: NSView {
         let top = (bounds.height - total) / 2
         label.frame = NSRect(x: TranscriptOverlayMetrics.inset, y: top, width: width, height: labelHeight)
         retry.frame = NSRect(x: ((bounds.width - buttonSize.width) / 2).rounded(), y: top + labelHeight + TranscriptOverlayMetrics.gap, width: buttonSize.width, height: buttonSize.height)
-    }
-
-    /// Top-down, as the transcript lays out.
-    package override var isFlipped: Bool {
-        true
     }
 
     /// Only Try Again takes clicks; the rows under the line keep theirs and the transcript keeps scrolling.

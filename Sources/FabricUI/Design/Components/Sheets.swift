@@ -113,7 +113,7 @@ package enum FabricMenu {
 
 /// A sheet's header (C67): 24 pt padding, the title in 22 pt Bold leading, a 20 pt plain `xmark` cell at the top
 /// trailing corner that cancels as Escape does, and an optional body in 13 pt `metaText`.
-package final class SheetHeaderView: NSView {
+package final class SheetHeaderView: FlippedProgrammaticView {
     /// The title.
     package let titleLabel: NSTextField
     /// The body under it.
@@ -135,16 +135,6 @@ package final class SheetHeaderView: NSView {
             addSubview(view)
         }
         needsLayout = true
-    }
-
-    /// Headers are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// Lays out the title, the close cell and the body inside the 24 pt padding.
@@ -186,9 +176,6 @@ package final class SheetTabsView: AppKitSheetTabsView {
                 underline: FabricColor.resolved(underline, in: current).color)
         }
     }
-
-    /// The tab labels come from the form.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// A row of a content card (C67).
@@ -227,9 +214,6 @@ package final class ContentCardView: AppKitContentCardView {
             return (FabricColor.resolved(.cardBackground, in: current).color, FabricColor.resolved(.hairline, in: current).color)
         }
     }
-
-    /// Cards are built from the form's rows.
-    package required init?(coder: NSCoder) { nil }
 
     /// The view for one row.
     private static func view(for row: ContentCardRow, appearance: DesignAppearance) -> NSView {
@@ -302,9 +286,6 @@ package final class ToastView: AppKitToastView, PointerHoverable {
                    material: material, initialAppearance: appearance.appearance)
         pointerHover.install(on: self)
     }
-
-    /// The window creates the toast with its current display options.
-    package required init?(coder: NSCoder) { nil }
 
     /// How long a toast stays (C70: 2.5 s, paused while the pointer is over it).
     package static let onScreen: Duration = .milliseconds(2_500)

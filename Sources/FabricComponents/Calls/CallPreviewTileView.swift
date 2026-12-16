@@ -3,7 +3,7 @@ public import AppKit
 /// A [Call tile]: `callSelfView` (200 x 125 pt) with `selfViewRadius` and a 0.5 pt `callTileEdge`, aspect fill
 /// (3.25.4). The share preview carries the "Sharing Screen" capsule centred 6 pt inside its top edge: content, not
 /// glass, since it is status and holds no control (3.25.6).
-open class CallPreviewTileView: NSView {
+open class CallPreviewTileView: ProgrammaticView {
     /// The tile's size (2.5 `callSelfView`).
     package static var size: CGSize { CallWindowMetrics.tileSize }
 
@@ -49,11 +49,6 @@ open class CallPreviewTileView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         paint()
-    }
-
-    /// Tiles are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// The tile's name, also its tooltip on a camera tile: Slack names the person when the pointer rests on a tile

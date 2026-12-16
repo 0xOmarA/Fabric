@@ -14,7 +14,7 @@ nonisolated package enum ThreadCardReplyMetrics {
 }
 
 /// A thread-card row's heading, More link or reply slot. Message rows use the transcript's renderer.
-package final class ThreadCardRowFace: NSView {
+package final class ThreadCardRowFace: ProgrammaticView {
     /// The heading's room name.
     private let title = NSTextField(labelWithString: "")
     /// The heading's participants.
@@ -107,9 +107,6 @@ package final class ThreadCardRowFace: NSView {
         rest.isHidden = true
         addSubview(rest)
     }
-
-    /// Card rows are configured by their current virtualized part.
-    package required init?(coder: NSCoder) { nil }
 
     /// The host and its inner layout measure from the same edge.
     override package var isFlipped: Bool { usesFlippedCoordinates }

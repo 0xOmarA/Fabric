@@ -13,7 +13,7 @@ nonisolated package enum InlineCopyConfirmationMetrics {
 }
 
 /// A small copy confirmation with no pointer target or keyboard action.
-open class InlineCopyConfirmation: NSView {
+open class InlineCopyConfirmation: ProgrammaticView {
     /// The decorative confirmation text; the host posts the spoken announcement.
     private let label: NSTextField
     /// Places the inside edge on the capsule.
@@ -37,9 +37,6 @@ open class InlineCopyConfirmation: NSView {
         label.cell?.setAccessibilityElement(false)
         setAccessibilityElement(false)
     }
-
-    /// The label and colors are supplied in code.
-    public required init?(coder: NSCoder) { nil }
 
     /// Fits the words with the C70 confirmation's measured padding.
     override public var fittingSize: CGSize {

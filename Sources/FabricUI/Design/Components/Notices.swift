@@ -152,11 +152,6 @@ package final class BannerCardView: NoticeCardView {
 
     /// The close symbol's measured point size.
     private static let closeGlyphSize: CGFloat = 11
-
-    /// This adapter requires a resolved account or Settings card.
-    package required init?(coder: NSCoder) {
-        nil
-    }
 }
 
 /// Sets `label`'s text to `role`'s dynamic colour at `appearance`'s contrast over its whole length, keeping its fonts and
@@ -215,9 +210,6 @@ package final class LocalNoticeBandView: LocalNoticeBand {
                     edge: appearance.isHighContrast ? FabricColor.resolved(.hairline, in: appearance).color : nil)
             })
     }
-
-    /// Bands need the resolved notice and current palette.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// What a C47 band notices, with what its label line needs.

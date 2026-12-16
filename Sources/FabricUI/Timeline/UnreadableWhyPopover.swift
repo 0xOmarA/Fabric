@@ -1,5 +1,5 @@
-internal import FabricComponents
-package import AppKit
+package import FabricComponents
+internal import AppKit
 package import FabricPresentation
 internal import FabricStrings
 
@@ -39,7 +39,7 @@ nonisolated package struct UnreadableWhy: Sendable, Equatable {
 }
 
 /// Connects the explanation and its remedy controls to the message and popover.
-package final class UnreadableWhyController: NSViewController {
+package final class UnreadableWhyController: ProgrammaticViewController {
     /// What it shows.
     package let why: UnreadableWhy
     /// Runs the fix pressed (its sheet opens over the window).
@@ -51,12 +51,7 @@ package final class UnreadableWhyController: NSViewController {
     package init(_ why: UnreadableWhy, onFix: @escaping (UnreadableFix) -> Void) {
         self.why = why
         self.onFix = onFix
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The sentence over the fix.

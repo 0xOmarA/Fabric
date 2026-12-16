@@ -1,3 +1,4 @@
+internal import FabricComponents
 internal import AppKit
 package import FabricPlatform
 
@@ -6,7 +7,7 @@ package import FabricPlatform
 /// keeps, and whether the bar shows. A real-window check reads it when a message under a resting real pointer shows no
 /// bar, or the bar stays after the pointer left (V2N-23, K27), to say which of these stuck. It draws nothing and takes
 /// no click.
-final class TranscriptHoverProbe: NSView, SuiteDrawnRow {
+final class TranscriptHoverProbe: ProgrammaticView, SuiteDrawnRow {
     /// The transcript whose hover the probe reads.
     weak var timeline: TimelineViewController?
 
@@ -55,10 +56,5 @@ final class TranscriptHoverProbe: NSView, SuiteDrawnRow {
     override init(frame: NSRect) {
         super.init(frame: frame)
         setAccessibilityElement(false)
-    }
-
-    /// Built in code only.
-    required init?(coder: NSCoder) {
-        nil
     }
 }

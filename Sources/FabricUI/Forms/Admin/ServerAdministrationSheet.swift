@@ -175,11 +175,6 @@ package final class ServerAdministrationSheet: FormSheetController {
         hostWindow?.sheetParent?.contentLayoutRect.height ?? initialParentHeight
     }
 
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Shows the sheet.
     override package func viewDidLoad() {
         super.viewDidLoad()

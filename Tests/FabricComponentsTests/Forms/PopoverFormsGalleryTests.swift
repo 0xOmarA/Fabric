@@ -208,7 +208,7 @@ struct PopoverFormsGalleryTests {
     }
 
     /// The temporary layer that supplies fixture content to the real menu renderer.
-    private final class MenuFace: NSView {
+    private final class MenuFace: FlippedProgrammaticView {
         /// Measured rows in reading order.
         let frames: [CGRect]
 
@@ -221,12 +221,6 @@ struct PopoverFormsGalleryTests {
             super.init(frame: .zero)
             AppKitMenuCardSurface.install(on: self)
         }
-
-        /// The gallery supplies the current measured rows.
-        required init?(coder: NSCoder) { nil }
-
-        /// A menu starts with its primary action at the top.
-        override var isFlipped: Bool { true }
 
         /// Full measured size before the toolbar bounds are applied.
         var natural: CGSize { CGSize(width: AppKitMenuCardSurface.width, height: (frames.last?.maxY ?? 0) + AppKitMenuCardSurface.padding) }

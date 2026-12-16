@@ -50,7 +50,7 @@ struct MessageBodyTypographyGalleryTests {
     }
 
     /// Paints the laid-out rows in a transcript-colored canvas.
-    private final class Sample: NSView {
+    private final class Sample: FlippedProgrammaticView {
         /// Rows arrive with their own native baseline offsets and measured heights.
         let rows: [PreparedText]
         /// Keeps the sample's prepared rows as supplied.
@@ -58,12 +58,6 @@ struct MessageBodyTypographyGalleryTests {
             self.rows = rows
             super.init(frame: .zero)
         }
-
-        /// The gallery builds the sample in code.
-        required init?(coder: NSCoder) { nil }
-
-        /// Prepared text starts at the top of the column.
-        override var isFlipped: Bool { true }
 
         /// The production component paints each prepared line at its own baseline.
         override func draw(_ dirtyRect: CGRect) {

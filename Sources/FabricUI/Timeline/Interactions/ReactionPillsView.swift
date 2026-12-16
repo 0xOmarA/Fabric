@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricPlatform
 package import FabricPresentation
 internal import FabricStrings
@@ -13,7 +13,7 @@ package import Foundation
 /// `ownReactionEdge` outline (the Differentiate Without Color cue); a pill whose only change in flight is the account's
 /// draws at 60 percent. A pill is a button only where the gating allows (`ReactionGating.pillIsButton`); otherwise it is
 /// display.
-package final class ReactionPillsView: NSView {
+package final class ReactionPillsView: FlippedProgrammaticView {
     /// Where a chosen pill's key goes.
     package var onToggle: (String) -> Void = { _ in }
     /// Where the Add Reaction pill's press goes, with the pill to anchor the picker to.
@@ -55,16 +55,6 @@ package final class ReactionPillsView: NSView {
     package init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Pills are framed from the top.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The keys shown, in order (tests read them back).

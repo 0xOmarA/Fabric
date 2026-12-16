@@ -1,6 +1,6 @@
 package import AppKit
 internal import FabricCore
-internal import FabricComponents
+package import FabricComponents
 internal import FabricPlatform
 internal import FabricPresentation
 internal import FabricStrings
@@ -675,7 +675,7 @@ package enum MenuCardLayout {
 
 /// The card's view: draws the rows of its menu and handles the pointer and the keyboard.
 @MainActor
-package final class MenuCardView: NSView {
+package final class MenuCardView: FlippedProgrammaticView {
     /// The menu shown.
     package private(set) var cardMenu: NSMenu
     /// While a submenu shows in this card's place (no room beside it): the menu it replaced, the row it opened from, and
@@ -757,16 +757,6 @@ package final class MenuCardView: NSView {
     /// The highlighted row's band: Slack's menu card's, or a select list's.
     package var highlightRole: ColourRole = .menuCardHighlight {
         didSet { needsDisplay = true }
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool {
-        true
     }
 
     /// The card's size within `bounds`: its own where it fits, else as tall as `bounds` allows with the list's visible

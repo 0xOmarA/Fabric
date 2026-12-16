@@ -66,7 +66,7 @@ package struct FloatingCardPaint {
 }
 
 /// The C30 card owns the surface, mask and decoration above its mounted content.
-open class FloatingCardSurface: NSView {
+open class FloatingCardSurface: ProgrammaticView {
     /// The opaque surface that clips the card's native child views.
     package let contentView: NSView
     /// The tight and soft shadows behind the card.
@@ -117,9 +117,6 @@ open class FloatingCardSurface: NSView {
         overlay.layer?.addSublayer(seam)
         overlay.layer?.addSublayer(edge)
     }
-
-    /// A card needs its placement and palette.
-    public required init?(coder: NSCoder) { nil }
 
     /// The content and overlaid decoration keep one frame.
     override open func layout() {

@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The full explanation for an unreadable message and the available ways to recover its keys.
-package final class MessageExplanationView: NSView {
+package final class MessageExplanationView: ProgrammaticView {
     /// The C66 explanation card's full width.
     private static let cardWidth: CGFloat = 280
     /// The C66 sentence and controls' inset on every edge.
@@ -47,7 +47,4 @@ package final class MessageExplanationView: NSView {
         }
         NSLayoutConstraint.activate(constraints)
     }
-
-    /// The explanation is built in code.
-    package required init?(coder: NSCoder) { nil }
 }

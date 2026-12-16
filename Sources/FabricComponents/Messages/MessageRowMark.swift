@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The C40 leading marks for message selection, a jump or the open thread, and the matching focus ring.
-package final class MessageRowMark: NSView {
+package final class MessageRowMark: ProgrammaticView {
     /// The three authored mark shapes.
     package enum Role {
         /// A two-point keyboard selection stripe.
@@ -48,9 +48,6 @@ package final class MessageRowMark: NSView {
             layer?.addSublayer(halo)
         }
     }
-
-    /// Views are assembled in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// No stripe or outline takes a click from the message it marks.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }

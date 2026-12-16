@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The C64 hairline that separates two filter groups sharing the same line.
-open class SearchFilterDividerView: NSView {
+open class SearchFilterDividerView: ProgrammaticView {
     /// The line's measured point width.
     package let stroke: CGFloat
     /// Resolves the ink for the active appearance.
@@ -14,9 +14,6 @@ open class SearchFilterDividerView: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
-
-    /// The divider's owner supplies the measured ink and width.
-    public required init?(coder: NSCoder) { nil }
 
     /// A row break already separates the groups, so only inline neighbours get a divider.
     package func fits(after left: CGFloat, before nextWidth: CGFloat, gap: CGFloat, lineEnd: CGFloat) -> Bool {

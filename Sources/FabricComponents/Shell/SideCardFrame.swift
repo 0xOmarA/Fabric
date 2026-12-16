@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The right-hand card's shared view frame (DESIGN 3.3.3, C30): a header, fixed body, and optional footer.
-package final class SideCardFrame: NSView {
+package final class SideCardFrame: FlippedProgrammaticView {
     /// The card's content remains mounted while headers and footers change.
     private let content: NSView
     /// The ordinary title and close header supplied by the shell.
@@ -30,14 +30,6 @@ package final class SideCardFrame: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
-
-    /// The frame is composed in code with its host's body and header.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The header starts at the visual top.
-    override package var isFlipped: Bool { true }
 
     /// The live slots reflow as the split divider changes the card's size.
     override package func setFrameSize(_ newSize: NSSize) {
@@ -81,7 +73,7 @@ package final class SideCardFrame: NSView {
 
 extension SideCardFrame {
     /// The shared title and close row at the head of a right card.
-    package final class Header: NSView {
+    package final class Header: FlippedProgrammaticView {
         /// The caption shown by the card and spoken for its group.
         package private(set) var title = ""
         /// Called when the native close control is pressed.
@@ -137,12 +129,6 @@ extension SideCardFrame {
             addSubview(close)
             refreshColours()
         }
-
-        /// Headers are assembled with a live native control.
-        package required init?(coder: NSCoder) { nil }
-
-        /// Top-down coordinates shared with the card.
-        override package var isFlipped: Bool { true }
 
         /// Updates the title and the corresponding accessible name.
         package func show(title: String) {

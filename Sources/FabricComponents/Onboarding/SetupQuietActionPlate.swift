@@ -19,7 +19,7 @@ nonisolated package enum SetupQuietActionMetrics {
 }
 
 /// The non-accessible ink under a native setup Back or Skip action.
-package final class SetupQuietActionPlate: NSView {
+package final class SetupQuietActionPlate: ProgrammaticView {
     /// The native role colour at hover or press, or clear at rest.
     package var fill: NSColor? {
         didSet {
@@ -34,9 +34,6 @@ package final class SetupQuietActionPlate: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
-
-    /// Plates are built in code only.
-    package required init?(coder: NSCoder) { nil }
 
     /// The native button covering this plate answers pointer reach.
     override package func hitTest(_ point: NSPoint) -> NSView? { nil }

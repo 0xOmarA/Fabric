@@ -45,7 +45,7 @@ nonisolated package enum ProfilePopoverMetrics {
 }
 
 /// A profile preview with a portrait, selectable identity, optional details and gated actions.
-open class ProfilePopover: NSView {
+open class ProfilePopover: FlippedProgrammaticView {
     /// The fitted status or local time, next to its decorative symbol.
     package struct Detail {
         /// The selectable detail text.
@@ -106,12 +106,6 @@ open class ProfilePopover: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
-
-    /// Preview cards are supplied with their content in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// The card reads downward.
-    override public var isFlipped: Bool { true }
 
     /// The identity's top, under the banner when there is one.
     private var identityTop: CGFloat { bannerLabel == nil ? 0 : Metrics.bannerHeight }

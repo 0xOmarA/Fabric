@@ -2,7 +2,7 @@ import AppKit
 
 /// Slack's select split button: the page checkbox and a chevron for the select menu in one outlined box, a 1 pt rule
 /// between them.
-final class ActivitySelectSplit: NSView {
+final class ActivitySelectSplit: FlippedProgrammaticView {
     /// Checks or unchecks the page.
     var onCheck: () -> Void = {}
     /// Opens the select menu under the box.
@@ -44,10 +44,6 @@ final class ActivitySelectSplit: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
-
-    required init?(coder: NSCoder) { nil }
-
-    override var isFlipped: Bool { true }
 
     /// Updates colours and the two parts' names.
     func show(style: ActivityFeedStyle, checkLabel: String, menuLabel: String) {
@@ -153,7 +149,7 @@ private nonisolated final class PressElement: NSAccessibilityElement {
 }
 
 /// Slack's Detailed / Dense toggle: two 30 pt glyph buttons on a rounded track, the chosen one on a raised outlined half.
-final class ActivityDensityToggle: NSView {
+final class ActivityDensityToggle: FlippedProgrammaticView {
     /// The detailed layout's button.
     let detailed: IconButtonView
     /// The dense layout's button.
@@ -176,10 +172,6 @@ final class ActivityDensityToggle: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
-
-    required init?(coder: NSCoder) { nil }
-
-    override var isFlipped: Bool { true }
 
     func show(style: ActivityFeedStyle, label: String) {
         self.style = style

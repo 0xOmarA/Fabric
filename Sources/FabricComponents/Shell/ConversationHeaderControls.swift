@@ -58,7 +58,7 @@ package struct HeaderBadgeMaterial {
 /// `headerButtonEdge` edge inside its bounds at `cornerRadius` and nothing inside it, so the card's own colour shows
 /// through (owner/02: the huddle button's interior is the background's #1A1E24 inside a #2F3234 edge); `rowHover`
 /// fills it while the pointer is over it. Its content view fills it.
-open class HeaderButtonOutline: NSView {
+open class HeaderButtonOutline: FlippedProgrammaticView {
     /// The corner radius of the edge and the hover fill.
     package private(set) var cornerRadius: CGFloat = HeaderControlMetrics.boxRadius {
         didSet { needsDisplay = true }
@@ -103,19 +103,11 @@ open class HeaderButtonOutline: NSView {
         super.init(frame: .zero)
     }
 
-    /// Boxes are built in code.
-    public required init?(coder: NSCoder) { nil }
-
     /// Puts `view` in the box, filling it as the box resizes.
     private func fill(_ view: NSView) {
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
         addSubview(view)
-    }
-
-    /// Top-left coordinates, as the header's.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// The hover fill and the edge, in the box's appearance.
@@ -196,7 +188,7 @@ open class HeaderFocusControl: ActionButtonView {
 
 /// The "Not encrypted" badge (C35): a 20 pt capsule in `notEncryptedBadge` with `shield.slash` and the words, and under
 /// Increase Contrast a 1 pt `notEncryptedBadgeEdge` inside its outline (3.7.4). Not a button; it never truncates.
-package final class HeaderPrivacyBadge: NSView {
+package final class HeaderPrivacyBadge: ProgrammaticView {
     /// Resolves fill, ink and the optional high-contrast edge.
     package var material: @MainActor (NSAppearance) -> HeaderBadgeMaterial {
         didSet { needsDisplay = true }
@@ -225,11 +217,6 @@ package final class HeaderPrivacyBadge: NSView {
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(title)
         toolTip = hint
-    }
-
-    /// Badges are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Whether a click on the badge goes to the control under it: the conversation header's title, which the badge

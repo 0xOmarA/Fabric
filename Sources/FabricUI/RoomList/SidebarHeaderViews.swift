@@ -442,7 +442,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
 
 /// A section heading's icon at rest: a Slack glyph at its 0.8 scale (`SlackGlyph.sectionIconScale`) in the name's
 /// colour, nothing for a section without one.
-final class SectionIconView: NSView {
+final class SectionIconView: FlippedProgrammaticView {
     /// The glyph, nil for a section without an icon.
     var glyph: SlackGlyph? {
         didSet { if glyph != oldValue { needsDisplay = true } }
@@ -464,16 +464,6 @@ final class SectionIconView: NSView {
     init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates, as the glyphs are drawn.
-    override var isFlipped: Bool {
-        true
     }
 
     /// Clicks reach the header.
@@ -524,7 +514,7 @@ extension SidebarSectionID {
 /// apart, 8 pt from the trailing edge, centred on the name row, with `listHover` fills on hover: Filter is Slack's gear,
 /// which opens the Filter and sort card where Slack finds unread conversations, and New Message its compose glyph.
 /// While a filter is on, the gear draws in `listTextUnread` and its tooltip and label name the filter.
-package final class ListHeaderView: NSView {
+package final class ListHeaderView: FlippedProgrammaticView {
     /// Text, compose and the Unread switch follow the pane's scoped colors.
     package var sidebarPalette = SidebarPalette.workspace {
         didSet {
@@ -609,16 +599,6 @@ package final class ListHeaderView: NSView {
         newMessage.slackTooltip = SlackTooltip(L10n.tooltipNewMessage())
         newMessage.setVoiceOverLabel(L10n.tooltipNewMessage())
         restyle()
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Subviews are framed from the top.
-    package override var isFlipped: Bool {
-        true
     }
 
     /// The header's height: 66 pt with a space's topic on a second line, 50 pt without (the DMs view's Unread switch
@@ -823,7 +803,7 @@ package enum ListHeaderKind: Equatable {
 /// The list header's scope name and chevron (C32): one button with 4 pt of padding, a `listHover` fill on hover
 /// (radius 6), that opens the scope's menu below itself: the account menu in the whole account (Slack's workspace menu),
 /// the space menu in a space.
-package final class ListScopeButton: NSView, PointerHoverable {
+package final class ListScopeButton: FlippedProgrammaticView, PointerHoverable {
     var sidebarPalette = SidebarPalette.workspace {
         didSet { if sidebarPalette != oldValue { needsDisplay = true } }
     }
@@ -853,11 +833,6 @@ package final class ListScopeButton: NSView, PointerHoverable {
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.menuButton)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The hover fill lives on the layer.
@@ -928,11 +903,6 @@ package final class ListScopeButton: NSView, PointerHoverable {
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
         pointerHover.install(on: self)
-    }
-
-    /// The header lays it out with its name.
-    package override var isFlipped: Bool {
-        true
     }
 }
 

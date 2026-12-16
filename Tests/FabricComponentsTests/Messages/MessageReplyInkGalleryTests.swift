@@ -55,7 +55,7 @@ struct MessageReplyInkGalleryTests {
     }
 
     /// Mounts the actual quote painter in a flipped native gallery face.
-    private final class QuoteSample: NSView {
+    private final class QuoteSample: FlippedProgrammaticView {
         /// The quoted words and paints.
         private let quote: MessageReplyInk.Quote
         /// The fixture's writing direction.
@@ -67,12 +67,6 @@ struct MessageReplyInkGalleryTests {
             self.direction = direction
             super.init(frame: .zero)
         }
-
-        /// Views are assembled in code.
-        required init?(coder: NSCoder) { nil }
-
-        /// Rows draw from the top-leading corner.
-        override var isFlipped: Bool { true }
 
         /// Paints from the current measured bounds.
         override func draw(_ dirtyRect: CGRect) { quote.draw(in: bounds, direction: direction) }

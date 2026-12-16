@@ -68,7 +68,7 @@ extension WindowFieldSurface {
     }
 
     /// The scroll region under the rail tabs. The clipped tiles fade into the same field they occupy.
-    package final class RailViewport: NSView {
+    package final class RailViewport: FlippedProgrammaticView {
         /// The hosted scroll region, if a column is available.
         package private(set) var region: NSView?
         /// The field at the region's leading scroll edge.
@@ -95,12 +95,6 @@ extension WindowFieldSurface {
                 addSubview(fade)
             }
         }
-
-        /// The rail supplies its scroll region in code.
-        package required init?(coder: NSCoder) { nil }
-
-        /// Coordinates follow the top-down window field.
-        override package var isFlipped: Bool { true }
 
         /// Connects both fades to the field's existing live paint.
         package func useField(_ field: NSView, paint: @escaping (CGContext, CGRect) -> Void) {
@@ -163,7 +157,7 @@ extension WindowFieldSurface {
     }
 
     /// The field faded into the clip at one scroll edge.
-    package final class EdgeFade: NSView {
+    package final class EdgeFade: FlippedProgrammaticView {
         /// Which end is backed by the full field.
         nonisolated package enum Edge: Equatable, Sendable {
             /// Full field at the top, clear below.
@@ -187,12 +181,6 @@ extension WindowFieldSurface {
             layerContentsRedrawPolicy = .onSetNeedsDisplay
             setAccessibilityElement(false)
         }
-
-        /// The rail creates its overlays in code.
-        package required init?(coder: NSCoder) { nil }
-
-        /// Uses the window field's coordinate direction.
-        override package var isFlipped: Bool { true }
 
         /// Passes clicks through to the clipped tiles.
         override package func hitTest(_ point: NSPoint) -> NSView? { nil }

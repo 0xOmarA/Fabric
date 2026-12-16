@@ -182,9 +182,6 @@ package final class PersonChipView: RecipientTokenView {
         }
     }
 
-    /// Chips are never decoded from archives.
-    package required init?(coder: NSCoder) { nil }
-
     /// Shows the person's picture in place of the default avatar.
     package func showPhoto(_ image: CGImage) {
         avatar?.show(.photo(image))
@@ -196,7 +193,7 @@ package final class PersonChipView: RecipientTokenView {
 /// wrapping lines, 4 pt apart and 2 pt between lines, and ends with the field for the text being typed. Backspace at
 /// the start of the typed text selects the last chip and a second Backspace removes it; ↑ and ↓ move the suggestion
 /// highlight and Return or Tab adds the highlighted person.
-package final class PeopleTokenField: NSView, NSTextFieldDelegate {
+package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelegate {
     /// The chips, in order.
     package private(set) var tokens: [PersonToken] = []
     /// The text being typed: a field that takes a value set through Accessibility as an edit, into the field editor
@@ -257,16 +254,6 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         input.setVoiceOverLabel(placeholder)
         addSubview(input)
         applyPlaceholder()
-    }
-
-    /// Fields are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// Lets the picker apply its search's state first.
@@ -559,11 +546,6 @@ package final class PeopleFieldBox: RecipientFieldChrome {
         tokens.onEditing = { [weak self] editing in self?.showEditingLook(editing) }
     }
 
-    /// Boxes are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Draws the box as being edited (the `link` edge in its halo) while no suggestions show under it.
     package func showEditingLook(_ editing: Bool) {
         isEditing = editing
@@ -646,11 +628,6 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
                 self?.highlight(row)
             }
         }
-    }
-
-    /// Panels are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     override package func updateTrackingAreas() {
@@ -821,7 +798,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
 
 /// One 32 pt suggestion row: a button VoiceOver reads as the person's name and user ID, chosen by a click or an
 /// Accessibility press.
-package final class SuggestionRowView: NSView {
+package final class SuggestionRowView: ProgrammaticView {
     /// The avatar's side.
     static let avatarSide = CompactListRowVariant.pictureSide
     /// Called on a click or a press.
@@ -900,11 +877,6 @@ package final class SuggestionRowView: NSView {
 
     override package func hitTest(_ point: NSPoint) -> NSView? {
         super.hitTest(point) == nil ? nil : self
-    }
-
-    /// Rows are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows the person's picture in place of the default avatar.

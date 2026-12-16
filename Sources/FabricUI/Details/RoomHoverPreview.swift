@@ -1,9 +1,9 @@
-package import AppKit
-internal import FabricComponents
+internal import AppKit
+package import FabricComponents
 internal import FabricStrings
 
 /// A compact room preview over a transcript link, using only details the account already has.
-package final class RoomHoverPreviewController: NSViewController {
+package final class RoomHoverPreviewController: ProgrammaticViewController {
     private let name: String
     private let members: Int?
     private let lastActivity: String?
@@ -14,10 +14,8 @@ package final class RoomHoverPreviewController: NSViewController {
         self.members = members
         self.lastActivity = lastActivity
         self.open = open
-        super.init(nibName: nil, bundle: nil)
+        super.init()
     }
-
-    package required init?(coder: NSCoder) { nil }
 
     override package func loadView() {
         let title = line(name, icon: .number, font: FabricFont.font(size: 16, weight: .semibold, design: .standard), ink: .bodyText)

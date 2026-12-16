@@ -180,7 +180,7 @@ nonisolated enum ForwardModalLayout {
 
 /// The modal's card: the heading, the scrolling search field, comment box and message, and the buttons.
 @MainActor
-package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
+package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextFieldDelegate {
     /// The conversations offered.
     package let recipients: [ForwardRecipient]
     /// The message forwarded.
@@ -308,12 +308,6 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
         setAccessibilityLabel(title)
         setAccessibilityModal(true)
     }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool { true }
 
     /// The heading: Slack's private wording for a direct or invite-only conversation.
     package var title: String {
@@ -528,14 +522,11 @@ package final class ForwardRecipientBox: RecipientFieldChrome {
             haloInk: { FabricColor.color(.link).withAlphaComponent(SlackFocus.haloOpacity) })
         translatesAutoresizingMaskIntoConstraints = true
     }
-
-    /// Boxes are built in code only.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The inside of the search field's box: the chosen conversation's chip, then the text being typed.
 @MainActor
-package final class ForwardRecipientInput: NSView {
+package final class ForwardRecipientInput: FlippedProgrammaticView {
     /// The text being typed.
     package let field = NSTextField(string: "")
     /// The chosen conversation's chip.
@@ -559,12 +550,6 @@ package final class ForwardRecipientInput: NSView {
         showPlaceholder(true)
         addSubview(field)
     }
-
-    /// Inputs are built in code only.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool { true }
 
     /// Shows Slack's placeholder while no conversation is chosen.
     private func showPlaceholder(_ shown: Bool) {
@@ -641,9 +626,6 @@ package final class ForwardRecipientChip: RecipientTokenView {
         }
         translatesAutoresizingMaskIntoConstraints = true
     }
-
-    /// Chips are built in code only.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The results under the search field, as Slack's: the conversations the text finds, 32 pt rows each with its avatar
@@ -706,9 +688,6 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
             self?.displayRows()
         }
     }
-
-    /// Panels are built in code only.
-    package required init?(coder: NSCoder) { nil }
 
     /// A live inbox update can move a conversation to the top while its picker is open.
     /// Keep existing targets in place, update their details and append fresh matches.
@@ -816,7 +795,7 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
 /// One result: the conversation's avatar or glyph and its name in bold; highlighted, Slack's lighter fill and the
 /// "Enter" keycap at the trailing edge.
 @MainActor
-package final class ForwardRecipientRow: NSView {
+package final class ForwardRecipientRow: FlippedProgrammaticView {
     /// The conversation.
     package let recipient: ForwardRecipient
     /// The avatar or glyph.
@@ -874,12 +853,6 @@ package final class ForwardRecipientRow: NSView {
         setAccessibilityRole(.button)
         setAccessibilityLabel(title.string.replacingOccurrences(of: "\u{FFFC}", with: ""))
     }
-
-    /// Rows are built in code only.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool { true }
 
     /// The avatar of `recipient`'s person, or its room's # or lock, `side` wide; the glyph `glyph` points.
     static func face(of recipient: ForwardRecipient, side: CGFloat, glyph: CGFloat, avatars: (any RoomAvatarImages)?) -> NSView {
@@ -950,7 +923,7 @@ package final class ForwardRecipientRow: NSView {
 /// The comment box, Slack's: the message box's formatting bar along its top, the comment in the composer's own editor,
 /// and Aa, Emoji and Mention along its bottom, in a filled box whose edge turns `link` while the comment has the keyboard.
 @MainActor
-package final class ForwardCommentBox: NSView {
+package final class ForwardCommentBox: FlippedProgrammaticView {
     /// The composer the comment is written in.
     package let composer: ComposerController
     /// The app's formatting choice, which Aa shows or hides the bar of.
@@ -1044,12 +1017,6 @@ package final class ForwardCommentBox: NSView {
         }
         refresh()
     }
-
-    /// Boxes are built in code only.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool { true }
 
     /// The text's top: under the bar while it shows.
     private var textTop: CGFloat {
@@ -1169,7 +1136,7 @@ final class ForwardCommentHost: ComposerHost {
 /// The message's card, as Slack's: an edged card with the sender's avatar, name and time, where it was sent, and the
 /// body as the transcript draws it.
 @MainActor
-package final class ForwardPreviewCard: NSView {
+package final class ForwardPreviewCard: FlippedProgrammaticView {
     /// The body, as the transcript draws it; nil draws the message's words as one paragraph.
     package let body: ForwardPreviewBody?
     /// The words, when no body is given.
@@ -1259,12 +1226,6 @@ package final class ForwardPreviewCard: NSView {
         setAccessibilityLabel([subject.preview.sender, subject.preview.stamp, Self.spoken(subject.source), subject.preview.text].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
-    /// Cards are built in code only.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool { true }
-
     /// What VoiceOver reads of `source`: "Posted in" and the room's name, or "Direct Message".
     private static func spoken(_ source: ForwardSource) -> String {
         switch source {
@@ -1336,7 +1297,7 @@ package final class ForwardPreviewCard: NSView {
 /// only), its text column at the view's leading edge, measured and typeset with the transcript's own parts. It takes no
 /// click, hover or menu.
 @MainActor
-package final class ForwardPreviewBody: NSView, TimelineRowHandling {
+package final class ForwardPreviewBody: FlippedProgrammaticView, TimelineRowHandling {
     /// The row drawn.
     private let row = TimelineRowView()
     /// The message, as a continuation.
@@ -1380,12 +1341,6 @@ package final class ForwardPreviewBody: NSView, TimelineRowHandling {
         super.viewDidMoveToWindow()
         if unsafe window == nil { rows.media.releaseAll() } else { needsLayout = true }
     }
-
-    /// Bodies are built in code only.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool { true }
 
     /// The body takes no click: the card is a picture of the message.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }

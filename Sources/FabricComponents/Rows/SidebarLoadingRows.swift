@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The compact conversation placeholders used before startup and while the first sync fills the list.
-package final class SidebarLoadingRows: NSView {
+package final class SidebarLoadingRows: FlippedProgrammaticView {
     /// The eight compact rows in the loading state.
     private static let count = 8
     /// The fraction of the row's name column to reserve for each bar.
@@ -56,14 +56,8 @@ package final class SidebarLoadingRows: NSView {
         if let status = self.status { addSubview(status) }
     }
 
-    /// The surrounding window supplies the role and startup copy.
-    package required init?(coder: NSCoder) { nil }
-
     /// Only real rows receive mouse input.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    /// Uses the same top-to-bottom coordinates as the shared shape renderer.
-    package override var isFlipped: Bool { true }
 
     /// Preserves the header and reserves a footer line while the first rows load.
     package override func layout() {

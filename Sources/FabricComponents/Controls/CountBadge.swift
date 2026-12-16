@@ -121,7 +121,7 @@ package struct CountBadgeText {
 /// A passive count capsule or dot. The host owns count formatting and its row's full accessibility label.
 /// The badge keeps no key stop, hover, pressed or disabled state. The host passes colours for its row's selection.
 /// The one measured layout places both the glyph and the digits, and preserves the Settings optical baseline.
-open class CountBadgeView: NSView {
+open class CountBadgeView: ProgrammaticView {
     /// The space between the mention glyph's visible ink and the digits (DESIGN C29).
     package static let glyphGap: CGFloat = 1.5
 
@@ -154,11 +154,6 @@ open class CountBadgeView: NSView {
         addSubview(digitsLabel)
         updateAccessibility()
         isHidden = true
-    }
-
-    /// Badges are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// Replaces the mark's display data. A nil string and glyph hide the badge, except for the security dot and call invitation.

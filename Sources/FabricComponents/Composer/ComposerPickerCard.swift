@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The rounded in-window card used by a composer's grid picker.
-open class ComposerPickerCard: NSView {
+open class ComposerPickerCard: FlippedProgrammaticView {
     /// Sharpens the outside edge on the half-point grid.
     private static let inset: CGFloat = 0.5
     /// The card's corner radius.
@@ -29,12 +29,6 @@ open class ComposerPickerCard: NSView {
             layer?.addSublayer(ring)
         }
     }
-
-    /// Pickers install this card in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Lays out the picker's bands from the top.
-    override public var isFlipped: Bool { true }
 
     /// The card's rounded outline, which a picker's own bands clip to.
     public var outline: NSBezierPath {

@@ -61,7 +61,7 @@ package struct ButtonBackground: NSViewRepresentable {
 }
 
 /// The AppKit backing for the SwiftUI style. It draws no title and has no accessibility or pointer target.
-package final class ButtonBackgroundView: NSView {
+package final class ButtonBackgroundView: ProgrammaticView {
     /// The current measured role and palette.
     private var face: ButtonBackground?
     /// The translucent reached or pressed role above the resting plate.
@@ -74,11 +74,6 @@ package final class ButtonBackgroundView: NSView {
         stateOverlay.actions = ["bounds": NSNull(), "position": NSNull(), "backgroundColor": NSNull()]
         layer?.addSublayer(stateOverlay)
         setAccessibilityElement(false)
-    }
-
-    /// Backings are installed by the owning native button.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Applies the face of the current action without adding a hit target of its own.

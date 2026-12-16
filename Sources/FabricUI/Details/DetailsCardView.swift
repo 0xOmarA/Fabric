@@ -157,11 +157,6 @@ package final class DetailsCardView: DetailsSection {
         hover.install(on: self)
     }
 
-    /// Cards are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Resolves the section's roles and updates the hover after its rows are placed.
     override package func layout() {
         super.layout()
@@ -365,11 +360,6 @@ package final class DetailsRowView: DetailsRowFace {
             item.action = #selector(levelChosen(_:))
         }
         configureAccessibility()
-    }
-
-    /// Rows are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Refreshes an existing compact target without removing it from focus or the view tree.
@@ -978,7 +968,4 @@ package final class DetailsCopiedBubble: InlineCopyConfirmation {
                     FabricColor.resolved(.hairline, in: appearance).color)
         }
     }
-
-    /// Confirmations are built in code only.
-    package required init?(coder: NSCoder) { nil }
 }

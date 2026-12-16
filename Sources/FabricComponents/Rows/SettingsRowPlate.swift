@@ -231,7 +231,7 @@ private struct SettingsRowPlateBridge: NSViewRepresentable {
 }
 
 /// The Settings plate as an offscreen or SwiftUI native surface.
-package final class SettingsRowPlateView: NSView {
+package final class SettingsRowPlateView: ProgrammaticView {
     /// The measured placement.
     private var variant: SettingsRowPlate.Variant
     /// The selection, hover and keyboard state.
@@ -247,9 +247,6 @@ package final class SettingsRowPlateView: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
-
-    /// The host creates this decoration with its initial state.
-    package required init?(coder: NSCoder) { nil }
 
     /// Changes appearance or state without replacing the row.
     package func show(variant: SettingsRowPlate.Variant, state: SettingsRowPlate.State, palette: SettingsRowPlate.Palette) {

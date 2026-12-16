@@ -33,7 +33,7 @@ package final class RowLabel: NSTextField {
 /// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing toward the
 /// name for a collapsed section (right, or left in a right-to-left language), centred in a 10 pt square, in the section
 /// name's colour.
-package final class SectionCaretView: NSView {
+package final class SectionCaretView: FlippedProgrammaticView {
     /// The square the caret is centred in.
     nonisolated package static let side: CGFloat = 10
     /// Whether the caret points toward the name (a collapsed section); a new direction turns the caret at once, ending a
@@ -137,16 +137,6 @@ package final class SectionCaretView: NSView {
         setAccessibilityElement(false)
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    package override var isFlipped: Bool {
-        true
-    }
-
     /// Clicks reach the header.
     package override func hitTest(_ point: NSPoint) -> NSView? {
         nil
@@ -183,7 +173,7 @@ package final class SectionCaretView: NSView {
 
 /// A view that is one colour, drawn by its layer.
 @MainActor
-package final class SidebarDropLayerView: NSView {
+package final class SidebarDropLayerView: ProgrammaticView {
     /// The insertion rule's thickness between rows.
     private nonisolated static let ruleThickness: CGFloat = 2
 
@@ -203,11 +193,6 @@ package final class SidebarDropLayerView: NSView {
     package init() {
         super.init(frame: .zero)
         wantsLayer = true
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Never takes the pointer: the rows under it stay the drop's and the click's.

@@ -118,11 +118,6 @@ package final class TextStateView: ContentStateView {
             heading: titleLabel, details: [bodyLabel].compactMap { $0 }, actions: buttons)
     }
 
-    /// States are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The body measure used on this placement.
     package static let maximumWidth = ContentStateView.cardMeasure
     /// Minimum space for this state in a scrolling pane without a dedicated viewport.
@@ -145,11 +140,6 @@ package final class EmojiStateView: ContentStateView {
         emojiLabel = emojiField
         lineLabel = stateLabel(line, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 2)
         super.init(placement: .emojiCard, spokenText: line, illustration: emojiLabel, heading: lineLabel)
-    }
-
-    /// States are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The emoji's size.
@@ -208,11 +198,6 @@ package final class ListStateView: ContentStateView {
 
     /// The list state starts at the kit's sidebar inset.
     package static let inset = ContentStateView.sidebarInset
-
-    /// States require resolved data.
-    package required init?(coder: NSCoder) {
-        nil
-    }
 }
 
 /// The full-page state of C38, only for a locked account's conversation card and a store that cannot open [D33]:
@@ -317,11 +302,6 @@ package final class FullPageStateView: ContentStateView {
         super.init(
             placement: .blockingPage, spokenText: ([headline] + sentences).joined(separator: ", "), illustration: image,
             heading: headlineLabel, details: sentenceLabels, actions: [secondary, primary].compactMap { $0 })
-    }
-
-    /// States are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The sentence's widest measure.
@@ -480,11 +460,6 @@ package final class SkeletonView: SkeletonPlaceholderView {
         super.init(shapes: shapes.map { SkeletonPlaceholderShape(frame: $0.frame, radius: $0.radius) }, fade: fade.drawing, label: label, frame: frame) { native in
             FabricColor.resolved(surface.role, in: DesignAppearance(native, contrast: contrast)).color
         }
-    }
-
-    /// Skeletons are built from presentation data.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The drawn shape layers, in the same order as the supplied layout.

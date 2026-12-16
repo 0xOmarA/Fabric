@@ -103,7 +103,7 @@ package struct WindowFieldArtwork {
 }
 
 /// A static window field or list wash. Its host provides resolved artwork and owns window routing and display options.
-open class WindowFieldSurface: NSView {
+open class WindowFieldSurface: ProgrammaticView {
     /// Provides the latest palette and pane placement when AppKit requests a draw.
     package var artwork: (@MainActor () -> WindowFieldArtwork?)?
     /// The main window field is opaque and the sidebar uses the standard view contract.
@@ -138,11 +138,6 @@ open class WindowFieldSurface: NSView {
             }
         }
         return surface
-    }
-
-    /// Surfaces are installed in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// The main artwork uses top-left coordinates and Settings retains its native origin.

@@ -26,7 +26,7 @@ package struct StatusLineLook {
 }
 
 /// The sidebar's C36 status row and overflow disclosure. Both the parent and the drawing use the same arrangement.
-open class StatusLineView: NSView {
+open class StatusLineView: FlippedProgrammaticView {
     /// The measured placements, each with its own action alignment.
     package enum Placement {
         /// Sentence with at most one remedy in the sidebar or detail card.
@@ -159,11 +159,6 @@ open class StatusLineView: NSView {
         (glyph as? WaitingSpinner)?.setReducedMotion(reducesMotion())
     }
 
-    /// Rows require resolved data.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The dismiss action is available to VoiceOver even while the close glyph is visually quiet.
     override public func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         guard let dismissControl else {
@@ -208,11 +203,6 @@ open class StatusLineView: NSView {
     /// Ask the host to apply its policy for the dismissed fact.
     @objc private func dismissLine() {
         onDismiss()
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// The height and frames share the same wrap and action placement decisions at the proposed width.

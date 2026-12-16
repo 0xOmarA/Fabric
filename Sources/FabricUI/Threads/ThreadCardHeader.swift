@@ -100,11 +100,6 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         refreshColours()
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Gives VoiceOver the thread's room as the header's value.
     package func show(_ content: ThreadCardContent) {
         more.isHidden = false

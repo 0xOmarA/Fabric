@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The C47 transcript notice that places a private or verification notice in the message column.
-open class LocalNoticeBand: NSView {
+open class LocalNoticeBand: FlippedProgrammaticView {
     /// Resolved drawing roles for the current appearance.
     package struct Look {
         /// Background of the whole band.
@@ -102,12 +102,6 @@ open class LocalNoticeBand: NSView {
         tabular.addAttribute(.font, value: font, range: NSRange(location: 0, length: tabular.length))
         label.attributedStringValue = tabular
     }
-
-    /// The band is assembled from resolved content for each notice.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Positions run down from the top of the transcript band.
-    override public var isFlipped: Bool { true }
 
     /// Applies the same text and avatar columns across each state.
     override public func layout() {

@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The centered fallback text used when the shell has no ordinary content.
-package final class CenteredStatusLine: NSView {
+package final class CenteredStatusLine: ProgrammaticView {
     /// The two shell placements leave different amounts of room at the sides.
     package enum Region {
         /// The narrower sidebar uses 12 pt.
@@ -25,9 +25,6 @@ package final class CenteredStatusLine: NSView {
         addSubview(label)
         show(text)
     }
-
-    /// Lines are composed from their displayed message and appearance.
-    package required init?(coder: NSCoder) { nil }
 
     /// Shows a single spoken message or clears the slot while a separate page owns the presentation.
     package func show(_ text: String?) {

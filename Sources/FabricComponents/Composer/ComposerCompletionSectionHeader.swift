@@ -2,7 +2,7 @@ public import AppKit
 
 /// A section's label in the composer's completion list (C-424): Slack's list heading, 12 pt Semibold in the meta ink,
 /// 24 pt tall, its words at the rows' 16 pt inset so they line up with the titles below. VoiceOver reads it as text.
-open class ComposerCompletionSectionHeader: NSView {
+open class ComposerCompletionSectionHeader: FlippedProgrammaticView {
     /// The heading's height.
     package static let height: CGFloat = 24
     /// The heading's type size.
@@ -23,12 +23,6 @@ open class ComposerCompletionSectionHeader: NSView {
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(title)
     }
-
-    /// The list creates its headings in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Lays out from the top edge.
-    override public var isFlipped: Bool { true }
 
     /// The words sit at the rows' inset, centred in the heading's height.
     override public func layout() {

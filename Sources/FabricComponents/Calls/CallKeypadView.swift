@@ -18,7 +18,7 @@ package struct CallKeypadKey {
 }
 
 /// The 3.25.5 telephone keypad laid out in a native popover.
-package final class CallKeypadView: NSView {
+package final class CallKeypadView: ProgrammaticView {
     /// The keys and the native buttons that represent them.
     private let keys: [CallKeypadKey]
     /// The native buttons indexed by their glyph.
@@ -92,9 +92,6 @@ package final class CallKeypadView: NSView {
     private func paint() {
         layer?.backgroundColor = background(effectiveAppearance).cgColor
     }
-
-    /// The keypad requires its authorized actions.
-    package required init?(coder: NSCoder) { nil }
 
     /// The native button for this printed character.
     package func key(_ character: Character) -> NSButton? {

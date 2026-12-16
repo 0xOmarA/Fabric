@@ -307,11 +307,6 @@ package final class AvatarView: AvatarFace {
         update()
     }
 
-    /// Avatars are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Shows a prepared tile for a room, person, or placeholder.
     package func show(_ content: AvatarContent) {
         self.content = content
@@ -459,9 +454,6 @@ package final class MemberStackView: PortraitPileView {
         first.show(firstMember)
         second.show(secondMember)
     }
-
-    /// Stacks are never decoded from archives.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The count tile of compact rows (C28): a rounded square of the row's avatar size in `listTile` with its 1 pt edge,
@@ -487,9 +479,6 @@ package final class CountTileView: AvatarCountTile {
                 ink: FabricColor.resolved(.listText, in: design).color)
         }
     }
-
-    /// Tiles are never decoded from archives.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// The header's overlapping people, resolved to their individual avatar content.
@@ -507,9 +496,6 @@ package final class FacepileView: PortraitPileView {
         }
         super.init(faces: avatars, side: side, cutOutWidth: FabricMetric.cutOutWidth(side:))
     }
-
-    /// Facepiles are never decoded from archives.
-    package required init?(coder: NSCoder) { nil }
 }
 
 extension AvatarContent {

@@ -134,11 +134,6 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
         state.register(self)
     }
 
-    /// Fields are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     override package var wantsUpdateLayer: Bool { true }
 
     override package func draw(_ dirtyRect: CGRect) {
@@ -342,11 +337,6 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
         layer?.contentsFormat = .RGBA16Float
         artwork = { [weak self] in self?.washArtwork }
         state.register(self)
-    }
-
-    /// Washes are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     override package var wantsUpdateLayer: Bool { field != nil }

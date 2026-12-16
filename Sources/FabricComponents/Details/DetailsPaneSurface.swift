@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The details sheet and profile pane's card surface, with an optional tinted content area below the title.
-package final class DetailsPaneSurface: NSView {
+package final class DetailsPaneSurface: FlippedProgrammaticView {
     /// The optional tint under the header, below the child views.
     private let tint = CALayer()
     /// The provided view or pane arrangement runs before the surface resolves its appearance.
@@ -27,12 +27,6 @@ package final class DetailsPaneSurface: NSView {
         ring.zPosition = 10
         layer?.addSublayer(ring)
     }
-
-    /// The panel is supplied with its palette in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Titles start at the top.
-    override package var isFlipped: Bool { true }
 
     /// Updates the scoped background after layout decides which tab is visible.
     override package func layout() {

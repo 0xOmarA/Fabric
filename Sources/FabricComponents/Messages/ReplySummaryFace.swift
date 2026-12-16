@@ -86,7 +86,7 @@ private enum ReplySummaryFace {
 }
 
 /// Draws the reply summary and its hover overhang in the host's row coordinates (DESIGN C53 and C54).
-package final class ReplySummaryView: NSView {
+package final class ReplySummaryView: FlippedProgrammaticView {
     /// Resolves the current appearance's words and ink from the host.
     private let ink: (NSView?) -> ReplySummaryInk?
     /// The geometry shared by the drawing and the host's portrait placement.
@@ -109,17 +109,11 @@ package final class ReplySummaryView: NSView {
         setAccessibilityElement(false)
     }
 
-    /// Constructed in code by its caller.
-    package required init?(coder: NSCoder) { nil }
-
     /// Uses the measured geometry without taking a click or naming an extra AX element.
     package func show(_ layout: ReplySummaryLayout) {
         measured = layout
         needsDisplay = true
     }
-
-    /// The measured parts are in top-down row coordinates.
-    package override var isFlipped: Bool { true }
 
     /// The host owns the whole reply button, including its input and accessible action.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }

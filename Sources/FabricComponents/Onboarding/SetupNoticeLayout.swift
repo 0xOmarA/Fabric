@@ -105,7 +105,7 @@ package enum SetupNoticeLayout {
 /// The callout's plate (DESIGN 3.22.2), Slack's yellow note (gallery `02-desktop-onboarding/01`, measured at the capture's
 /// scale): `signInNoteFill`, radius 4, with a 20 pt wide, 10 pt tall pointer on its top edge 36 pt in from its leading
 /// edge, pointing up at the field it concerns. The view is the plate with the pointer's 10 pt above it.
-package final class SetupCalloutPlate: NSView {
+package final class SetupCalloutPlate: FlippedProgrammaticView {
     /// The pointer's height above the plate.
     static let pointerHeight = SetupPageMetrics.calloutPointerHeight
     /// The pointer's width at its base.
@@ -130,16 +130,6 @@ package final class SetupCalloutPlate: NSView {
     init(fill: @escaping (NSAppearance) -> NSColor) {
         self.fill = fill
         super.init(frame: .zero)
-    }
-
-    /// Plates are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-down coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The plate's rectangle, under the pointer.

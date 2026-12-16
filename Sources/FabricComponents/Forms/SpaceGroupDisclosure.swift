@@ -1,7 +1,7 @@
 public import AppKit
 
 /// A 28 pt disclosure that expands a group, responds to keyboard focus and uses the list's coordinated hover.
-open class SpaceGroupDisclosure: NSView {
+open class SpaceGroupDisclosure: ProgrammaticView {
     /// The group shown by the header.
     private let title: String
     /// Collapsed groups respond to Right Arrow, expanded groups respond to Left Arrow.
@@ -49,9 +49,6 @@ open class SpaceGroupDisclosure: NSView {
         updateAccessibility()
         addSubview(focusRing)
     }
-
-    /// Disclosure headers are built in code.
-    public required init?(coder: NSCoder) { nil }
 
     /// Exposes the current group state with its title.
     private func updateAccessibility() {

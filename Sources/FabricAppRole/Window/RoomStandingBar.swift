@@ -136,11 +136,6 @@ package final class RoomStandingBar: RoomStatusStrip, ComposerReplacementBar {
         })
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// What the pane shows below the timeline for `standing`: the composer while joined, not read yet, or for a
     /// standing the bar has nothing to say about; the bar otherwise.
     package static func content(of standing: RoomStanding, canForget: Bool = false, canCancelRequest: Bool = true) -> PaneStanding {

@@ -1,3 +1,4 @@
+package import FabricComponents
 package import AppKit
 internal import FabricPresentation
 internal import FabricStrings
@@ -18,7 +19,7 @@ internal import FabricStrings
 /// let body = ConversationDropView()
 /// body.dropSurface = composerSurface
 /// ```
-package class ConversationDropView: NSView {
+package class ConversationDropView: ProgrammaticView {
     /// The surface whose composer a drop goes to; its message box passes drags of files to this card.
     package weak var dropSurface: ComposerSurfaceView? {
         didSet {
@@ -39,11 +40,6 @@ package class ConversationDropView: NSView {
         dropHighlight.isHidden = true
         dropHighlight.autoresizingMask = [.width, .height]
         registerForDraggedTypes(Self.draggedTypes)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     // MARK: NSDraggingDestination

@@ -295,7 +295,4 @@ package final class SearchFilterDivider: SearchFilterDividerView {
             FabricColor.resolved(.searchCardEdge, in: DesignAppearance(appearance)).color
         }
     }
-
-    /// The page supplies the line's design roles.
-    package required init?(coder: NSCoder) { nil }
 }

@@ -155,7 +155,7 @@ struct MemberAndHeldListGalleryTests {
     }
 
     /// A focused roster row uses the same plate as the application binding.
-    private final class RosterStamp: NSView {
+    private final class RosterStamp: ProgrammaticView {
         /// The current appearance's ink supplies the gallery's focus fill.
         private let ink: NSColor
 
@@ -164,9 +164,6 @@ struct MemberAndHeldListGalleryTests {
             self.ink = ink
             super.init(frame: .zero)
         }
-
-        /// The gallery constructs the row from code.
-        required init?(coder: NSCoder) { nil }
 
         /// Draws the actual roster plate below the specimen's text.
         override func draw(_ dirtyRect: CGRect) {

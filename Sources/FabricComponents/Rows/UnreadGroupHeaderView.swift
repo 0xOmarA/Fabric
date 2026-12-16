@@ -4,7 +4,7 @@ package import AppKit
 /// conversation's mark and name, how many of its messages are unread, and Mark as read at the trailing edge. The caret
 /// and Mark as read are native buttons, so a click, the keyboard and VoiceOver reach them alike; the host supplies the
 /// words, the symbols, the ink and what each does.
-package final class UnreadGroupHeaderView: NSView {
+package final class UnreadGroupHeaderView: FlippedProgrammaticView {
     /// The header's height in the list.
     package static let height = UnreadGroupMetrics.headerHeight
 
@@ -58,12 +58,6 @@ package final class UnreadGroupHeaderView: NSView {
             addSubview(view)
         }
     }
-
-    /// Headers are built in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Top-left origin, as the list's rows.
-    override package var isFlipped: Bool { true }
 
     /// Caret, mark, name and count from the leading edge; Mark as read at the trailing edge, never covered by the name.
     override package func layout() {

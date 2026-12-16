@@ -28,7 +28,7 @@ package enum RoomSettingsRowContent {
 }
 
 /// A room's Settings row and the appearance it shares with its action; a row with an action lights and presses whole.
-package final class RoomSettingsRowView: NSView {
+package final class RoomSettingsRowView: ProgrammaticView {
     /// The link's own resting, hovered or held state.
     private var face = ButtonFaceState.rest
     /// Whether the pointer is over the row.
@@ -76,9 +76,6 @@ package final class RoomSettingsRowView: NSView {
             installNote(words)
         }
     }
-
-    /// Rows are built from the current room's display data.
-    required init?(coder: NSCoder) { nil }
 
     /// The button retains its native tracking while the renderer owns the row tint.
     private func observe(_ button: NSButton?) {

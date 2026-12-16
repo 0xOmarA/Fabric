@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricStrings
 package import FabricUI
 
@@ -9,7 +9,7 @@ package import FabricUI
 /// ```swift
 /// sidebar.show(SessionSidebarController(list: session.list))
 /// ```
-package final class SessionSidebarController: NSViewController {
+package final class SessionSidebarController: ProgrammaticViewController {
     /// The room list.
     package let list: RoomListViewController
     /// The view shown in the list's place (the Mentions list, DESIGN.md 3.5.6), or nil while the room list shows.
@@ -67,12 +67,7 @@ package final class SessionSidebarController: NSViewController {
     /// The pane's content over `list`.
     package init(list: RoomListViewController) {
         self.list = list
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The list over the wash: the table and its scroll view draw no background of their own, so the wash shows

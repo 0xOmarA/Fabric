@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 package import FabricComponents
 
 /// Carries out a banner's button: the app role opens the pane, asks for the permission or starts the sign-in
@@ -30,11 +30,6 @@ package final class HealthBannerView: NoticeCardSlot {
         self.actions = actions
         self.poster = poster
         super.init()
-    }
-
-    /// Hosts are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows `card`, or nothing; the same card again changes nothing (no second announcement).

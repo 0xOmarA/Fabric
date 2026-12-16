@@ -5,7 +5,7 @@ public import AppKit
 /// picture shows; a dark name pill at the bottom leading corner of a large tile; while the call still rings for the
 /// peer, Slack's invited look: a grey veil over the picture or avatar and the lilac paper plane badge flush in the top
 /// leading corner.
-open class CallParticipantTileView: NSView {
+open class CallParticipantTileView: ProgrammaticView {
     /// Whose tile it is.
     package enum Role: Equatable {
         /// This side.
@@ -101,11 +101,6 @@ open class CallParticipantTileView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         paint()
-    }
-
-    /// Tiles are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// No help: the tooltip names the person for the pointer, and VoiceOver reads the name once, as the tile's label, not

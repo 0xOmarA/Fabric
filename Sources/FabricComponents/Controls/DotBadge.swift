@@ -55,7 +55,7 @@ nonisolated package final class DotBadgeLayer: CAShapeLayer {
 }
 
 /// A decorative unread or invitation badge. Its row, rail tile, or tab announces what the mark means.
-open class DotBadgeView: NSView {
+open class DotBadgeView: ProgrammaticView {
     /// The measured diameter and render shape.
     private let diameter: CGFloat
     /// The disc or ring supplied by the badge role.
@@ -75,11 +75,6 @@ open class DotBadgeView: NSView {
         layer?.addSublayer(dot)
         setAccessibilityElement(false)
         applyLook()
-    }
-
-    /// Dot badges are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// The dot's outer measure, including any ring stroke.

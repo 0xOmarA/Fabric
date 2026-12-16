@@ -123,11 +123,6 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         }
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Follows keyboard traversal even before the choice emits an editing notification.
     override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

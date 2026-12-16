@@ -26,7 +26,7 @@ nonisolated package struct DetailsPendingInvite: Sendable, Hashable, Identifiabl
 }
 
 /// The pending invitation uses the Members portrait and secondary-line slots with an optional Revoke action.
-final class DetailsPendingInviteCell: NSView {
+final class DetailsPendingInviteCell: ProgrammaticView {
     /// The shared member identity and invitation action slots.
     private let face: DetailsMemberRowFace
     /// The invitation's stable local identity and visible facts.
@@ -68,9 +68,6 @@ final class DetailsPendingInviteCell: NSView {
         target.role = .staticText
         target.read = { [invite.name, status].joined(separator: ", ") }
     }
-
-    /// Rows are built around their current invitation.
-    required init?(coder: NSCoder) { nil }
 
     /// Shows the held operation with the same native action and row.
     func showRevoking(_ revoking: Bool) {

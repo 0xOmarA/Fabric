@@ -179,11 +179,6 @@ package final class FloatingCardView: FloatingCardSurface {
         }
     }
 
-    /// Cards are never decoded from archives.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Cancels the observation.
     isolated deinit {
         registration?.cancel()

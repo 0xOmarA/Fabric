@@ -48,7 +48,7 @@ package enum ManagedPackRead {
 /// let sheet = ManagePacksViewController(packs: rows, images: inlineImages)
 /// sheet.onRemove = { id, finished in ... }
 /// ```
-package final class ManagePacksViewController: NSViewController {
+package final class ManagePacksViewController: ProgrammaticViewController {
     /// The sheet's width.
     package static let width = ComposerPackManagement.width
     /// A row's height.
@@ -102,13 +102,8 @@ package final class ManagePacksViewController: NSViewController {
         self.images = images
         self.availableHeight = availableHeight
         self.readUnavailable = readUnavailable
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         title = L10n.managePacksTitle()
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The title, the sentence, the rows or the empty line, and Done.
@@ -249,7 +244,7 @@ package final class ManagePacksViewController: NSViewController {
 }
 
 /// One row of the packs sheet: the pack's 28 pt avatar (its image, else a monogram), its name and its room, and Remove.
-package final class ManagedPackRow: NSView {
+package final class ManagedPackRow: ProgrammaticView {
     /// The pack.
     package let pack: ManagedPack
     /// The pack's image, when it has one.
@@ -310,11 +305,6 @@ package final class ManagedPackRow: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("\(name.stringValue), \(room.stringValue)")
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Ends the avatar's subscription.

@@ -191,7 +191,7 @@ package struct TabStripColours {
 }
 
 /// A native tab group whose child controls own their names, values, focus and actions.
-package final class TabStripView: NSView {
+package final class TabStripView: ProgrammaticView {
     /// The live tab views keyed by the same IDs used for selection.
     private var tabs: [String: StripTabButton] = [:]
     /// The current available sections and chosen ID.
@@ -248,11 +248,6 @@ package final class TabStripView: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(true)
         setAccessibilityRole(.tabGroup)
-    }
-
-    /// Tab strips are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Updates tab content in place, keeping the active key stop for stable IDs.

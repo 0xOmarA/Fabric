@@ -1,7 +1,7 @@
 public import AppKit
 
 /// Fits the native recipient field inside the measured C69 face in room forms.
-open class RecipientFieldChrome: NSView {
+open class RecipientFieldChrome: FlippedProgrammaticView {
     /// The room forms put this much space before their token field.
     private static let leading: CGFloat = 6
     /// The trailing edge leaves room for the token's Remove action.
@@ -52,12 +52,6 @@ open class RecipientFieldChrome: NSView {
             input.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalInset),
         ])
     }
-
-    /// Forms assemble the component in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Matches the token field and its surrounding room form.
-    override public var isFlipped: Bool { true }
 
     /// Form stacks position the visible face, leaving room for its focus indicator.
     override public var alignmentRectInsets: NSEdgeInsets {

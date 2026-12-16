@@ -3,7 +3,7 @@ internal import FabricComponents
 internal import FabricStrings
 
 /// Slack's buttons over a hovered picture's top trailing corner: download and More, each on a dark rimmed plate.
-final class MediaHoverButtons: NSView {
+final class MediaHoverButtons: FlippedProgrammaticView {
     /// Slack's sizes and placement over the picture.
     enum Metrics {
         /// Each button's side.
@@ -50,14 +50,6 @@ final class MediaHoverButtons: NSView {
         }
         isHidden = true
     }
-
-    /// Built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The row's frames start at the top.
-    override var isFlipped: Bool { true }
 
     /// Places download first and More after it, in reading order.
     override func layout() {

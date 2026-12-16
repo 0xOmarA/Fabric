@@ -1,3 +1,4 @@
+package import FabricComponents
 package import AppKit
 
 /// The header of a page shown in the conversation card's place, as Slack's view header draws one with a title alone (its
@@ -5,7 +6,7 @@ package import AppKit
 /// 18 pt Black and Slack's body ink (`bodyText`), its words 18 pt in and its baseline 31.5 pt down, over the 1 pt
 /// `paneDivider` line along the bottom, which Slack draws as an inset shadow inside the 49 pt. VoiceOver reads the title
 /// as the page's heading.
-package final class PageHeaderView: NSView {
+package final class PageHeaderView: FlippedProgrammaticView {
     /// The header's height, its bottom line included.
     package static let height = PageHeaderMetrics.height
     /// The title's words from the leading edge: the conversation header's.
@@ -41,16 +42,6 @@ package final class PageHeaderView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(title)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates, as Slack states its places.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// The fill and the bottom line, in the current appearance.

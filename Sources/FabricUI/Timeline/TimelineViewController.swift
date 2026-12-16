@@ -24,7 +24,7 @@ internal import SwiftUI
 /// let timeline = TimelineViewController(environment: environment)
 /// timeline.show(TimelineModel(context: context, room: room, thread: .main))
 /// ```
-package final class TimelineViewController: NSViewController, FrameClient {
+package final class TimelineViewController: ProgrammaticViewController, FrameClient {
     /// The fraction of a screen from the window's ends at which history is asked for.
     package static let paginationDistance: CGFloat = 1.5
     /// The distance from the bottom within which the view counts as pinned to the live edge.
@@ -542,7 +542,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         tasks = ModelTasks(census: environment.census)
         jumpLoadingDelay = ModelTasks(census: environment.census)
         rowContext = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: environment.textLayout.mentionNames, locale: environment.locale)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         environment.publisher.observeAttendance { [weak self] _ in
             self?.readingChanged()
         }
@@ -556,11 +556,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Tells the shown model whether the person may be reading it, so its New line holds only then (R10).
     private func readingChanged() {
         model?.windowReading(mayBeRead)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Builds the scroll view, the table and the pill.

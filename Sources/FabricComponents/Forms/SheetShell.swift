@@ -278,7 +278,7 @@ private struct SheetNameMarker: NSViewRepresentable {
 }
 
 /// Names an attached SwiftUI sheet and keeps its window the size of the form as fields appear and go.
-package final class SheetNameView: NSView {
+package final class SheetNameView: ProgrammaticView {
     /// The name the window should announce.
     package var name: String {
         didSet { rename(from: oldValue) }
@@ -309,9 +309,6 @@ package final class SheetNameView: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
-
-    /// A marker is created by the sheet shell.
-    package required init?(coder: NSCoder) { nil }
 
     /// Gives a new host the current name before it presents the sheet.
     override package func viewWillMove(toWindow newWindow: NSWindow?) {

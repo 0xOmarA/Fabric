@@ -70,11 +70,6 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         frame.size.height = height
     }
 
-    /// Headers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The header's height in its current mode.
     package var height: CGFloat {
         switch mode {

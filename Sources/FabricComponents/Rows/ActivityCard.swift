@@ -231,7 +231,7 @@ package enum ActivityCard {
 }
 
 /// The plain field shared by the mentions list and the virtualized Threads tab.
-package final class ActivityCardField: NSView {
+package final class ActivityCardField: ProgrammaticView {
     /// The neutral background role for this appearance.
     private let fill: NSColor
 
@@ -240,9 +240,6 @@ package final class ActivityCardField: NSView {
         self.fill = fill
         super.init(frame: .zero)
     }
-
-    /// The caller supplies the field colour explicitly.
-    package required init?(coder: NSCoder) { nil }
 
     /// The field fills all dirty pixels.
     package override var isOpaque: Bool { true }
@@ -257,7 +254,7 @@ package final class ActivityCardField: NSView {
 }
 
 /// An activity card behind a single table row. Grouped rows use the same painter on their full viewport span.
-package final class ActivityCardSurface: NSView {
+package final class ActivityCardSurface: ProgrammaticView {
     /// The observer covering the visible card.
     private var tracking: NSTrackingArea?
     /// Whether the pointer is over the current row.
@@ -277,9 +274,6 @@ package final class ActivityCardSurface: NSView {
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
-
-    /// The parent supplies the active palette.
-    package required init?(coder: NSCoder) { nil }
 
     /// Updates selection and AppKit keyboard emphasis at once.
     package func showSelection(_ selected: Bool, emphasized: Bool) {

@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The compact group avatar and its opaque number chip, layered in AppKit view order.
-package final class GroupCountGlyph: NSView {
+package final class GroupCountGlyph: FlippedProgrammaticView {
     /// The portrait's share of the compact glyph's measured slot.
     private nonisolated static let portraitShare: CGFloat = 0.70
     /// The chip's share of the same slot.
@@ -42,12 +42,6 @@ package final class GroupCountGlyph: NSView {
         addSubview(digits, positioned: .above, relativeTo: chip)
         setAccessibilityElement(false)
     }
-
-    /// The supplied portrait and palette are composed by the caller.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Places the portrait at the top leading corner.
-    package override var isFlipped: Bool { true }
 
     /// The chip's physical frame and fill, including its overlap with the portrait.
     package var chipFrame: CGRect {

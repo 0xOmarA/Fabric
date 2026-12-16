@@ -32,7 +32,7 @@ package struct ControlHoverRegion: NSViewRepresentable {
 }
 
 /// The passive AppKit tracking overlay for a native or hosted control.
-package final class ControlHoverView: NSView {
+package final class ControlHoverView: ProgrammaticView {
     /// Hears whether the pointer is over the enabled view, and this region.
     package var changed: (Bool, AnyObject) -> Void = { _, _ in }
     /// Whether the view under the region takes a click; turning it off drops the hover.
@@ -52,11 +52,6 @@ package final class ControlHoverView: NSView {
     override package init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Clicks go to the view under the region.

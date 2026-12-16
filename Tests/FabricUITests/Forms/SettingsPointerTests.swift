@@ -599,7 +599,7 @@ private final class SettingsBench {
 }
 
 /// A canvas that draws a choice mark's focus ring mask `scale` times its size, in black.
-private final class MaskCanvas: NSView {
+private final class MaskCanvas: ProgrammaticView {
     let mark: PrefsChoiceMarkButton
     let scale: CGFloat
 
@@ -607,10 +607,6 @@ private final class MaskCanvas: NSView {
         self.mark = mark
         self.scale = scale
         super.init(frame: CGRect(x: 0, y: 0, width: mark.bounds.width * scale, height: mark.bounds.height * scale))
-    }
-
-    required init?(coder: NSCoder) {
-        nil
     }
 
     override func draw(_ dirtyRect: NSRect) {

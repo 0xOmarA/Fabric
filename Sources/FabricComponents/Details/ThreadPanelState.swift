@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The C54 thread card's waiting or inline failure content beneath its header.
-package final class ThreadPanelState: NSView {
+package final class ThreadPanelState: FlippedProgrammaticView {
     /// Keeps feedback inside the transcript's leading and trailing margins.
     private let inset: CGFloat
     /// The body supplied by the existing loading and inline failure components.
@@ -14,12 +14,6 @@ package final class ThreadPanelState: NSView {
         self.inset = inset
         super.init(frame: .zero)
     }
-
-    /// The host installs its feedback in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Positions feedback below the header, in reading order.
-    override package var isFlipped: Bool { true }
 
     /// Replaces the current feedback, measuring the new view to the available width.
     package func show(_ view: NSView?, height: @escaping (CGFloat) -> CGFloat = { _ in 0 }) {

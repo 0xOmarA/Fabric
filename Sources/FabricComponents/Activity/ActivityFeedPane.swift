@@ -3,7 +3,7 @@ internal import FabricCore
 
 /// Slack's Activity page: the header with its title, density toggle and settings over the tabs, the toolbar, and a native
 /// table of full-width rows, which keeps scrolling, keyboard and accessible row navigation independent of source detail.
-package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainting, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     package var onAction: (ActivityFeedAction) -> Void = { _ in }
     /// A live prepend would move the action the person is reaching for at the top of the feed.
     package var pointingAtActions: Bool {
@@ -135,10 +135,6 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         iconButtons.forEach(installIconButton)
         updateStyle(style)
     }
-
-    package required init?(coder: NSCoder) { nil }
-
-    package override var isFlipped: Bool { true }
 
     /// Slack's page tabs: 13 pt bold words 8 pt in from each side of a 33 pt tab whose 2 pt bar spans it.
     private static func tabStyle(_ style: ActivityFeedStyle) -> TabStripStyle {

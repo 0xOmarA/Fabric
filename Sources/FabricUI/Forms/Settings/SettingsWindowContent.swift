@@ -81,7 +81,7 @@ package struct SettingsColumnContent {
 /// let columns = SettingsColumnsController(model: settings, content: content) { openSignIn() }
 /// window.contentViewController = SettingsModalController(columns: columns) { window.close() }
 /// ```
-package final class SettingsColumnsController: NSViewController {
+package final class SettingsColumnsController: ProgrammaticViewController {
     /// The pane list.
     package let list: SettingsPaneListController
     /// The content column.
@@ -108,12 +108,7 @@ package final class SettingsColumnsController: NSViewController {
         let hosting = NSHostingController(rootView: SettingsContrastRoot(contrast: contrast, content: SettingsColumnView(model: model, content: content)))
         hosting.sizingOptions = []
         column = hosting
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The surface with the list at its leading edge and the column filling the rest.
@@ -283,7 +278,7 @@ struct SettingsModalHeader: View {
 /// ```swift
 /// window.contentViewController = SettingsModalController(columns: columns) { window.close() }
 /// ```
-package final class SettingsModalController: NSViewController {
+package final class SettingsModalController: ProgrammaticViewController {
     /// The columns under the header.
     package let columns: SettingsColumnsController
     /// Closes the window.
@@ -299,12 +294,7 @@ package final class SettingsModalController: NSViewController {
     package init(columns: SettingsColumnsController, close: @escaping () -> Void) {
         self.columns = columns
         self.close = close
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The header's height with its hairline.
@@ -454,18 +444,13 @@ struct SettingsTabRow: NSViewRepresentable {
 }
 
 /// The Settings dialog's root, with Slack's ring around the dialog over its content.
-final class SettingsDialogRoot: NSView {
+final class SettingsDialogRoot: ProgrammaticView {
     /// A layer to carry the ring.
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerRadius = AppKitConfirmationLayout.radius
         layer?.borderWidth = 1
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
     }
 
     /// Resolves the ring's ink in the current appearance.

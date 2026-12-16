@@ -1,5 +1,5 @@
-package import AppKit
-internal import FabricComponents
+internal import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricUI
@@ -14,7 +14,7 @@ package import FabricUI
 /// let info = RoomInfoController(room: room, buttons: [.invite, .report], settings: .form(model), actions: actions)
 /// inspector.show(.roomInfo(room), controller: info)
 /// ```
-package final class RoomInfoController: NSViewController {
+package final class RoomInfoController: ProgrammaticViewController {
     /// The room.
     package let room: RoomId
     /// The buttons offered: Explore Space for a space, and what the account may do (ES 1.4.7: a guest has no Report Room
@@ -46,12 +46,7 @@ package final class RoomInfoController: NSViewController {
             case .unavailable: Self.unavailableSettings()
             }
         self.actions = actions
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Shares the centered content state when settings could not be read.

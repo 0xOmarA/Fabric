@@ -1,7 +1,7 @@
 public import AppKit
 
 /// Add People uses the Members table's large leading slot for the invitation glyph.
-open class DetailsMemberActionRow: NSView {
+open class DetailsMemberActionRow: ProgrammaticView {
     /// The 36 pt invitation tile and its measured continuous corners.
     private static let side = StandardRowGeometry.avatarSide
     /// Slack's Add people tile corners.
@@ -39,9 +39,6 @@ open class DetailsMemberActionRow: NSView {
         addSubview(tile)
         addSubview(label)
     }
-
-    /// The table constructs the invitation row when inviting is possible.
-    public required init?(coder: NSCoder) { nil }
 
     /// Aligns the invitation tile and label with the member portraits and names.
     override public func layout() {

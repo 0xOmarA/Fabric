@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricStrings
 
 /// What first run asks of the app that shows it: the account's security actions, the notification permission and the
@@ -42,7 +42,7 @@ package protocol FirstRunHandling: AnyObject {
 /// or that the person leaves with Later, is not lost: the store keeps it sealed until the person confirms they saved it
 /// (`IdentityOperations.keptRecoveryKey`), and the reminders offer it again until then.
 @MainActor
-package final class FirstRunController: NSViewController {
+package final class FirstRunController: ProgrammaticViewController {
     /// Where a page stands within its step.
     package enum Stage: Equatable {
         /// The page as it first shows.
@@ -113,7 +113,7 @@ package final class FirstRunController: NSViewController {
         step = plan.steps.first ?? .done
         stage = step == .keepSafe ? .offeringKey : .page
         pageView = SetupPageView(page: plan.page(step), appIcon: appIcon, options: options)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         pageView.onAction = { [weak self] action in
             self?.perform(action)
         }
@@ -128,11 +128,6 @@ package final class FirstRunController: NSViewController {
             self?.refuseEntry(refused)
         }
         redraw()
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The page view is the controller's view.

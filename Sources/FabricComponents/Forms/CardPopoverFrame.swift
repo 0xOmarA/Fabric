@@ -1,7 +1,7 @@
 package import AppKit
 
 /// A popover card with a clipped content surface, a ring outside it and room for the soft shadow.
-package final class CardPopoverFrame: NSView {
+package final class CardPopoverFrame: FlippedProgrammaticView {
     /// The card's corner radius: Slack's 8 pt.
     package static let radius: CGFloat = 8
     /// The room round the card for its shadow.
@@ -88,19 +88,9 @@ package final class CardPopoverFrame: NSView {
         needsLayout = true
     }
 
-    /// Frames are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// The frame's size for content of `size`.
     package static func size(for size: CGSize, padding: CGFloat = CardPopoverFrame.margin) -> CGSize {
         CGSize(width: size.width + 2 * padding, height: size.height + 2 * padding)
-    }
-
-    /// Top-left coordinates.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// Places the card and its content inside the margin, and colours the card, its edge and its shadow.

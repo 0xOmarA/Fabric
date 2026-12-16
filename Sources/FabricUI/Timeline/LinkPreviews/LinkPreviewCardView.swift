@@ -53,11 +53,6 @@ package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
         setAccessibilityRoleDescription(L10n.linkPreviewRole())
     }
 
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Shows `card` with its geometry `layout`.
     package func show(_ card: LinkPreviewCard, layout: LinkPreviewCardLayout) {
         if self.card?.url != card.url {

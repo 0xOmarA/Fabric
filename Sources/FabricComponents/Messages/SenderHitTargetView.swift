@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The hit area over a sender's name or avatar, with an underline while their name is reached by the pointer.
-open class SenderHitTargetView: NSView {
+open class SenderHitTargetView: FlippedProgrammaticView {
     /// Which part of the sender it covers.
     package enum Part: Sendable, Equatable {
         /// The picture: the hand, no underline.
@@ -22,12 +22,6 @@ open class SenderHitTargetView: NSView {
         super.init(frame: frame)
         setAccessibilityElement(false)
     }
-
-    /// The target is built in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// The row's frames start at the top.
-    public override var isFlipped: Bool { true }
 
     /// Updates the underline after the host resolves pointer reach.
     package func showUnderline(_ shown: Bool) {

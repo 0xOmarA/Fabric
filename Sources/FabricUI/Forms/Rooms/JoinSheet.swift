@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 
 /// What a link's join sheet quotes (DESIGN.md 3.15.5): the room's name, address and joined member count when known, and
 /// the account the request goes from when more than one is signed in.
@@ -54,11 +54,6 @@ package final class JoinSheetController: FormSheetController {
         self.asking = asking
         self.confirm = confirm
         super.init()
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Builds the sheet.

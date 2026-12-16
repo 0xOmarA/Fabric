@@ -59,7 +59,7 @@ struct DirectMessagesPaletteGalleryTests {
 }
 
 /// Hosts the same CGContext fill as the window sidebar on the offscreen bitmap.
-private final class PalettePlate: NSView {
+private final class PalettePlate: ProgrammaticView {
     /// Uses the gallery's explicit dark appearance.
     private let dark: Bool
     /// Uses the gallery's explicit contrast preference.
@@ -71,9 +71,6 @@ private final class PalettePlate: NSView {
         self.increasedContrast = increasedContrast
         super.init(frame: .zero)
     }
-
-    /// The swatch is created by the gallery.
-    required init?(coder: NSCoder) { nil }
 
     /// Fills the entire measured sample with the production palette.
     override func draw(_ dirtyRect: NSRect) {

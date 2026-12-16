@@ -18,7 +18,7 @@ internal import FabricUI
 /// let unreads = UnreadsListViewController(scheduler: scheduler, locale: locale, open: window.open, markRead: window.markRead)
 /// unreads.show(UnreadGroupsModel(own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter))
 /// ```
-package final class UnreadsListViewController: NSViewController, FrameClient {
+package final class UnreadsListViewController: ProgrammaticViewController, FrameClient {
     /// One line of the list: a conversation's header or one of its messages.
     package enum Entry: Equatable {
         /// A conversation's header, open or collapsed.
@@ -58,11 +58,8 @@ package final class UnreadsListViewController: NSViewController, FrameClient {
         self.locale = locale
         self.open = open
         self.markRead = markRead
-        super.init(nibName: nil, bundle: nil)
+        super.init()
     }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) { nil }
 
     /// What holds the keyboard: the table, or the pane while a state covers it.
     package var keyboardTarget: NSView {

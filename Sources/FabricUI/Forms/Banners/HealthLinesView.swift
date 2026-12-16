@@ -38,11 +38,6 @@ package final class HealthLinesView: StatusLineStackView {
         super.init()
     }
 
-    /// Footers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// How many rows the footer may take: `maximumRows` in a tall window; one notice and "N more…" in a shorter one,
     /// where two notices of up to three lines each would leave the list only a few rows (`rowLimit(forListHeight:)`).
     /// Pinned lines show whatever the limit (`HealthLine.footerRows(_:limit:)`).
@@ -374,11 +369,6 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         anchor.row = self
     }
 
-    /// Rows are built from presentation data.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// A determinate row keeps its identity while the same operation advances.
     private func canPresent(_ fact: HealthLine) -> Bool {
         guard let line else {
@@ -471,7 +461,7 @@ private final class RowAnchor {
 }
 
 /// The popover of every line (C36's "N more…"): each line with its glyph, sentence and button, in rank order.
-package final class HealthLinesPopoverController: NSViewController {
+package final class HealthLinesPopoverController: ProgrammaticViewController {
     /// The lines.
     package private(set) var lines: [HealthLine]
     /// The rows.
@@ -491,12 +481,7 @@ package final class HealthLinesPopoverController: NSViewController {
         self.options = options
         self.dismiss = dismiss
         self.perform = perform
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The kit uses the same row measure for each of the detail's current facts.

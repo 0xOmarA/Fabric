@@ -9,7 +9,7 @@ package import AppKit
 /// state.showWaiting("Loading messages…")
 /// state.showFailure(makeInlineRetryNotice(sentence: "Couldn't load messages.", retry: retry, appearance: appearance))
 /// ```
-package final class TranscriptLoadStateView: NSView {
+package final class TranscriptLoadStateView: FlippedProgrammaticView {
     /// The state on screen.
     nonisolated package enum State: Sendable, Equatable {
         /// Nothing: the transcript has rows, or the wait is still inside C38's clear first 150 ms.
@@ -46,12 +46,6 @@ package final class TranscriptLoadStateView: NSView {
         addSubview(sentence)
         isHidden = true
     }
-
-    /// Built in code only.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Top-down, as the transcript lays out.
-    override package var isFlipped: Bool { true }
 
     /// Says that the messages are being loaded, in `text`.
     package func showWaiting(_ text: String) {

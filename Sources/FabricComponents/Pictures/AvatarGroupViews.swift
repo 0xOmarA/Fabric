@@ -1,7 +1,7 @@
 public import AppKit
 
 /// A pair of diagonally stacked faces or a row of people overlapping from the leading end (C28 and C35).
-open class PortraitPileView: NSView {
+open class PortraitPileView: ProgrammaticView {
     /// The share of a square each member of the diagonal stack occupies.
     package static let memberShare: CGFloat = 0.67
     /// The maximum number of faces in a horizontal pile.
@@ -36,9 +36,6 @@ open class PortraitPileView: NSView {
         setAccessibilityElement(false)
     }
 
-    /// Portrait piles are built in code.
-    public required init?(coder: NSCoder) { nil }
-
     /// Masks an overlapping outline out of the portrait that lies underneath it.
     private func clearOverlap(on lower: AvatarFace, below upper: AvatarFace, cut: CGFloat) {
         let hole = upper.frame.offsetBy(dx: -lower.frame.minX, dy: -lower.frame.minY).insetBy(dx: -cut, dy: -cut)
@@ -53,7 +50,7 @@ open class PortraitPileView: NSView {
 }
 
 /// The compact count tile for the number of other people in a conversation (C28).
-open class AvatarCountTile: NSView {
+open class AvatarCountTile: ProgrammaticView {
     /// The fill, edge and digits for one sidebar appearance.
     package struct Palette {
         /// The tile's fill.
@@ -99,9 +96,6 @@ open class AvatarCountTile: NSView {
         setAccessibilityElement(false)
         update(count: count)
     }
-
-    /// Count tiles are built in code.
-    public required init?(coder: NSCoder) { nil }
 
     /// Above nine the compact tile uses a bounded label.
     package static func text(for count: Int) -> String {

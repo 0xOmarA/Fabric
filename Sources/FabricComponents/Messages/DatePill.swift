@@ -155,7 +155,7 @@ package struct DatePillAction {
 }
 
 /// Displays both date placements and exposes one menu target at the measured capsule.
-package final class DatePillView: NSView {
+package final class DatePillView: FlippedProgrammaticView {
     /// The component's measurements.
     package let metrics: DatePillMetrics
     /// The font used for measurement and drawing.
@@ -242,12 +242,6 @@ package final class DatePillView: NSView {
         button.cell?.setAccessibilityRole(.popUpButton)
         addSubview(button)
     }
-
-    /// Created by its host, with design styles.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Layout starts at the top.
-    override package var isFlipped: Bool { true }
 
     /// The date shown in this placement, if any.
     package var label: String? { presentation.pill?.label }
@@ -623,7 +617,7 @@ private final class DatePillMenuCell: NativeHeldButtonCell {
 }
 
 /// Passive labels inside the native floating treatment.
-private final class DatePillGlassLabels: NSView {
+private final class DatePillGlassLabels: FlippedProgrammaticView {
     /// Draws the date and chevron in their measured positions.
     private let paint: () -> Void
 
@@ -634,12 +628,6 @@ private final class DatePillGlassLabels: NSView {
         wantsLayer = true
         setAccessibilityElement(false)
     }
-
-    /// Created by its date capsule only.
-    required init?(coder: NSCoder) { nil }
-
-    /// Labels use the top-leading coordinates of the inline pill.
-    override var isFlipped: Bool { true }
 
     /// Draws the current date and chevron above the native material.
     override func draw(_ dirtyRect: NSRect) { paint() }

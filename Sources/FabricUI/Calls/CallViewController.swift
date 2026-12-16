@@ -22,7 +22,7 @@ internal import QuartzCore
 /// the content changes, attaches the engine's pictures once per media session, and turns a press into a request to
 /// `CallActions`. It never creates, mutes or ends a session by itself, so closing the window cannot end a call (V4);
 /// the next content arrives from the registry's snapshots.
-package final class CallViewController: NSViewController {
+package final class CallViewController: ProgrammaticViewController {
     /// What the window shows now.
     package private(set) var content: CallWindowContent
     /// What a press asks for.
@@ -210,12 +210,7 @@ package final class CallViewController: NSViewController {
         clock = time.map { OpenedClock.continuous(of: $0) }
         activity = time?.activity
         self.showConversation = showConversation
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The size the window shows: the one the user chose, else the large window for a call with video and the small

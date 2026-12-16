@@ -40,7 +40,7 @@ nonisolated package struct ThreadsPagePlace: Hashable, Sendable {
 /// threads.show(ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter,
 ///     history: threads, events: loader, clock: time.continuous, cardReplies: ThreadListViewController.cardReplies))
 /// ```
-package final class ThreadListViewController: NSViewController, FrameClient, TabContentWait {
+package final class ThreadListViewController: ProgrammaticViewController, FrameClient, TabContentWait {
     /// Keep the previous reply visible when a response arrives, including the one just sent from this card.
     package static let cardReplies = 2
     /// The height of a card's top row, over its root.
@@ -286,12 +286,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let table = ThreadsTabTable()
         self.table = table
         scrollView = DetailsScrollView(rows: table, alwaysOverlay: true)
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Builds the table and the status line.

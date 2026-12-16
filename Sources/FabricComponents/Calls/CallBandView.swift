@@ -3,7 +3,7 @@ package import AppKit
 /// One of the call window's two bands, Slack's huddle window chrome (`huddles/013`): a horizontal gradient between
 /// `callBandLight` and `callBandDark`, the title band light at its leading end and the control band dark there. A band
 /// takes no clicks, so the window moves by it.
-package final class CallBandView: NSView {
+package final class CallBandView: ProgrammaticView {
     /// Which end of the band is light.
     package enum Shade {
         /// Light at the leading end: the title band.
@@ -31,11 +31,6 @@ package final class CallBandView: NSView {
         gradient.endPoint = CGPoint(x: 1, y: 0.5)
         setAccessibilityElement(false)
         paint()
-    }
-
-    /// Bands are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The gradient fills the band.

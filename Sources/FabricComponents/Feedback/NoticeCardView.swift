@@ -24,7 +24,7 @@ package struct NoticeCardLook {
 }
 
 /// The C37 warning or information card for account status and Settings.
-open class NoticeCardView: NSView {
+open class NoticeCardView: FlippedProgrammaticView {
     /// C37's ink column and symbol point size.
     nonisolated package static let glyphSize: CGFloat = 20
     /// The continuous corner radius of the card.
@@ -134,16 +134,6 @@ open class NoticeCardView: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel(title.string)
         paint()
-    }
-
-    /// Cards require a resolved presentation.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left measured coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// Speaks a new account card only once, after it joins a window.

@@ -73,7 +73,7 @@ package protocol SettingsNavigationReadingDelegate: AnyObject {
 }
 
 /// One transparent accessibility element inside a Settings table cell. It routes pointer input to the cell below it.
-package final class SettingsNavigationElement: NSView {
+package final class SettingsNavigationElement: FlippedProgrammaticView {
     /// The row supplies its semantics after being mounted by the table.
     package weak var row: (any SettingsNavigationReadingDelegate)?
     /// Any independently actionable controls, such as a notice's Dismiss button.
@@ -84,12 +84,6 @@ package final class SettingsNavigationElement: NSView {
         super.init(frame: frame)
         setAccessibilityElement(true)
     }
-
-    /// Navigation elements are built in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Matches the top-left coordinates of a navigation cell.
-    override package var isFlipped: Bool { true }
 
     /// A pointer reaches the native controls or the table itself.
     override package func hitTest(_ point: NSPoint) -> NSView? { nil }

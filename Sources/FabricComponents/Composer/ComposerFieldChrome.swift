@@ -89,9 +89,6 @@ package final class ComposerFieldPlate: ComposerSurfacePlate {
     package init(colour: @escaping () -> NSColor) {
         super.init(radius: ComposerFieldMetrics.radius) { (colour(), nil) }
     }
-
-    /// Plate parts are installed in code.
-    package required init?(coder: NSCoder) { nil }
 }
 
 /// An inside outline that leaves mouse hits and native editing to the field beneath it.
@@ -115,15 +112,12 @@ package final class ComposerFieldEdge: ComposerSurfacePlate {
         }
     }
 
-    /// The field edge is installed in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// The outline never blocks its editor.
     override package func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// The halo outside the message box. It draws over the host without intercepting clicks.
-package final class ComposerFocusRingView: NSView {
+package final class ComposerFocusRingView: ProgrammaticView {
     /// The focus halo colour in this view's appearance.
     private let colour: () -> NSColor
 
@@ -132,9 +126,6 @@ package final class ComposerFocusRingView: NSView {
         self.colour = colour
         super.init(frame: .zero)
     }
-
-    /// The halo is installed in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// Clicks pass to the box.
     override package func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -157,7 +148,7 @@ package final class ComposerFocusRingView: NSView {
 }
 
 /// The message box's frame: its content clipped to the corners, with Slack's shadow of 1 pt down and 2 pt blur.
-package final class ComposerFieldBox: NSView {
+package final class ComposerFieldBox: FlippedProgrammaticView {
     /// The box's contents.
     package var contentView: NSView? {
         didSet {
@@ -180,12 +171,6 @@ package final class ComposerFieldBox: NSView {
         layer?.shadowRadius = 1
         layer?.shadowOffset = CGSize(width: 0, height: -1)
     }
-
-    /// The box is installed in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Top-left coordinates, as the composer's host.
-    override package var isFlipped: Bool { true }
 
     /// Fills the box with its contents and fits the shadow to the corners.
     override package func layout() {

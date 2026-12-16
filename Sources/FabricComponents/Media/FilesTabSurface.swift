@@ -93,7 +93,7 @@ package final class FilesTabSurface: TabContentFocusView {
 }
 
 /// The Files collection's accessible group, with its complete list even when the native grid recycles its views.
-package final class FileEntryAccessibilityGroup: NSView {
+package final class FileEntryAccessibilityGroup: ProgrammaticView {
     /// The localized name of the list.
     private let name: String
     /// Every entry's accessibility element in the displayed order.
@@ -104,9 +104,6 @@ package final class FileEntryAccessibilityGroup: NSView {
         self.name = name
         super.init(frame: .zero)
     }
-
-    /// The collection label comes from its host.
-    package required init?(coder: NSCoder) { nil }
 
     /// Supplies all children to the external accessibility client.
     override package func accessibilityChildren() -> [Any]? { itemElements() }

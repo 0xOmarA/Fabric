@@ -5,7 +5,7 @@ package import AppKit
 /// wide, its leading edge 8 pt after the row it comes from and its bottom on the row's bottom, kept 8 pt inside the
 /// window. It lies over the window's content in a clear layer that closes it on any click outside the card and on
 /// Escape.
-package final class HealthDetailSurface: NSView {
+package final class HealthDetailSurface: ProgrammaticView {
     /// The card's width.
     package static let width: CGFloat = 320
     /// The text's inset in a Details… card.
@@ -87,11 +87,6 @@ package final class HealthDetailSurface: NSView {
         card.setAccessibilityLabel(label)
         setAccessibilityElement(false)
         paint()
-    }
-
-    /// Surfaces are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// Mounts over the content and owns Escape, outside clicks and the return focus.

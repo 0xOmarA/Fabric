@@ -15,7 +15,7 @@ internal import FabricStrings
 /// side.header.show(title: "Thread")
 /// side.slots.fill(.header, with: threadHeader)
 /// ```
-package final class SideCardController: NSViewController {
+package final class SideCardController: ProgrammaticViewController {
     /// What the card shows under its header.
     package let body: NSViewController
     /// The card's own header, shown while the header slot is empty.
@@ -51,12 +51,7 @@ package final class SideCardController: NSViewController {
     /// A card over `body`.
     package init(body: NSViewController) {
         self.body = body
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Mounts the live content once in the shared frame.

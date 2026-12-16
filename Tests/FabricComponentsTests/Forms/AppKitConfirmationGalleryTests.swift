@@ -86,7 +86,7 @@ struct ConfirmationActionGalleryTests {
 
 /// The gallery places both labels at the production card's drawn frames.
 @MainActor
-private final class ConfirmationSample: NSView {
+private final class ConfirmationSample: FlippedProgrammaticView {
     /// The card's measured content.
     private let parts: AppKitConfirmationLayout
     /// The visible question.
@@ -101,12 +101,6 @@ private final class ConfirmationSample: NSView {
         self.fonts = fonts
         super.init(frame: .zero)
     }
-
-    /// The gallery creates its own sample.
-    required init?(coder: NSCoder) { nil }
-
-    /// Layout runs down from the modal's heading.
-    override var isFlipped: Bool { true }
 
     /// Uses the kit's drawing and appearance roles.
     override func draw(_ dirtyRect: NSRect) {

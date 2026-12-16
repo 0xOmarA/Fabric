@@ -174,11 +174,6 @@ package final class CreateRoomSheetController: FormSheetController {
         return draft
     }
 
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
     /// Join rules supported by this creation version and the account's joined spaces, Public first as Slack lists it.
     package static func rules(context: NewRoomContext, offer: RoomCreationOffer) -> [FormJoinRule] {
         let hasSpaces = !context.joinedSpaces.isEmpty

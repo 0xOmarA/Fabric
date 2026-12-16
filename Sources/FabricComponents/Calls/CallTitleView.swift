@@ -4,7 +4,7 @@ public import AppKit
 /// here "Call with Ava Chen" in Bold white, the headphones 13 pt wide before 15 pt words in the large window and 11 pt
 /// before 13 pt words in the small one. It is a button that opens the call's conversation; a remote share and the
 /// failure texts take its words (3.25.4, 3.25.5).
-open class CallTitleView: NSView {
+open class CallTitleView: ProgrammaticView {
     /// The button: the glyph and the words.
     package let button: ActionButtonView
     /// The text, glyph and colour from the host for the current measured size.
@@ -40,11 +40,6 @@ open class CallTitleView: NSView {
         button.identifier = NSUserInterfaceItemIdentifier("nameCapsule")
         (button.cell as? NSButtonCell)?.highlightsBy = []
         addSubview(button)
-    }
-
-    /// Titles are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// Shows `text` after the headphones glyph.

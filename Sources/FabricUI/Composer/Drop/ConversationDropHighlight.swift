@@ -76,9 +76,6 @@ package final class ConversationDropHighlight: ConversationDropSurface {
             scrim: FabricColor.color(.modalScrim), accepted: FabricColor.color(.accent), refused: FabricColor.color(.metaText))
     }
 
-    /// The highlight is installed in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// Presents the localized accept or refusal content without altering the host's drop policy.
     package func show(_ content: Content) {
         guard content != self.content || titleField.stringValue.isEmpty else { return }

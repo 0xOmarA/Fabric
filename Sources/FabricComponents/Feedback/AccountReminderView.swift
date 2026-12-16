@@ -20,7 +20,7 @@ package struct AccountReminderLook {
 /// The 48 pt account reminder along the window foot (DESIGN 3.20.2).
 /// The caller supplies resolved text, existing controls and appearance values. The band owns their
 /// geometry, whole-word truncation, VoiceOver reading order, display observation, and activation.
-open class AccountReminderView: NSView {
+open class AccountReminderView: FlippedProgrammaticView {
     /// The measured band height (states/038).
     package static let bandHeight: CGFloat = 48
     /// The gaps between the glyph, sentence and action.
@@ -107,16 +107,6 @@ open class AccountReminderView: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel(text)
         paint()
-    }
-
-    /// The band is created only from resolved facts and actions.
-    public required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override public var isFlipped: Bool {
-        true
     }
 
     /// Groups the message and remedy at the leading edge and keeps dismissal at the trailing edge.

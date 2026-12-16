@@ -31,7 +31,7 @@ nonisolated package struct PersonPictureInput: Equatable, Sendable {
 }
 
 /// The AppKit picture. The same view embeds directly in AppKit or through `PersonPictureHost` in SwiftUI.
-package final class PersonPictureView: NSView {
+package final class PersonPictureView: ProgrammaticView {
     /// The photo observation for the current identity.
     private let picture = PersonPicture()
     /// An enclosing avatar can describe its current pixels to the test driver.
@@ -85,9 +85,6 @@ package final class PersonPictureView: NSView {
         }
         display(picture.state)
     }
-
-    /// Created only by a component embedding it.
-    package required init?(coder: NSCoder) { nil }
 
     /// The size a stack or representable proposes.
     override package var intrinsicContentSize: NSSize {

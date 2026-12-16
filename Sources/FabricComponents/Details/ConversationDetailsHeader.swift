@@ -124,7 +124,7 @@ package struct ConversationDetailsHeaderContent {
 }
 
 /// The fixed composition of a conversation details title, actions and sections.
-open class ConversationDetailsHeader: NSView {
+open class ConversationDetailsHeader: FlippedProgrammaticView {
     /// Short name for the sheet's measured dimensions.
     private typealias Metrics = ConversationDetailsHeaderMetrics
 
@@ -148,12 +148,6 @@ open class ConversationDetailsHeader: NSView {
         // Slack's underline ends squarely.
         underline.cornerRadius = 0
     }
-
-    /// The header is assembled from native views in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// Top-leading placement follows the reading order of the sheet.
-    override public var isFlipped: Bool { true }
 
     /// Places the supplied components and hides controls unavailable in the current mode.
     package func layoutHeader(_ content: ConversationDetailsHeaderContent, divider: NSColor, selection: NSColor) {

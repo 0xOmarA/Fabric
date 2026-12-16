@@ -62,9 +62,6 @@ package final class FileDocumentRow: FileEntryCard {
         paint()
     }
 
-    /// Requires the entry's type and commands.
-    package required init?(coder: NSCoder) { nil }
-
     /// Shows the new name and metadata while clearing a recycled thumbnail; a PDF shows Slack's red tile and mark.
     package func show(name: String, metadata: String, pdf: Bool = false) {
         nameLabel.stringValue = name

@@ -1,7 +1,7 @@
 package import AppKit
 
 /// A compact held item, with a passive or actionable title and separately available trailing commands.
-package final class SidebarActionRow: NSView {
+package final class SidebarActionRow: ProgrammaticView {
     /// A command's visible and spoken labels and its native activation.
     package struct Command {
         /// The visible words.
@@ -86,9 +86,6 @@ package final class SidebarActionRow: NSView {
         setAccessibilityElement(false)
     }
 
-    /// The host supplies live commands for this row.
-    package required init?(coder: NSCoder) { nil }
-
     /// Gives the commands their full hit frames before fitting the label.
     package override func layout() {
         super.layout()
@@ -133,7 +130,7 @@ package final class SidebarActionRow: NSView {
 }
 
 /// A scrollable stack of recovery rows, with enough room left for the live list below it.
-package final class SidebarHeldRows: NSView {
+package final class SidebarHeldRows: ProgrammaticView {
     /// The native viewport for the outstanding items.
     private let scroll = NSScrollView()
     /// The complete stack, including items outside the clip.
@@ -151,9 +148,6 @@ package final class SidebarHeldRows: NSView {
         addSubview(scroll)
         setAccessibilityElement(false)
     }
-
-    /// The caller composes current held items.
-    package required init?(coder: NSCoder) { nil }
 
     /// Height of the stack before the pane limits its viewport.
     package var idealHeight: CGFloat { CGFloat(entries.count) * SidebarActionRow.height }

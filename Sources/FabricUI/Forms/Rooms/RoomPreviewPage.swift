@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricAPI
 internal import FabricCore
 internal import FabricJSON
@@ -18,7 +18,7 @@ package import FabricSync
 /// let page = RoomPreviewPageController(model: preview, photos: session.avatars, offers: offers)
 /// page.join = { preview in join(preview.summary.id) }
 /// ```
-package final class RoomPreviewPageController: NSViewController {
+package final class RoomPreviewPageController: ProgrammaticViewController {
     /// The model whose state is shown.
     package let model: RoomPreviewModel
     /// Where the room's picture comes from; nil draws its monogram only.
@@ -119,12 +119,7 @@ package final class RoomPreviewPageController: NSViewController {
         self.model = model
         self.photos = photos
         self.offers = offers
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Releases the picture's subscription.

@@ -120,7 +120,7 @@ struct PressGestureGalleryTests {
     }
 
     /// A capsule that draws darker while its press shows the pressed look.
-    private final class PressFace: NSView {
+    private final class PressFace: ProgrammaticView {
         /// The face's press.
         lazy var press = PressGesture(face: { [weak self] _ in self?.needsDisplay = true }) {}
         /// Whether the face draws for a dark background.
@@ -131,9 +131,6 @@ struct PressGestureGalleryTests {
             self.dark = dark
             super.init(frame: .zero)
         }
-
-        /// Faces are made in code.
-        required init?(coder: NSCoder) { nil }
 
         /// The capsule, darker while pressed.
         override func draw(_ dirtyRect: NSRect) {

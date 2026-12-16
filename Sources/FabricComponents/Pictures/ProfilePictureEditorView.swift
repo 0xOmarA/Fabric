@@ -38,7 +38,7 @@ package struct ProfilePictureEditorCopy {
 /// photo.show(ProfilePictureEditorLook(user: me, picture: image, editable: true, hasPhoto: true, uploading: false))
 /// photo.onChoose = { model.perform(.choosePhoto) }
 /// ```
-open class ProfilePictureEditorView: NSView {
+open class ProfilePictureEditorView: ProgrammaticView {
     /// The photo's side.
     nonisolated package static let pictureSide = PersonPictureTokens.profileEditorSide
     /// The band's share of the photo's height.
@@ -112,11 +112,6 @@ open class ProfilePictureEditorView: NSView {
         addSubview(spinner)
         setAccessibilityElement(true)
         setAccessibilityLabel(copy.label)
-    }
-
-    /// Views are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// The photo is 64 pt square.

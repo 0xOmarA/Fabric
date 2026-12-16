@@ -94,7 +94,7 @@ nonisolated package enum SettingsListMetrics {
 /// ```swift
 /// let list = SettingsPaneListController(model: settings) { openSignIn() }
 /// ```
-package final class SettingsPaneListController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+package final class SettingsPaneListController: ProgrammaticViewController, NSTableViewDataSource, NSTableViewDelegate {
     /// The window's navigation.
     package let model: SettingsModel
     /// Opens the sign-in window.
@@ -152,12 +152,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     package init(model: SettingsModel, addAccount: @escaping () -> Void) {
         self.model = model
         self.addAccount = addAccount
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Connects the shared rail's native table to the Settings model, actions and accessible name.

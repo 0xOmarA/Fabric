@@ -26,7 +26,7 @@ internal import FabricStrings
 ///     files: repository, limit: limit, formatter: formatter, clock: clock, actions: actions)
 /// pane.showTabContent(tab)
 /// ```
-package final class FilesTabViewController: NSViewController, NSCollectionViewDelegateFlowLayout, TabContentWait {
+package final class FilesTabViewController: ProgrammaticViewController, NSCollectionViewDelegateFlowLayout, TabContentWait {
     /// What the tab shows.
     package let model: GalleryModel
     /// Thumbnails.
@@ -136,12 +136,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         self.actions = actions
         self.originals = originals
         hover = HoverTracker(container: .filesGrid, clock: clock)
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Builds the top row, the grid and the footer.

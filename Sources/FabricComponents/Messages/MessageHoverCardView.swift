@@ -46,7 +46,7 @@ nonisolated package enum TooltipDot: Sendable, Equatable {
 /// control; for a reaction a white tile with the emoji filling it, then the sentence centred under it with the names
 /// bold and the note after it; for a control its name in bold, centred, wrapping inside Slack's 200 pt, a quieter line
 /// under it and its keys on black caps.
-package final class MessageHoverCardView: NSView {
+package final class MessageHoverCardView: FlippedProgrammaticView {
     /// What it shows.
     package private(set) var content: MessageHoverCardContent
 
@@ -189,16 +189,6 @@ package final class MessageHoverCardView: NSView {
         super.init(frame: .zero)
         setFrameSize(size)
         setAccessibilityElement(false)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Drawn from the top.
-    override package var isFlipped: Bool {
-        true
     }
 
     /// Shows `content`, resized to it.

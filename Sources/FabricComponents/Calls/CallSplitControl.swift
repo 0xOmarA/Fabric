@@ -14,7 +14,7 @@ public import AppKit
 /// let circle = CallControlCircle(state: state, shape: .large, chevron: true) { control in … }
 /// circle.apply(next)
 /// ```
-open class CallSplitControl: NSView {
+open class CallSplitControl: ProgrammaticView {
     /// The control's size: both are rounded squares of radius 8.
     package enum Shape: Equatable {
         /// The large window's 47 pt square.
@@ -159,11 +159,6 @@ open class CallSplitControl: NSView {
             addSubview(chevronGlyph)
             addSubview(chevron)
         }
-    }
-
-    /// Controls are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
     }
 
     /// Whether the control draws Slack's split: the microphone and the camera, with their chevron segments.

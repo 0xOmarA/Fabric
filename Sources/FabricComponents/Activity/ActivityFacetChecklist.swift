@@ -27,7 +27,7 @@ package struct ActivityFacetOption {
 }
 
 /// Check and disclosure are separate native controls, including for a mixed parent.
-package final class ActivityFacetChecklist: NSView {
+package final class ActivityFacetChecklist: FlippedProgrammaticView {
     package var onCheck: (String) -> Void = { _ in }
     package var onDisclosure: (String) -> Void = { _ in }
     private let stack = NSStackView()
@@ -60,11 +60,6 @@ package final class ActivityFacetChecklist: NSView {
         setAccessibilityRole(.group)
         setAccessibilityLabel("Notification types")
     }
-
-    package required init?(coder: NSCoder) { nil }
-
-    /// A scrollable checklist starts at its first option when it extends below the viewport.
-    package override var isFlipped: Bool { true }
 
     /// Stack subviews keep their insertion order. Newly expanded options belong just after
     /// their parent in the reading order, even if the other rows were created earlier.
@@ -157,7 +152,7 @@ package final class ActivityFacetChecklist: NSView {
         return choice
     }
 
-    private final class Choice: NSView {
+    private final class Choice: ProgrammaticView {
         /// Preserved across disclosure changes and pointer tracking.
         let id: String
         var checkAction: () -> Void = {}
@@ -198,8 +193,6 @@ package final class ActivityFacetChecklist: NSView {
             addSubview(check)
             addSubview(disclosure)
         }
-
-        required init?(coder: NSCoder) { nil }
 
         override var intrinsicContentSize: CGSize { CGSize(width: NSView.noIntrinsicMetric, height: rowHeight) }
 

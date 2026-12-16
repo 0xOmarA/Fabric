@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
@@ -21,7 +21,7 @@ internal import FabricStrings
 /// let content = ThreadCardContent(room: room, root: root, roomName: name, kind: .channel, notEncrypted: false, repliesWords: words)
 /// card.show(content, root: nil, model: model, history: pagination, composer: composer)
 /// ```
-package final class ThreadCardController: NSViewController {
+package final class ThreadCardController: ProgrammaticViewController {
     /// The card's timeline.
     package let timeline: TimelineViewController
     /// The header.
@@ -82,13 +82,8 @@ package final class ThreadCardController: NSViewController {
             relay?.card?.forwardTyping(event) ?? .notHandled
         }
         uploads = ComposerUploadsFollower(surface: composerSurface, timeline: timeline)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         relay.card = self
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The header, the timeline and the composer area.

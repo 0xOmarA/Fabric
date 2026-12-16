@@ -79,9 +79,6 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
         setAccessibilityRole(.list)
     }
 
-    /// Panels are assembled in code.
-    public required init?(coder: NSCoder) { nil }
-
     /// Keep the first line of the message exposed. Tell the host if the height has changed.
     package func fit(in available: CGFloat, rowHeight: CGFloat) -> Bool {
         let rows = max(1, floor((available - 2 * Self.verticalInset) / rowHeight))

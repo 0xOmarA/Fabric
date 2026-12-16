@@ -19,7 +19,7 @@ internal import FabricStrings
 /// picker.onChoose = { emoji in textView.insertText(emoji, replacementRange: textView.selectedRange()) }
 /// picker.show(from: emojiButton)
 /// ```
-package final class EmojiPickerController: NSViewController, NSTextFieldDelegate {
+package final class EmojiPickerController: ProgrammaticViewController, NSTextFieldDelegate {
     /// Where the card goes.
     package enum Placement {
         /// Above the message box's Emoji, as Slack places it by its Emoji button.
@@ -65,7 +65,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         self.preferences = preferences
         self.presentation = presentation
         pickerView = ComposerEmojiPickerView(tone: preferences.skinTone, frequentlyUsed: EmojiGridLayout.entries(of: frequentlyUsed))
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         pickerView.search.delegate = self
         pickerView.search.target = self
         pickerView.search.action = #selector(searchConfirmed(_:))
@@ -77,11 +77,6 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         pickerView.onTone = { [weak self] tone in
             self?.preferences.skinTone = tone
         }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The picker's view.
@@ -412,11 +407,6 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         grid.show(EmojiGridLayout.sections(frequentlyUsed: frequentlyUsed))
         refreshTone(tone)
         refreshActiveSection()
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// A tab's glyph on a canvas that puts it at Slack's inset once the button centres the canvas in the tab.

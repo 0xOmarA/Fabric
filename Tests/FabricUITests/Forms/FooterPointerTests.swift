@@ -324,7 +324,7 @@ struct FooterPointerTests {
 }
 
 /// A canvas that draws a capsule button's focus ring mask `scale` times its size, in black.
-private final class CapsuleMaskCanvas: NSView {
+private final class CapsuleMaskCanvas: ProgrammaticView {
     let button: UnreadMentionsCapsuleButton
     let scale: CGFloat
 
@@ -332,10 +332,6 @@ private final class CapsuleMaskCanvas: NSView {
         self.button = button
         self.scale = scale
         super.init(frame: CGRect(x: 0, y: 0, width: button.bounds.width * scale, height: button.bounds.height * scale))
-    }
-
-    required init?(coder: NSCoder) {
-        nil
     }
 
     override func draw(_ dirtyRect: NSRect) {

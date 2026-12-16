@@ -17,7 +17,7 @@ package import AppKit
 /// The bar is the card's floating-controls view (DESIGN.md 2.9.2, 5.5): it floats over the rows, outside the card's
 /// document view, and names the `floating-controls` region through its identifier. It is solid and flat, as Slack's bar
 /// is: no glass, whose rim and sheen Slack's bar has none of.
-package final class TimelineHoverBar: NSView {
+package final class TimelineHoverBar: ProgrammaticView {
     /// The bar's identifier: the `floating-controls` region (`fabric.design.<region>`) and the `hover-bar` part the
     /// geometry check measures (`fabric.part.<part>`).
     package static let identifier = NSUserInterfaceItemIdentifier("fabric.design.floating-controls fabric.part.hover-bar")
@@ -129,11 +129,6 @@ package final class TimelineHoverBar: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel(title)
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The cell buttons (the row's accessibility children while the bar shows).
@@ -318,7 +313,7 @@ package final class TimelineHoverBar: NSView {
 
 /// The bar's content: its fill, the cells, the separators between groups and the bar's 1 pt edge inside its 12 pt
 /// corners (Slack's ring, its low foreground at 13%).
-final class HoverBarContent: NSView {
+final class HoverBarContent: ProgrammaticView {
     /// The separators' x positions.
     var separators: [CGFloat] = []
 
@@ -333,9 +328,6 @@ final class HoverBarContent: NSView {
         self.surface = surface
         super.init(frame: .zero)
     }
-
-    /// The content is built in code.
-    required init?(coder: NSCoder) { nil }
 
     /// The fill, the separators and the edge. The bar fills its shape with the card's surface, as Slack's bar is solid:
     /// over a narrow window it lies on the words of the message above, which must not show between its cells (V2N-21).

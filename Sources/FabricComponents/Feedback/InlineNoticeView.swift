@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The C69 warning mark, sentence and available actions under a field or the content they describe.
-package final class InlineNoticeView: NSView {
+package final class InlineNoticeView: FlippedProgrammaticView {
     /// The two placements of the native inline notice.
     package enum Placement {
         /// The sign-in field's fixed text line, followed by native links on their own rows.
@@ -86,14 +86,6 @@ package final class InlineNoticeView: NSView {
             actions.forEach { addSubview($0) }
         }
     }
-
-    /// Notices are created with resolved text and actions.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The text sits inside the field's top-down geometry.
-    override package var isFlipped: Bool { true }
 
     /// Uses the same measurements for the host's height request and the resulting layout.
     package func height(forWidth width: CGFloat) -> CGFloat {

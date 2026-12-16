@@ -1,7 +1,7 @@
 public import AppKit
 
 /// The call's docked bar, its title, Show Call Window and Leave.
-open class DockedCallBar: NSView {
+open class DockedCallBar: ProgrammaticView {
     /// The outlined headphones.
     package let glyph = NSImageView()
     /// The call's visible title.
@@ -46,9 +46,6 @@ open class DockedCallBar: NSView {
         [glyph, title, popOut, leave].forEach(addSubview)
         paint()
     }
-
-    /// The call bar is configured in code.
-    public required init?(coder: NSCoder) { nil }
 
     /// Updates the call title and its full accessible announcement.
     package func showTitle(_ title: String, spoken: String) {

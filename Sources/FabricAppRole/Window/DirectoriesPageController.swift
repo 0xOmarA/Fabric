@@ -9,7 +9,7 @@ internal import FabricStrings
 package import FabricUI
 
 /// The Directories page (DESIGN.md 3.4.3), Slack's Directories view: People's grid of cards and Rooms' card of rows.
-package final class DirectoriesPageController: NSViewController {
+package final class DirectoriesPageController: ProgrammaticViewController {
     /// The page's tabs, in Slack's order.
     package enum Tab: String, CaseIterable {
         /// The people.
@@ -201,12 +201,7 @@ package final class DirectoriesPageController: NSViewController {
         self.model = model
         self.sources = sources
         self.actions = actions
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The header over the tabs over the field and the list.
@@ -1254,7 +1249,7 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
 
 /// Rooms' scrolled column, as Slack's browse page scrolls its banner and filter row with the cards: the lead on top,
 /// the table under it at its rows' height, and room after the last row; as wide as the scroll view.
-private final class DirectoriesRoomsDocument: NSView {
+private final class DirectoriesRoomsDocument: FlippedProgrammaticView {
     /// The banner and filter row.
     private let lead: NSView
     /// The rows.
@@ -1277,16 +1272,6 @@ private final class DirectoriesRoomsDocument: NSView {
         super.init(frame: .zero)
         addSubview(lead)
         addSubview(table)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 
     /// The scroll view's width followed.
@@ -1394,7 +1379,7 @@ package final class DirectoriesPeopleGrid {
 }
 
 /// The page's view: the header, the tabs, the field and button, and the shown list or empty state.
-private final class DirectoriesPageView: NSView {
+private final class DirectoriesPageView: FlippedProgrammaticView {
     /// The tab strip's band.
     static let stripHeight: CGFloat = 32.5
     /// The first tab from the leading edge.
@@ -1475,16 +1460,6 @@ private final class DirectoriesPageView: NSView {
         for view in filters + [sort] {
             rooms.lead.addSubview(view)
         }
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 
     /// The rooms' hover follows the new window.
@@ -1583,7 +1558,7 @@ private final class DirectoriesPageView: NSView {
 
 /// Slack's closable Channels banner over Rooms' list: a navy band across the page with its title, paragraph and button,
 /// and the × that closes it for good.
-private final class DirectoriesRoomsBanner: NSView {
+private final class DirectoriesRoomsBanner: FlippedProgrammaticView {
     /// Slack's banner measurements.
     enum Metrics {
         /// The words' inset from the column's leading edge.
@@ -1643,16 +1618,6 @@ private final class DirectoriesRoomsBanner: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.directoriesPageBannerTitle())
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 
     /// The title in its ink.

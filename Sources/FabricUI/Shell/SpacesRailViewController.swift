@@ -23,7 +23,7 @@ internal import FabricSync
 /// let spaces = SpacesRailViewController(scheduler: scheduler, reader: pool, feed: feed, locale: locale, avatars: avatars) { list.setFilter($0) }
 /// rail.showSpaces(spaces)
 /// ```
-package final class SpacesRailViewController: NSViewController, FrameClient {
+package final class SpacesRailViewController: ProgrammaticViewController, FrameClient {
     /// The live query.
     private let query: LiveQuery<SpacesRailDefinition>
     /// The Mentions tab count's live query, started only after the region's first frame (`countStart`).
@@ -124,12 +124,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
             definition: SpacesRailDefinition(account: account), parameters: SpacesRailParameters(locale: locale), reader: reader, feed: feed, scheduler: scheduler)
         mentionsQuery = LiveQuery(
             definition: ActivityBadgeDefinition(), parameters: ActivityBadgeParameters(), reader: reader, feed: feed, scheduler: scheduler)
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// Builds the scroll view and starts the query.

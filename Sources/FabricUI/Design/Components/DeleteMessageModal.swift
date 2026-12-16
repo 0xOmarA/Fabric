@@ -399,9 +399,6 @@ package final class ModalScrimView: AppKitFormSurface {
         return rep.cgImage
     }
 
-    /// Scrims open in response to a modal presentation.
-    package required init?(coder: NSCoder) { nil }
-
     /// A click on the scrim cancels.
     package override func mouseDown(with event: NSEvent) {
         onClick()
@@ -473,7 +470,7 @@ package final class ModalScrimView: AppKitFormSurface {
 
 /// The modal's card.
 @MainActor
-package final class DeleteMessageCardView: NSView {
+package final class DeleteMessageCardView: FlippedProgrammaticView {
     /// The card's width.
     package static let width = AppKitConfirmationLayout.width
 
@@ -535,16 +532,6 @@ package final class DeleteMessageCardView: NSView {
         if let user = try? UserId(preview.senderID) {
             avatar.show(person: user, in: room, from: avatars)
         }
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Drawn from the top.
-    package override var isFlipped: Bool {
-        true
     }
 
     /// Slack's fonts.

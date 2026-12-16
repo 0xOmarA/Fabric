@@ -20,7 +20,7 @@ package import FabricComponents
 /// let shell = ShellRootController(list: sidebar, conversation: conversation, right: inspector, options: .shared)
 /// window.contentViewController = shell
 /// ```
-package final class ShellRootController: NSViewController {
+package final class ShellRootController: ProgrammaticViewController {
     /// The display options the field and the cards follow.
     package let options: DisplayOptionsSource
     /// The state the field and the list pane's wash draw in.
@@ -190,7 +190,7 @@ package final class ShellRootController: NSViewController {
         conversationCard = CardHostController(content: conversation, options: options, identifier: ShellIdentifier.conversationCard)
         rightCard = CardHostController(content: right, options: options, identifier: ShellIdentifier.rightCard)
         split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         rail.attach(field: field, options: options)
         split.layoutChanged = { [weak self] in
             self?.placeCards()
@@ -203,11 +203,6 @@ package final class ShellRootController: NSViewController {
                 self?.frameLentHeader()
             }
         }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The field with the rail and the split view in it.
@@ -406,7 +401,7 @@ nonisolated package struct CardInsets: Sendable, Hashable {
 
 /// A split item's controller that draws one floating card (C30) and puts its content controller's view in the card's
 /// surface. The space around the card is clear, so the field shows in the gutters.
-package final class CardHostController: NSViewController {
+package final class CardHostController: ProgrammaticViewController {
     /// The card.
     package let card: FloatingCardView
     /// The card's content.
@@ -440,12 +435,7 @@ package final class CardHostController: NSViewController {
         self.content = content
         card = FloatingCardView(options: options)
         card.identifier = identifier
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// A clear container holding the card, and the content in the card's surface.
@@ -503,7 +493,7 @@ nonisolated package struct CardContentInset: Sendable, Hashable {
 /// The list pane's split item controller (2.9.5): its view is the wash, filling the item, with the list pane's content
 /// over it, clipped to the pane's rounded shape so a row's fill (the selected row's grey) never draws over the field
 /// in the pane's corners.
-package final class ListPaneController: NSViewController {
+package final class ListPaneController: ProgrammaticViewController {
     /// The content: the account's list, a form or a status line.
     package let content: NSViewController
     /// The wash.
@@ -524,18 +514,13 @@ package final class ListPaneController: NSViewController {
         self.content = content
         wash = ListWashView(state: state, field: field, frame: CGRect(x: 0, y: 0, width: MainSplitViewController.listWidth, height: 600))
         wash.identifier = ShellIdentifier.listPane
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         clipToPane(wash.corners)
     }
 
     /// Shares the backing pane's leading-edge outline with the view that clips its content.
     private func clipToPane(_ corners: PaneCorners) {
         clip.outline = { bounds, leftToRight in corners.path(in: bounds, leftToRight: leftToRight) }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The wash with the clipped content over it.

@@ -19,7 +19,7 @@ nonisolated package struct MessageTargetPreviewContent: Equatable, Sendable {
 
 /// A bordered, passive C68 preview for a message report or delete confirmation.
 @MainActor
-package final class MessageTargetPreviewView: NSView {
+package final class MessageTargetPreviewView: FlippedProgrammaticView {
     /// C68's measured sender portrait.
     package static let portraitSide: CGFloat = 24
     /// The name and excerpt's text size.
@@ -68,14 +68,6 @@ package final class MessageTargetPreviewView: NSView {
         setAccessibilityRole(.staticText)
         updateSpokenLabel()
     }
-
-    /// The card is instantiated with its message and portrait.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Text frames start at the preview's top edge.
-    package override var isFlipped: Bool { true }
 
     /// The excerpt's fitted vertical extent at the proposed width.
     private func messageHeight(for width: CGFloat) -> CGFloat {

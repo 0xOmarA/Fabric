@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricPresentation
 
 /// How the results card and the conversation card share the content area (DESIGN.md 3.6.3, DIR §4.2 and §4.4), as
@@ -240,7 +240,7 @@ package final class SearchCardPresenter {
 /// as the conversation card does (`cardSharedInset`): the rail while the results hold the list pane's place, the list
 /// pane when the person shows it beside them. Its trailing side meets the conversation card beside it, or stops
 /// `cardGutter` before the window's edge as the last card.
-package final class SearchResultsCardHost: NSViewController {
+package final class SearchResultsCardHost: ProgrammaticViewController {
     /// The card's inset from the item's leading edge, the conversation card's.
     package static let leadingInset = FabricMetric[.cardSharedInset]
     /// The card.
@@ -270,12 +270,7 @@ package final class SearchResultsCardHost: NSViewController {
         page = content
         card = FloatingCardView(options: options)
         card.identifier = SearchIdentifier.resultsCardSurface
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// A clear container holding the card, and the results in the card's surface.

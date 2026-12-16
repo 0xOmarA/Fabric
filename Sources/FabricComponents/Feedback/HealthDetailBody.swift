@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The 320 pt C36 detail content, either the line's explanation or the current status rows.
-package final class HealthDetailBody: NSView {
+package final class HealthDetailBody: FlippedProgrammaticView {
     /// The size of the detail card’s explanation.
     package static let sentenceSize: CGFloat = 15
 
@@ -49,12 +49,4 @@ package final class HealthDetailBody: NSView {
         setAccessibilityChildren(rows)
         frame.size.height = top + Self.rowInset
     }
-
-    /// The host supplies the current details.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-down reading coordinates.
-    override package var isFlipped: Bool { true }
 }

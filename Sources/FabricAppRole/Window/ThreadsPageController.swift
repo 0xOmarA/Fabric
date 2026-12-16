@@ -1,3 +1,4 @@
+package import FabricComponents
 package import AppKit
 internal import FabricStrings
 package import FabricUI
@@ -11,7 +12,7 @@ package import FabricUI
 /// let page = ThreadsPageController(threads: ThreadListViewController(...))
 /// page.threads.show(ThreadListModel(scope: .participated, ...))
 /// ```
-package final class ThreadsPageController: NSViewController {
+package final class ThreadsPageController: ProgrammaticViewController {
     /// The page's header.
     package let header = PageHeaderView(title: L10n.threadsPageTitle())
     /// The cards.
@@ -20,12 +21,7 @@ package final class ThreadsPageController: NSViewController {
     /// A page showing `threads` under its header.
     package init(threads: ThreadListViewController) {
         self.threads = threads
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// The header over the cards.
@@ -52,7 +48,7 @@ package final class ThreadsPageController: NSViewController {
 }
 
 /// The page's view: the header along the top and the cards under it.
-private final class ThreadsPageView: NSView {
+private final class ThreadsPageView: FlippedProgrammaticView {
     /// The page's header.
     private let header: PageHeaderView
     /// The cards' view, under the header.
@@ -71,16 +67,6 @@ private final class ThreadsPageView: NSView {
         self.header = header
         super.init(frame: .zero)
         addSubview(header)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Top-left coordinates.
-    override var isFlipped: Bool {
-        true
     }
 
     /// The header at its height along the top; the cards fill the rest.

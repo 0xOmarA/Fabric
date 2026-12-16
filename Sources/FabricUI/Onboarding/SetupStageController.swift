@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 package import FabricPresentation
@@ -202,7 +202,7 @@ final class SetupStageDriver {
 /// ```swift
 /// let sheet = SetupStageController(model: stages, server: "example.org", options: window.options)
 /// ```
-package final class SetupStageController: NSViewController {
+package final class SetupStageController: ProgrammaticViewController {
     /// The width of a sheet that shows a sign-in page (Add Account, Sign In Again): Slack's sign-in column with 60 pt
     /// beside it.
     package static let width = SetupPageMetrics.authenticationSheetWidth
@@ -226,7 +226,7 @@ package final class SetupStageController: NSViewController {
         self.model = model
         driver = SetupStageDriver(model: model, form: .sheet(server.map(SetupServer.init(name:))), region: region, open: open)
         pageView = SetupPageView(page: driver.page(for: model.state) ?? SetupStagePages.waitingPage(form: driver.form), appIcon: nil, options: options)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         pageView.onAction = { [weak self] action in
             self?.perform(action)
         }
@@ -234,11 +234,6 @@ package final class SetupStageController: NSViewController {
             self?.driver.edit(field, text: text)
             self?.show()
         }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The page view is the controller's view, as tall as its page.

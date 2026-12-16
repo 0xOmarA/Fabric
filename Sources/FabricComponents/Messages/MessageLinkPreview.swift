@@ -33,7 +33,7 @@ package struct LinkPreviewInk {
 }
 
 /// The native C42 link preview, with its image and Hide Preview control measured with the card.
-open class MessageLinkPreview: NSView {
+open class MessageLinkPreview: FlippedProgrammaticView {
     /// The card's hairline and its picture's cropped corners.
     private static let border: CGFloat = 1
     /// The radius of the image's inset rectangle.
@@ -89,12 +89,6 @@ open class MessageLinkPreview: NSView {
         hideControl.imagePosition = .imageOnly
         addSubview(hideControl)
     }
-
-    /// The component's callers construct it in code.
-    public required init?(coder: NSCoder) { nil }
-
-    /// The frames follow the card's top edge.
-    public override var isFlipped: Bool { true }
 
     /// Installs text and pixels for an existing measurement.
     package func show(_ layout: LinkPreviewLayout, ink: LinkPreviewInk) {

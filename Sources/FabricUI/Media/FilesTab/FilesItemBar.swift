@@ -124,9 +124,6 @@ package final class FilesItemBar: FilesActionBar {
         }
     }
 
-    /// The toolbar is built in code.
-    package required init?(coder: NSCoder) { nil }
-
     /// Rebuilds controls only when the entry's actions change. Each is Slack's 32 pt message action, lit by the grid's
     /// hover (the grid's `HoverTracker` decides it), with the window's key-view loop for Tab and ⇧Tab.
     func show(_ actions: [FilesItemAction]) {

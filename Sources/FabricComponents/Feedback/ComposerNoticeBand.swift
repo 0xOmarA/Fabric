@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The measured warning band above the message field (DESIGN.md 3.11.8 and 3.14.6).
-package final class ComposerNoticeBand: NSView {
+package final class ComposerNoticeBand: FlippedProgrammaticView {
     /// The existing line policies for editing feedback and conversation trust.
     package enum Kind {
         /// A validation sentence occupies one or two rows of text.
@@ -101,14 +101,6 @@ package final class ComposerNoticeBand: NSView {
         refreshInk()
         show("")
     }
-
-    /// Views are built in code.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Matches the composer's coordinate system.
-    override package var isFlipped: Bool { true }
 
     /// Updates the sentence, its optional help, and which controls are reachable.
     package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false) {

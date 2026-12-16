@@ -13,7 +13,7 @@ public import AppKit
 /// card.slots.fill(.header, with: headerController)
 /// card.slots.fill(.overlay, with: newMessagePane)
 /// ```
-open class ConversationCardSlotsController: NSViewController {
+open class ConversationCardSlotsController: ProgrammaticViewController {
     /// Initial size until the split controller places the card.
     private static let initialSize = CGSize(width: 800, height: 600)
     /// The conversation's own controller: the transcript and its composer, or a status line.
@@ -96,12 +96,7 @@ open class ConversationCardSlotsController: NSViewController {
     package init(pane: NSViewController, headerHeight: CGFloat) {
         self.headerHeight = headerHeight
         self.pane = pane
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    /// Controllers are built in code only.
-    public required init?(coder: NSCoder) {
-        nil
+        super.init()
     }
 
     /// A clear, flipped container with the pane in it. The pane draws only inside its own frame, under the header: since

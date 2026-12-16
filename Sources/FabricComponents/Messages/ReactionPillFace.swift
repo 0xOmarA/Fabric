@@ -82,7 +82,7 @@ package enum ReactionPillFace {
 
 /// The passive face shared by an ordinary or selected reaction (DESIGN C49); one still in flight shows whole, as Slack's does.
 /// Its host owns the native control, capability and accessible action that govern the same measured capsule.
-package final class ReactionPillView: NSView {
+package final class ReactionPillView: FlippedProgrammaticView {
     /// The capsule and label positions assigned by its strip.
     private var geometry: ReactionLayout.Pill?
     /// Whether this account owns a reaction to this message.
@@ -126,12 +126,6 @@ package final class ReactionPillView: NSView {
         addSubview(count)
         setAccessibilityElement(false)
     }
-
-    /// The capsule is assembled in code.
-    package required init?(coder: NSCoder) { nil }
-
-    /// Label positions are measured from the capsule's top.
-    package override var isFlipped: Bool { true }
 
     /// The enclosing control takes the click for the whole measured capsule.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }

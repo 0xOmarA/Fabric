@@ -1,5 +1,5 @@
-package import AppKit
-internal import FabricComponents
+internal import AppKit
+package import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 package import FabricPresentation
@@ -116,7 +116,7 @@ nonisolated package enum SetupReauthPages {
 /// ```swift
 /// let sheet = FormHosting.dialogWindow(SetupReauthenticationController(model: model, options: window.options) { closeForm() })
 /// ```
-package final class SetupReauthenticationController: NSViewController {
+package final class SetupReauthenticationController: ProgrammaticViewController {
     /// The re-authentication model.
     package let model: ReauthenticationModel
     /// The page view.
@@ -146,18 +146,13 @@ package final class SetupReauthenticationController: NSViewController {
         pageView = SetupPageView(
             page: SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil, closes: close != nil, account: account), appIcon: nil,
             options: options)
-        super.init(nibName: nil, bundle: nil)
+        super.init()
         pageView.onAction = { [weak self] action in
             self?.perform(action)
         }
         pageView.onEdit = { [weak self] field, text in
             self?.edit(field, text: text)
         }
-    }
-
-    /// Controllers are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
     }
 
     /// The page view is the controller's view, as tall as its page.

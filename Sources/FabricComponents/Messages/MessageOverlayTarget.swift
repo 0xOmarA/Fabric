@@ -17,7 +17,7 @@ package protocol MessageTargetTracking: AnyObject {
 
 /// A clear pointer target over a file card or a timestamp drawn by the transcript.
 @MainActor
-package final class MessageOverlayTarget: NSView {
+package final class MessageOverlayTarget: ProgrammaticView {
     /// A media target delegates accessibility to the row. A timestamp can expose its own link.
     package enum Role {
         /// Takes a file or picture click while the row supplies its spoken Open action.
@@ -53,9 +53,6 @@ package final class MessageOverlayTarget: NSView {
         tracking.acts = { [weak self] in self?.onActivate != nil }
         tracking.attach(to: self)
     }
-
-    /// Message targets are installed in code.
-    package required init?(coder: NSCoder) { nil }
 
     /// A timestamp without an action leaves clicks to the row underneath.
     override package func hitTest(_ point: CGPoint) -> NSView? {
