@@ -1,4 +1,3 @@
-import FabricCore
 import FabricStore
 
 /// Inserts one event the way DC's writers store it, unless it is stored; `first_commit` is the pending commit.

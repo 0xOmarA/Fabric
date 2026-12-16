@@ -1,6 +1,3 @@
-internal import FabricCore
-internal import FabricJSON
-internal import FabricMCP
 
 /// `fabric://media/{handle}` (agent access 9, 7.6): the bytes of an attachment `read_messages` gave a handle for, as a
 /// blob with its MIME type, reached only through its template. A handle works only for the client and the approval it

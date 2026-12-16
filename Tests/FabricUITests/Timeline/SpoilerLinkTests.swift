@@ -1,5 +1,4 @@
 import AppKit
-import FabricCore
 import FabricStrings
 import FabricTextLayout
 import FabricTestScratchTesting

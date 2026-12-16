@@ -1,6 +1,5 @@
 import FabricCore
 import FabricJSON
-import FabricProtocol
 import FabricVoIP
 
 /// `m.call.*` contents as other clients send them (spec `voip_events.md` examples), with SDP that has one

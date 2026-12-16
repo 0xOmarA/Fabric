@@ -3,7 +3,6 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricRuntime
-import FabricSearch
 import FabricStrings
 import FabricTestTime
 import FabricUI

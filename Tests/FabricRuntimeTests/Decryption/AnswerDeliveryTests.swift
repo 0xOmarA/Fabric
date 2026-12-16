@@ -2,7 +2,6 @@ import FabricCore
 import FabricCrypto
 @testable import FabricE2EE
 import FabricJSON
-import FabricProtocol
 import FabricStore
 import FabricTestScratchTesting
 import FabricWork

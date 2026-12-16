@@ -2,7 +2,6 @@ import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
-import FabricE2EE
 import FabricRuntime
 import FabricTestScratchTesting
 import FabricTestTime

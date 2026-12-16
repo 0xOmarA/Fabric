@@ -2,7 +2,6 @@ import FabricCore
 import FabricSearch
 import FabricTestScratchTesting
 import FabricTestTime
-import FabricWork
 import Foundation
 import Testing
 

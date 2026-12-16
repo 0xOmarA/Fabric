@@ -10,7 +10,6 @@ import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
-import FabricWork
 import Foundation
 import Testing
 

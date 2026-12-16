@@ -1,4 +1,3 @@
-internal import FabricCore
 package import FabricNotify
 package import FabricStore
 internal import Foundation

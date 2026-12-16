@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// One event of the batch with where it is placed.

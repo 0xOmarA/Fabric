@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricSQLite
 internal import Foundation
 

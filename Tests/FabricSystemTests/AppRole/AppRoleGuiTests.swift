@@ -3,7 +3,6 @@ import CoreGraphics
 import FabricAccount
 import FabricCore
 import FabricJSON
-import FabricStore
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting

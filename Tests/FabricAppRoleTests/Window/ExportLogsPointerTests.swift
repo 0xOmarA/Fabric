@@ -1,5 +1,4 @@
 import AppKit
-import FabricAppRole
 import FabricTestTime
 import FabricUI
 import Foundation

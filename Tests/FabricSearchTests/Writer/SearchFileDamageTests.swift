@@ -1,6 +1,5 @@
 import FabricCore
 @testable import FabricSearchEngine
-import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
 import Foundation

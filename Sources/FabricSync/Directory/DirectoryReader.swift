@@ -2,7 +2,6 @@ package import FabricAPI
 package import FabricCore
 package import FabricE2EE
 internal import FabricJSON
-internal import FabricProtocol
 
 /// The idempotent reads of the room directory, aliases and room previews (DC 9.9, `directory.yaml`,
 /// `list_public_rooms.yaml`, `room_summary.yaml`): every answer is held in memory by the caller and nothing is

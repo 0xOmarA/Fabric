@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// Records what a redacted event's relation was (`redacted_relation`, DC 8.2, owner report R19): the `rel_type` as sent of

@@ -2,7 +2,6 @@ import FabricAPI
 import FabricCore
 import FabricMedia
 import FabricPresentation
-import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricUI

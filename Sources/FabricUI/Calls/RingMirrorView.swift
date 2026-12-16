@@ -1,7 +1,6 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
-internal import FabricVoIP
 
 /// Binds the silent incoming-call card to an invitation and the room's available responses.
 package final class RingMirrorView: RingInvitationCard {

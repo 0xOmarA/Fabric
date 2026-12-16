@@ -1,6 +1,5 @@
 import FabricAPI
 import FabricCore
-import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricProtocol

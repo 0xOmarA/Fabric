@@ -1,4 +1,3 @@
-import FabricCore
 import FabricCrypto
 import FabricJSON
 import FabricTestTime

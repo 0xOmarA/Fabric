@@ -2,7 +2,6 @@ import AppKit
 import FabricAPI
 import FabricCore
 import FabricMedia
-import FabricProtocol
 import FabricTestScratchTesting
 import FabricTestTime
 import Foundation

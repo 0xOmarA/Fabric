@@ -1,5 +1,4 @@
 package import FabricAccount
-internal import FabricCore
 internal import FabricRuntime
 package import FabricJSON
 package import FabricMCP

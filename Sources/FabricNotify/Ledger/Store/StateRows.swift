@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// `notify_state` and `notify_prefs`: the decision counter, the store tag and the account's notification

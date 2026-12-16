@@ -1,7 +1,6 @@
 internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
-internal import FabricRuntime
 internal import FabricUI
 internal import os
 

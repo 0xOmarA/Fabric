@@ -1,4 +1,3 @@
-internal import FabricCore
 package import FabricStore
 
 /// Whether an invite shows, the one predicate of DC 9.2 that the room list and PN's ledger both read: invites from

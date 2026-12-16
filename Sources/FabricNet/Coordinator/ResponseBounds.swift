@@ -1,5 +1,4 @@
 import FabricAPI
-import FabricCore
 
 /// The most an answer may hold and the longest its exchange may take, whatever the server does (hostile-input audit
 /// A11): a server that sends an answer without end, or holds a request open by trickling a byte now and then, ends

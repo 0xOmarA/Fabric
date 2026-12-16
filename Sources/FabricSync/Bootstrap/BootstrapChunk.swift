@@ -1,7 +1,6 @@
 package import FabricCore
 internal import FabricAPI
 internal import FabricJSON
-internal import FabricStore
 internal import Foundation
 
 /// The rooms of one bootstrap chunk (DC 6.5): every pending room, in priority order (the skeleton's activity order),

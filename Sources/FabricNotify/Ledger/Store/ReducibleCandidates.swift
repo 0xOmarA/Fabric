@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// One open candidate with the two facts of its event the reductions read (PN 1.7.4 step 5): the sender (an ignored

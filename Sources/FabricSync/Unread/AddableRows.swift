@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// The stored timeline rows of a room that take a live-end append as a delta (DC 11.4): adding the new events'

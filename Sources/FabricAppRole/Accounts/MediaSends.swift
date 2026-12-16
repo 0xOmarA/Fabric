@@ -5,7 +5,6 @@ internal import FabricJSON
 package import FabricMedia
 internal import FabricProtocol
 internal import FabricPresentation
-internal import FabricRichText
 package import FabricSync
 package import Foundation
 internal import FabricWork

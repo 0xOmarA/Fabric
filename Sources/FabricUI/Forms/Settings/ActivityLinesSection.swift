@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStrings
 package import FabricSync
 package import SwiftUI

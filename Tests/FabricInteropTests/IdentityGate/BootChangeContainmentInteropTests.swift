@@ -2,7 +2,6 @@ import FabricCore
 import FabricE2EE
 import FabricStore
 import FabricTestScratchTesting
-import FabricWork
 import Testing
 
 /// The boot-change containment of a restore the server marker cannot see (EI 1.7, attacks R2-INTEGRITY-12,

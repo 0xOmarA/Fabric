@@ -1,9 +1,6 @@
 import FabricCore
-import FabricRuntime
-import FabricStore
 import FabricSync
 import FabricTestScratchTesting
-import FabricWork
 import Testing
 
 /// DC 17 "Job chunk transaction" (backbone 9.1, signpost `job.chunk`) for the compaction job, as counted work

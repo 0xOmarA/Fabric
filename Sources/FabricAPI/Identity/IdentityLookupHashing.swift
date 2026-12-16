@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import Foundation
 
 /// A third-party identifier in its canonical form (appendices "3PID Types"): the form a lookup hashes, a bind names and

@@ -1,4 +1,3 @@
-internal import FabricCore
 
 /// Finds links and mentions in plain text: one linear left-to-right pass, no regular expressions, the same
 /// answer on every macOS version (ES 1.7.4).

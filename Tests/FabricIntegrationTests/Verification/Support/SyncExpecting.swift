@@ -1,6 +1,4 @@
-import FabricCore
 import FabricE2EE
-import FabricStore
 
 /// Reading a flow's phase after one sync.
 extension VerificationDevice {

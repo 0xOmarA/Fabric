@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 
-import FabricCore
 import FabricJSON
 import FabricTestHarness
 

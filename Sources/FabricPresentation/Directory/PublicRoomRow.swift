@@ -1,5 +1,4 @@
 package import FabricCore
-internal import FabricProtocol
 package import FabricSync
 package import Foundation
 

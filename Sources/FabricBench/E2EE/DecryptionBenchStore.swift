@@ -2,7 +2,6 @@ internal import FabricAccount
 internal import FabricCore
 internal import FabricCrypto
 internal import FabricE2EE
-internal import FabricJSON
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricSync

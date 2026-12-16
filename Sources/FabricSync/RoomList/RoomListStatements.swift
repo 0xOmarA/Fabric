@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 // The statements of the room-list order (DC 3.5, 10.5): point reads of a room's summary, membership and

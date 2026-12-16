@@ -1,6 +1,5 @@
 package import FabricAccount
 package import FabricCore
-internal import FabricE2EE
 internal import FabricStore
 internal import FabricSync
 internal import Foundation

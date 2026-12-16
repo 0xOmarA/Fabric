@@ -4,7 +4,6 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
-import FabricSync
 
 extension SealedSender {
     /// Delivers a new session of `sender` in `room` to `harness`'s store from a device of theirs the store lists

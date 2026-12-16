@@ -1,5 +1,4 @@
 package import FabricAccount
-internal import FabricAPI
 package import FabricCore
 package import Foundation
 internal import Synchronization

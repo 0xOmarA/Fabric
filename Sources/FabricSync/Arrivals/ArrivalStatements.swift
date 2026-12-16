@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// Starts an epoch when none exists, its oldest sequence the one the next row takes (agent access 8.2).

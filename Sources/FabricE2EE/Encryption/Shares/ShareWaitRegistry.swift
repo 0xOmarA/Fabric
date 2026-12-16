@@ -1,6 +1,5 @@
 internal import FabricCore
 internal import FabricStore
-internal import FabricWork
 internal import Synchronization
 
 /// The in-memory side of the bounded waits of `prepareShares` (EI 1.17; E9: in-memory deadlines use the

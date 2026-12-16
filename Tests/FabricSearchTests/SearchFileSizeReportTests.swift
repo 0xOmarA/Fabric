@@ -1,6 +1,5 @@
 import FabricCore
 import FabricSQLite
-import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting

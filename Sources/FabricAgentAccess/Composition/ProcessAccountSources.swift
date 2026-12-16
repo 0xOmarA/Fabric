@@ -1,8 +1,6 @@
 package import FabricAccount
-internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
-internal import FabricNet
 package import FabricSearch
 package import FabricRuntime
 package import FabricStore

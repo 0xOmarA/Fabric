@@ -1,7 +1,6 @@
 import FabricCore
 import FabricE2EE
 import FabricJSON
-import FabricProtocol
 import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting

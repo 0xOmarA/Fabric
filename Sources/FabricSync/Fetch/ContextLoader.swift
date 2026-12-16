@@ -1,6 +1,5 @@
 package import FabricAPI
 package import FabricCore
-internal import FabricProtocol
 package import FabricStore
 
 /// Focused views (DC 7.5): a permalink, a search hit or a date opens the room around one event.

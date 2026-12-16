@@ -1,5 +1,4 @@
 internal import CryptoKit
-internal import FabricCore
 package import FabricJSON
 
 /// Random access into one attachment's ciphertext (AA 7.7, CR-W12-60): AES-256-CTR decrypts any range on its own, so

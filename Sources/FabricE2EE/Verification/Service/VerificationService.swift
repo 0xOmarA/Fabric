@@ -1,6 +1,5 @@
 package import FabricCore
 internal import FabricCrypto
-internal import FabricJSON
 package import FabricProtocol
 package import FabricStore
 package import FabricWork

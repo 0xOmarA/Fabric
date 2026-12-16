@@ -4,7 +4,6 @@ package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricStrings
-internal import FabricSync
 package import AppKit
 package import FabricComponents
 

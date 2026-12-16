@@ -1,4 +1,3 @@
-import FabricAPI
 import FabricCore
 import FabricCrypto
 import FabricE2EE

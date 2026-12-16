@@ -3,10 +3,8 @@ internal import FabricComponents
 internal import FabricAPI
 internal import FabricAccount
 package import FabricCore
-internal import FabricE2EE
 package import FabricPresentation
 internal import FabricRuntime
-internal import FabricSearch
 internal import FabricSync
 internal import FabricTextLayout
 package import FabricUI

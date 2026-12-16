@@ -2,7 +2,6 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricProtocol
-import FabricTestDoubles
 import FabricTestHarness
 import FabricTestTime
 import FabricVoIP

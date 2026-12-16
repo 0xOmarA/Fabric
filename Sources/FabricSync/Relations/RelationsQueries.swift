@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 // The reads of the relations index (DC 8). Every hot statement is an indexed lookup by one key, so a batch

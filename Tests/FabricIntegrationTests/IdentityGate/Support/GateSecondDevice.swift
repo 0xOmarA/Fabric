@@ -4,7 +4,6 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricNet
-import FabricProtocol
 import FabricTestHarness
 import FabricTestTime
 import Foundation

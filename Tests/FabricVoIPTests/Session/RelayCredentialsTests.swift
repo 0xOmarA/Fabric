@@ -1,5 +1,4 @@
 import FabricCore
-import FabricProtocol
 import FabricTestTime
 import FabricVoIP
 import Synchronization

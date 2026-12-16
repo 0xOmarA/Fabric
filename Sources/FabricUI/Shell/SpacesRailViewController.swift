@@ -6,7 +6,6 @@ package import FabricRuntime
 package import FabricStore
 package import FabricComponents
 internal import FabricStrings
-internal import FabricSync
 
 /// The rail's space region (DESIGN.md 3.3.4, C31, ES 1.8.2): the account's joined top-level spaces as Slack's workspace
 /// switcher tiles, 36 pt on a 52 pt pitch, each centred in its pitch, in a scroll view with no scroller that always

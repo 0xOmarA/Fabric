@@ -1,5 +1,4 @@
 internal import FabricAgentAccess
-internal import FabricCore
 internal import FabricMCP
 internal import FabricWork
 

@@ -1,6 +1,5 @@
 import AppKit
 import FabricAPI
-import FabricCore
 import FabricMedia
 import FabricTestHarness
 import FabricTestScratchTesting

@@ -1,9 +1,7 @@
 import FabricAPI
-import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
-import FabricTestHarness
 import Foundation
 
 /// Reads of the server and of Fabric's requests that the identity tests assert on.

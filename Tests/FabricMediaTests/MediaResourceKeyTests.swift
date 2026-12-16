@@ -1,7 +1,6 @@
 import FabricAPI
 import FabricCore
 import FabricMedia
-import FabricProtocol
 import Foundation
 import Testing
 

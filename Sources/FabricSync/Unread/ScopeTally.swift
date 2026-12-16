@@ -1,4 +1,3 @@
-internal import FabricStore
 
 /// What the counted events of one scope add up to, the arithmetic both the incremental path and the rescan
 /// share (DC 4.1 "one set of per-key formula functions").

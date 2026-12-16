@@ -1,4 +1,3 @@
-internal import FabricCore
 package import Foundation
 
 /// A running Synapse of a test's own (FabricTestHarness): Synapse 1.165 from `.tools/synapse/venv`

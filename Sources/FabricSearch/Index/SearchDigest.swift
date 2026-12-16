@@ -1,4 +1,3 @@
-internal import FabricCore
 package import FabricStore
 
 /// The audit digests of one room's index (backbone 2.3, BB-A9): what the rows should say, from primary data,

@@ -3,7 +3,6 @@ import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
-import FabricWork
 import Foundation
 import Testing
 

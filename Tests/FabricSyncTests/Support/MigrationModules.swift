@@ -1,5 +1,4 @@
 import CryptoKit
-import FabricCore
 import FabricStore
 import FabricSync
 import FabricWork

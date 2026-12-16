@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// The next conversation holding events after a room number, by `event_room_type`: one seek per conversation, so

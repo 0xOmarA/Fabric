@@ -1,4 +1,3 @@
-import FabricCore
 import FabricStore
 
 /// FabricAccount's `identity_binding` row as far as FabricSync's and EI's reads of the account's own user and device

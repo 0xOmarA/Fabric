@@ -1,5 +1,4 @@
 internal import AppKit
-internal import FabricCore
 internal import FabricRichText
 
 /// Reads composer text into lines: their block kinds and their inline content (the read half of

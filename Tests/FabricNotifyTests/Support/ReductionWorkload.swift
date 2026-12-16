@@ -1,7 +1,6 @@
 import FabricCore
 import FabricNotify
 import FabricStore
-import FabricSync
 import Foundation
 
 /// Rooms of 10 live, individually shown candidates, and a segment that marks every room at once, as a response whose

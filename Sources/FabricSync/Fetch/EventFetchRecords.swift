@@ -1,6 +1,5 @@
 internal import FabricAPI
 package import FabricCore
-internal import FabricProtocol
 package import FabricStore
 
 /// What the store knows about one ID before a fetch (DC 8.8): the event itself, a remembered outcome in

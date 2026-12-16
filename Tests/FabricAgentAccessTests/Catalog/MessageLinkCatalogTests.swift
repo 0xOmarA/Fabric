@@ -1,5 +1,4 @@
 import FabricAgentAccess
-import FabricCore
 import FabricJSON
 import Testing
 

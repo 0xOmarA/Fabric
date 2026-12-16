@@ -1,7 +1,6 @@
 import FabricAPI
 import FabricCore
 @testable import FabricHostKit
-import FabricJSON
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime

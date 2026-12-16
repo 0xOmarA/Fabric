@@ -1,6 +1,5 @@
 internal import FabricCore
 internal import FabricJSON
-internal import FabricMCP
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricSync

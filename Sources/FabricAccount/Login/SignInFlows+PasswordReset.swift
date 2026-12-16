@@ -1,5 +1,4 @@
 package import FabricAPI
-internal import FabricCore
 
 /// "Forgot Password?" of the sign-in sheet (EI 1.34, ES 1.4.3): the signed-out password reset over the executor's
 /// coordinator, so the sheet reaches it through the same `SignInBackend` it signs in with.

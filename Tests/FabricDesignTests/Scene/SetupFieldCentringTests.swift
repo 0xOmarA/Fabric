@@ -1,5 +1,4 @@
 import AppKit
-import FabricAPI
 import FabricUI
 import Foundation
 import SwiftUI

@@ -1,4 +1,3 @@
-internal import FabricCore
 package import FabricStore
 
 /// The stored forms' rebuild (search engine options 4.6, step 5): the system tagger's word forms depend on the macOS

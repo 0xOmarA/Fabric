@@ -3,7 +3,6 @@ import FabricCore
 import FabricMedia
 import FabricPresentation
 import FabricRichText
-import FabricSync
 import FabricTextLayout
 import FabricTestScratchTesting
 import Testing

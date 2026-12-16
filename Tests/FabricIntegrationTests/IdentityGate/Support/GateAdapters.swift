@@ -1,10 +1,6 @@
-import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricE2EE
-import FabricProtocol
-import FabricSync
-import FabricWork
 
 /// The conformance FabricRuntime gives `GateRetirementSink`: FabricAccount's `AccountRetirement`, with the
 /// marker's reasons as the registry's `RetirementReason`.

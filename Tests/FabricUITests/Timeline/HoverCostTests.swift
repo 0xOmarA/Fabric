@@ -1,7 +1,5 @@
 import AppKit
-import FabricCore
 import FabricPresentation
-import FabricSync
 import FabricTestScratchTesting
 import Testing
 

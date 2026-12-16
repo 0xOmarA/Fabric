@@ -5,7 +5,6 @@ import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
-import FabricWork
 import Testing
 
 /// Step 16's production recorder over `agent.sqlite` (agent access 11): one write per call, a listed row with its

@@ -4,7 +4,6 @@ internal import FabricAPI
 package import FabricCore
 package import FabricMedia
 internal import FabricPresentation
-internal import FabricProtocol
 package import FabricStore
 
 /// Where room rows get their avatar images (ES 1.8.4): a subscription per row to the account's media repository at the

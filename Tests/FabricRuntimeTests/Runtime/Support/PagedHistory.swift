@@ -7,7 +7,6 @@ import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricSync
-import FabricWork
 import Synchronization
 
 /// A shared-history room Alice and Bob joined, one message of Alice's at the live end after a limited sync (so a gap

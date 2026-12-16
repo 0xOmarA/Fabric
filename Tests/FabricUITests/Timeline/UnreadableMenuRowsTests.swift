@@ -1,9 +1,6 @@
 import AppKit
 import FabricComponents
 import FabricCore
-import FabricE2EE
-import FabricRichText
-import FabricSync
 import FabricUI
 import Testing
 

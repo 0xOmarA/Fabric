@@ -1,5 +1,4 @@
 internal import FabricAgentAccess
-internal import FabricMCP
 internal import FabricWork
 
 /// `fixture_step` as `--seeded-fault wrong-annotation` serves it (agent access 17.5, AA-G4's seeded fault): every

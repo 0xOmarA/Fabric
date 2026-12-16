@@ -13,7 +13,6 @@ import FabricTestHarness
 import FabricTestScratch
 import FabricTestStore
 import FabricTestTime
-import FabricUI
 import Foundation
 
 /// The app role's production composition over tuwunel (PLAN section 0, capability tests): a tenant of the test process's

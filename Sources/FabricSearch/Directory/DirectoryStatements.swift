@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// The statements of the room and people directories (DC 3.6, 14.6): FabricSearch's reads of `sync` tables and

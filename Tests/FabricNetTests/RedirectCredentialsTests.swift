@@ -1,5 +1,4 @@
 import FabricAPI
-import FabricCore
 @testable import FabricNet
 import Foundation
 import Synchronization

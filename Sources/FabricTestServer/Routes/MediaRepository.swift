@@ -1,5 +1,4 @@
 internal import FabricAPI
-internal import FabricCore
 internal import FabricJSON
 internal import Foundation
 internal import Synchronization

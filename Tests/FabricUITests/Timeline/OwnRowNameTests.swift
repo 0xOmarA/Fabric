@@ -6,7 +6,6 @@ import FabricStore
 @testable import FabricSync
 import FabricTestScratchTesting
 @testable import FabricUI
-import FabricWork
 import Foundation
 import Testing
 

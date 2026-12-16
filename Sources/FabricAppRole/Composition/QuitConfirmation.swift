@@ -1,7 +1,6 @@
 package import AppKit
 internal import FabricAccount
 internal import FabricCore
-internal import FabricNotify
 package import FabricPlatform
 internal import FabricPresentation
 internal import FabricRuntime

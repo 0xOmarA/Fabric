@@ -2,7 +2,6 @@ internal import FabricAgentAccess
 internal import FabricAgentAccessFixtures
 internal import FabricCore
 internal import FabricAPI
-internal import FabricNet
 internal import FabricMCP
 internal import FabricMCPRelay
 internal import FabricNotify

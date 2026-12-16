@@ -1,4 +1,3 @@
-internal import FabricTestDoubles
 internal import FabricTestScratch
 package import Foundation
 internal import Synchronization

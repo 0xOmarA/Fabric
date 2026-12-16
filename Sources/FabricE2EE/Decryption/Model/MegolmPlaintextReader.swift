@@ -1,6 +1,5 @@
 internal import FabricCore
 internal import FabricJSON
-internal import FabricProtocol
 
 /// Reads the plaintext of a decrypted Megolm message as a room event payload (EI 1.20), and reads stored
 /// payloads back for readers.

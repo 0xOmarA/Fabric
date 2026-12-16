@@ -1,7 +1,6 @@
 import FabricCore
 import FabricNotify
 import FabricStore
-import FabricWork
 import Testing
 
 /// PN-T12: notification identifiers (every kind, with generations, and the health prefix) and activation URLs

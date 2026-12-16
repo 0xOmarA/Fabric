@@ -4,7 +4,6 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricPresentation
-import FabricStore
 import FabricTestHarness
 import FabricTestServer
 import FabricUI

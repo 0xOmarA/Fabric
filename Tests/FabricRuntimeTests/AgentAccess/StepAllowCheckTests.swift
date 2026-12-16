@@ -1,6 +1,5 @@
 import FabricCore
 import FabricRuntime
-import FabricStore
 import FabricWork
 import Synchronization
 import Testing

@@ -1,7 +1,5 @@
 internal import FabricAgentAccess
-internal import FabricCore
 internal import FabricJSON
-internal import FabricMCP
 
 /// `fixture_whoami` with AA-G17's seeded fault (agent access 4.9, 17.5): listed exactly as `FixtureWhoami` and running
 /// its body, it answers a display name it read from the server inside its error's text, as the gate fact of a

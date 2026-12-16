@@ -1,5 +1,4 @@
 internal import FabricAPI
-internal import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricStrings

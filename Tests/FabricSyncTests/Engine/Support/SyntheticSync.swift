@@ -1,4 +1,3 @@
-import FabricCore
 import Foundation
 
 /// Large synthetic `/sync` bodies, written as JSON text so tens of thousands of events build in milliseconds. The

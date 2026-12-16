@@ -2,7 +2,6 @@ import AppKit
 import FabricCore
 import FabricJSON
 import FabricPresentation
-import FabricRichText
 import FabricSync
 import FabricUI
 import Testing

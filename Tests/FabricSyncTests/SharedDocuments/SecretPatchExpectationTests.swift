@@ -2,7 +2,6 @@ import FabricCore
 import FabricJSON
 import FabricProtocol
 import FabricSync
-import FabricWork
 import Testing
 
 /// A secret patch that expects entries (DC 13.3; the audit's S-3): it writes only while each named entry holds one of its

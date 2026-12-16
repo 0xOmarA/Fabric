@@ -1,6 +1,5 @@
 import AppKit
 import FabricAppRole
-import FabricJSON
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI

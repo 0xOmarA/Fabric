@@ -1,6 +1,5 @@
 package import FabricCore
 package import FabricStore
-internal import FabricCrypto
 
 /// The repository of `pending_bundle` (EI 1.5, 1.30): history bundles received from inviters, one per room and
 /// inviter, waiting for the invite-and-join that makes importing them safe (the spec's DoS rule).

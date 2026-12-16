@@ -3,7 +3,6 @@ import FabricJSON
 import FabricSQLite
 import FabricSearch
 import FabricStore
-import FabricTestScratch
 import FabricTestStore
 import Foundation
 import Synchronization

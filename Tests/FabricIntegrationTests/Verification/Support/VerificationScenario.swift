@@ -3,7 +3,6 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricNet
-import FabricStore
 import FabricTestHarness
 import FabricTestTime
 import Foundation

@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// The people directory in the order of its display names, for an empty From popover.

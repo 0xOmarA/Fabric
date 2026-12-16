@@ -1,5 +1,4 @@
 internal import FabricCore
-internal import FabricProtocol
 internal import FabricStore
 
 /// Which devices a session's key goes to, and which are told it is withheld (EI 1.17, 1.18): the recipients'

@@ -1,7 +1,5 @@
 import AppKit
-import FabricCore
 import FabricJSON
-import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation

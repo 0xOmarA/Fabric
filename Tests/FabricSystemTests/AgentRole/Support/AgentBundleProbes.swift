@@ -1,6 +1,5 @@
 import AppKit
 import CoreGraphics
-import FabricCore
 import FabricPlatform
 import FabricRuntime
 import FabricTestScratch

@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// The rebuild of the room and people directories (DC 14.6, 14.8) after `SQLITE_CORRUPT_VTAB` from one of their

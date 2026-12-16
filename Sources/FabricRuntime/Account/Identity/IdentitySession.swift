@@ -2,9 +2,7 @@ package import FabricAPI
 package import FabricAccount
 package import FabricCore
 internal import FabricJSON
-internal import FabricStore
 package import FabricSync
-internal import FabricWork
 internal import os
 
 /// The account's identity server session in its owner (EI 1.37; identity-service-api.md "Authentication", "Terms of

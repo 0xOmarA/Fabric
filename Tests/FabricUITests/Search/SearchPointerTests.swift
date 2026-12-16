@@ -6,7 +6,6 @@ import FabricRuntime
 import FabricSearch
 import FabricStrings
 import FabricTestScratchTesting
-import FabricTestTime
 import FabricTestViews
 import Foundation
 import Synchronization

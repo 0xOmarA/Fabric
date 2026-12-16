@@ -4,7 +4,6 @@ import FabricCrypto
 import FabricJSON
 import FabricProtocol
 import FabricStore
-import FabricWork
 import Testing
 
 /// The stored forms of the decryption service (EI 1.5): every undecryptable reason and every provenance reads

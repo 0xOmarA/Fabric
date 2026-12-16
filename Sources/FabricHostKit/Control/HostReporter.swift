@@ -1,7 +1,6 @@
 internal import FabricCore
 internal import FabricJSON
 internal import FabricRuntime
-internal import FabricStore
 
 /// Writes the runtime's observable transitions as events (PN 4.4 "Events on stdout"): every ownership state change of
 /// every account (with the generation of an owning lease and the reason of an observing or yielding one) and every

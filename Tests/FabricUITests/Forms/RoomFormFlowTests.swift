@@ -5,7 +5,6 @@ import FabricAccount
 import FabricCore
 import FabricPresentation
 import FabricProtocol
-import FabricSearch
 import FabricSync
 import FabricTestTime
 import FabricTestViews

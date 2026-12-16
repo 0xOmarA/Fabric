@@ -3,7 +3,6 @@ import CryptoKit
 import FabricAPI
 import FabricAccount
 import FabricCore
-import FabricE2EE
 import FabricJSON
 import FabricPlatform
 import FabricProtocol
@@ -15,7 +14,6 @@ import FabricTestHarness
 import FabricTestScratch
 import FabricTestStore
 import FabricTestTime
-import FabricWork
 import Foundation
 
 /// The app role of the real bundle in the `gui` suite (ES 4.3; PN-S40, C100): `Fabric.app` assembled by `scripts/bundle.sh

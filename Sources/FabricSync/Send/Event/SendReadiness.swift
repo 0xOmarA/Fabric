@@ -1,7 +1,6 @@
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricStore
-internal import FabricWork
 
 /// The readiness waits of `sync.sendRoomEvent` (backbone 4.4, attack R3-INTEGRITY-11): each writes nothing, parks
 /// nothing, and is repeated by whichever owner resumes the step.

@@ -1,4 +1,3 @@
-import FabricCore
 import FabricTestTime
 
 /// The scene's one clock is a `ManualTimeSource` (docs/TESTING.md 2, "Clock"): the process, its custodian, its window's

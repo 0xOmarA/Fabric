@@ -4,7 +4,6 @@ import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricJSON
-import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricSync

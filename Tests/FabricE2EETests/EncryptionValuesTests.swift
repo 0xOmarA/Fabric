@@ -2,7 +2,6 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
-import FabricStore
 import Testing
 
 /// The pure values of the encryption service (EI 1.17 to 1.19): the decision table, the sharing policy table,

@@ -9,7 +9,6 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
-import FabricTestTime
 import Foundation
 import Synchronization
 import Testing

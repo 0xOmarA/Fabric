@@ -1,6 +1,5 @@
 import FabricCore
 import FabricRuntime
-import FabricStore
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting

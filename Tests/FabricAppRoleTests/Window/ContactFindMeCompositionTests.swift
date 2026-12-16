@@ -5,7 +5,6 @@ import FabricCore
 import FabricJSON
 import FabricNet
 import FabricPresentation
-import FabricRuntime
 import FabricTestScratchTesting
 import FabricUI
 import Foundation

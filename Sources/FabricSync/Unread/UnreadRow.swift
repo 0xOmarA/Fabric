@@ -1,4 +1,3 @@
-internal import FabricCore
 package import FabricStore
 
 /// One `room_unread` row as the projection writes it and readers decode it (DC 3.5, 11.3).

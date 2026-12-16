@@ -1,7 +1,6 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
-import FabricNet
 import FabricStore
 import FabricTestDoubles
 import FabricTestHarness

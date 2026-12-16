@@ -8,7 +8,6 @@ import FabricProtocol
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestServer
-import FabricWork
 import Synchronization
 import Testing
 

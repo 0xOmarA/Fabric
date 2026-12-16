@@ -1,4 +1,3 @@
-import FabricAPI
 import FabricCore
 import FabricE2EE
 @testable import FabricHostKit

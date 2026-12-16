@@ -1,7 +1,6 @@
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
-internal import FabricE2EE
 internal import FabricNotify
 internal import FabricStore
 internal import FabricSync

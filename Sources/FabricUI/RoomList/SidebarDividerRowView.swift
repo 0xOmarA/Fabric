@@ -1,5 +1,4 @@
 package import AppKit
-internal import FabricComponents
 
 /// The rule between the links atop the Home list and its sections (DESIGN.md 3.4.3), Slack's sidebar divider (the
 /// reference Slack, 2026-12-05): a 24 pt row with a 1 pt `listDivider` line 12 pt down, inset 12 pt from the pane's inner

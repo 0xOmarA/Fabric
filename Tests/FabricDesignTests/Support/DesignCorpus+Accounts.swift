@@ -1,12 +1,10 @@
 import AppKit
-import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRuntime
 import FabricTestHarness
 import FabricTestServer
-import FabricUI
 import Foundation
 
 /// Row 1's two further Fabric accounts (DESIGN.md 5.2): `@noor:example.net` on another server and `@noorh:example.org`

@@ -1,5 +1,4 @@
 internal import FabricCore
-internal import FabricProtocol
 
 /// Changes of a connected call that renegotiate it through `m.call.negotiate` (ES 1.6.4; CR-W14-17 (1) to (3)):
 /// hold and resume, Turn On Camera, and sharing during the call.

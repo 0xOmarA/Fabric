@@ -2,7 +2,6 @@ internal import FabricCore
 internal import FabricCrypto
 internal import FabricJSON
 internal import FabricProtocol
-internal import FabricStore
 
 /// Builds the signed objects identity operations publish (spec "Cross-signing", "Server-side key backups";
 /// EI 1.27, 1.28): the cross-signing upload of generated keys, this device's signature by the self-signing key,

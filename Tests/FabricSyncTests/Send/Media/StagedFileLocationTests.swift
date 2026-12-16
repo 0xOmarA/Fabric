@@ -1,6 +1,5 @@
 import FabricAPI
 import FabricCore
-import FabricProtocol
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting

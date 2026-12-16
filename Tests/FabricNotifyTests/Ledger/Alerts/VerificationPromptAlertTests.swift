@@ -4,7 +4,6 @@ import FabricJSON
 import FabricNotify
 import FabricProtocol
 import FabricStore
-import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricWork

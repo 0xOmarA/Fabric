@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// The desired own receipts and read markers, one row per (room, kind, thread) (`receipt_outbox`, DC 11.5).

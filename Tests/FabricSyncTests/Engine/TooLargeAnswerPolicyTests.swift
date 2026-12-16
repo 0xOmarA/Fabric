@@ -1,6 +1,5 @@
 import FabricAPI
 import FabricCore
-import FabricStore
 @testable import FabricSync
 import Testing
 

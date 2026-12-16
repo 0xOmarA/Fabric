@@ -1,4 +1,3 @@
-import FabricCore
 import Testing
 
 @testable import FabricRichText

@@ -1,6 +1,5 @@
 import FabricCore
 import FabricJSON
-import FabricTestHarness
 import Foundation
 
 /// One row of a host's `retiredSalvage` probe.

@@ -1,6 +1,5 @@
 internal import FabricCore
 internal import FabricJSON
-internal import FabricProtocol
 internal import FabricStore
 
 /// Reads stored events as call signals: the one path from DC's `event` rows (and EI's decrypted payloads) to

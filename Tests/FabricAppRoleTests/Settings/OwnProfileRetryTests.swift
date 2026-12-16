@@ -5,7 +5,6 @@ import FabricCore
 import FabricPresentation
 import FabricStore
 import FabricTestTime
-import FabricUI
 import Foundation
 import Synchronization
 import Testing

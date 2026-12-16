@@ -4,7 +4,6 @@ internal import FabricNotify
 internal import FabricJSON
 internal import FabricStore
 internal import FabricSync
-internal import FabricVoIP
 package import FabricWork
 internal import os
 

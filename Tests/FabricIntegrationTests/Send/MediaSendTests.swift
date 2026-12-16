@@ -1,11 +1,9 @@
-import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricSync
-import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting

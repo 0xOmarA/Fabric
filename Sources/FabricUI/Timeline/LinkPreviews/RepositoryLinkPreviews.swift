@@ -2,7 +2,6 @@ package import AppKit
 package import FabricMedia
 internal import FabricAPI
 internal import FabricCore
-internal import FabricProtocol
 
 /// The account's media repository as the timeline's preview source (ES 1.5.8, 1.5.2): previews through the
 /// repository's `preview_url` fetch, which keeps answers and shares requests, and each preview's image through the

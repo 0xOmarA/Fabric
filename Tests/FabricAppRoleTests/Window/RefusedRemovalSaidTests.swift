@@ -7,7 +7,6 @@ import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
-import FabricWork
 import Testing
 
 /// DESIGN 3.8.5, through the production composition: a removal the server refuses (`403 M_FORBIDDEN`, as after the power

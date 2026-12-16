@@ -1,4 +1,3 @@
-internal import FabricStore
 
 /// When the compaction job starts a run (DC 5.5 table, DC 16): commit counts and forgotten rooms, never time and never
 /// the store's size (no message is removed because the store grew; owner 2026-11-23).

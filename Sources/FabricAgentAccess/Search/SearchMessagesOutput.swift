@@ -2,7 +2,6 @@ internal import FabricCore
 package import FabricJSON
 package import FabricMCP
 internal import FabricSearch
-internal import FabricStore
 internal import FabricSync
 internal import Foundation
 

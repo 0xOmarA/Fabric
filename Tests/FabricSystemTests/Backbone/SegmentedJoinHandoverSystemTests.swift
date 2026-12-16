@@ -1,7 +1,6 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
-import FabricTestDoubles
 import FabricTestScratchTesting
 import FabricTestServer
 import Testing

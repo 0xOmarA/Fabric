@@ -9,7 +9,6 @@ import FabricSQLite
 import FabricSync
 import FabricTestHarness
 import FabricTestServer
-import FabricUI
 import Foundation
 
 /// Row 19 (DESIGN.md 5.2): the server-notices room, tagged `m.server_notice` through the tags API by Noor's corpus

@@ -4,7 +4,6 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
-import FabricProtocol
 @testable import FabricRuntime
 import FabricStore
 import FabricSync

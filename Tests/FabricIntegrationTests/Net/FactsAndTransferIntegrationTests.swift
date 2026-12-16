@@ -2,8 +2,6 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricNet
-import FabricProtocol
-import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting

@@ -2,7 +2,6 @@ internal import FabricAPI
 internal import FabricCore
 internal import FabricRuntime
 internal import FabricStore
-internal import FabricSync
 internal import FabricUI
 internal import FabricWork
 internal import os

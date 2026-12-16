@@ -1,5 +1,3 @@
-import FabricCore
-import FabricStore
 
 @testable import FabricSearch
 @testable import FabricSearchEngine

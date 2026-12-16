@@ -1,6 +1,5 @@
 internal import FabricCore
 internal import FabricCrypto
-internal import FabricJSON
 
 /// The plaintext of `verification_flow.phase` (EI 1.5): the machine state's JSON and the flow's own secrets,
 /// sealed together so the ephemeral SAS key survives a handover and never leaves the sealed column.

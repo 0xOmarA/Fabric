@@ -1,6 +1,5 @@
 internal import FabricCore
 package import FabricJSON
-import FabricProtocol
 
 /// A device authorisation request body (RFC 8628): the client and the scope it asks for.
 package struct DeviceAuthorizationRequest: Sendable, Hashable {

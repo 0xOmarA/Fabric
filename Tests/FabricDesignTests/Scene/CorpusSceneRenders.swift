@@ -5,7 +5,6 @@ import FabricNotify
 import FabricPresentation
 import FabricStrings
 import FabricRuntime
-import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer

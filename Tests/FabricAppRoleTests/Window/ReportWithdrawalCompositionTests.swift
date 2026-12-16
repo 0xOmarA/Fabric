@@ -4,7 +4,6 @@ import FabricAppRole
 import FabricCore
 import FabricTestScratchTesting
 import FabricUI
-import FabricWork
 import Foundation
 import Testing
 

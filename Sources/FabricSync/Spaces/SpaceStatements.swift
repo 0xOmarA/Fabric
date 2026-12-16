@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 // The statements of the space graph (DC 3.5, 9.6). A room's space state keys are read through the

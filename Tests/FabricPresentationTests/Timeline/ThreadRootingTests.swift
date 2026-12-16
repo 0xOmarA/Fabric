@@ -1,6 +1,5 @@
 import FabricCore
 import FabricPresentation
-import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting

@@ -1,5 +1,4 @@
 internal import FabricCore
-internal import FabricStore
 
 /// One unit of work the engine starts for one intent, run by `StepRunner` in a child task.
 struct StepPlan: Sendable {

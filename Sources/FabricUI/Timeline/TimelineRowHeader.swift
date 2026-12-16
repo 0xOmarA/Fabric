@@ -1,6 +1,5 @@
 package import FabricCore
 package import FabricPresentation
-internal import FabricSync
 
 /// Facts about timeline rows that several parts of the timeline read: a row's event header, its event, and who sent
 /// it as the attention facts count it.

@@ -7,7 +7,6 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
-import FabricWork
 import Testing
 
 /// N28L-19, written back after `ActivityLinesCompositionTests/refusedCarryOverIsNotRecordedAndRunsAgain` was deleted as

@@ -1,7 +1,6 @@
 package import FabricCore
 package import FabricJSON
 package import FabricStore
-internal import FabricWork
 
 /// The writes and reads of `outgoing` rows (DC 3.4, 12.3): the local echo and send state of room-scoped intents.
 ///

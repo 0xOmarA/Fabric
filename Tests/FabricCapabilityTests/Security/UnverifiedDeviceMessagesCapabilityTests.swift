@@ -4,7 +4,6 @@ import FabricE2EE
 import FabricNotify
 import FabricPresentation
 import FabricRichText
-import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI

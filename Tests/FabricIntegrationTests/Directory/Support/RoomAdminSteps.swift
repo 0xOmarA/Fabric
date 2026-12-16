@@ -5,7 +5,6 @@ import FabricCore
 import FabricJSON
 import FabricNet
 import FabricPresentation
-import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricSync

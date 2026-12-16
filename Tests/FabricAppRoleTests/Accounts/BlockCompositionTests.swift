@@ -8,7 +8,6 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
-import FabricWork
 import Testing
 
 /// Block and Unblock composed into the production window (`AccountSurface.ignoredUsers`; `ignore_users.md`, DESIGN 3.13

@@ -1,4 +1,3 @@
-import FabricAPI
 import FabricAccount
 import FabricCore
 @testable import FabricRuntime

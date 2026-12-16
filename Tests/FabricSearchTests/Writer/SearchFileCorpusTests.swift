@@ -1,6 +1,5 @@
 import FabricCore
 import FabricJSON
-import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestSearchQuality

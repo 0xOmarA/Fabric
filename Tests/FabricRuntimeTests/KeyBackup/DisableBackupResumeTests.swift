@@ -6,7 +6,6 @@ import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestServer
-import FabricWork
 import Testing
 
 /// `disableBackup` killed mid-run resumes from its journal alone (EI 1.28: a write never resends its bytes after a

@@ -1,6 +1,5 @@
 package import AppKit
 package import FabricComponents
-internal import FabricMedia
 internal import FabricPresentation
 
 /// The sign-in and setup page (DESIGN 3.22.1, 3.22.2), drawn as Slack's sign-in page (`states/001`, `states/002`, gallery

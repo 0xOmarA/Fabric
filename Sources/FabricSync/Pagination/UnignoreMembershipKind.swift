@@ -1,7 +1,6 @@
 package import FabricAPI
 package import FabricCore
 package import FabricJSON
-internal import FabricProtocol
 package import FabricStore
 package import FabricWork
 

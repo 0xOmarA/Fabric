@@ -2,7 +2,6 @@ package import FabricCore
 package import FabricE2EE
 internal import FabricProtocol
 package import FabricStore
-internal import FabricSync
 internal import os
 
 /// Who cannot read a message the account sent, and why (DESIGN 3.12's message menu, C48): the people of the room whose

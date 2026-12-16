@@ -3,7 +3,6 @@ import FabricSQLite
 @testable import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
-import FabricTestStore
 import Foundation
 import Testing
 

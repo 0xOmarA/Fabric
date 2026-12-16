@@ -1,15 +1,11 @@
-import FabricAPI
 import FabricAccount
 import FabricAgentAccess
 import FabricCore
 import FabricJSON
 import FabricMCP
 import FabricMCPRelay
-import FabricRuntime
-import FabricStore
 import FabricSync
 import FabricTestScratchTesting
-import FabricWork
 import Testing
 
 /// Interaction by re-entry is chosen per request from its `RequestPeer` (agent access 4.7, 7.4, 3.6): MRTR for a

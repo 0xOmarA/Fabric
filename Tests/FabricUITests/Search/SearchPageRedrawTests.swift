@@ -1,7 +1,6 @@
 import AppKit
 import FabricAPI
 import FabricCore
-import FabricE2EE
 import FabricRichText
 import FabricSync
 import FabricTextLayout

@@ -5,7 +5,6 @@ import FabricMedia
 import FabricPresentation
 import FabricProtocol
 import FabricStrings
-import FabricSync
 import FabricTestScratchTesting
 import Foundation
 import Testing

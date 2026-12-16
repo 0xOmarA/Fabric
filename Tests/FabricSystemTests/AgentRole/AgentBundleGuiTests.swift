@@ -3,7 +3,6 @@ import FabricAccount
 import FabricCore
 import FabricNotify
 import FabricRuntime
-import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation

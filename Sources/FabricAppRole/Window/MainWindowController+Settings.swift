@@ -9,7 +9,6 @@ internal import FabricVoIP
 internal import FabricSync
 package import FabricPresentation
 package import FabricRuntime
-internal import FabricSearch
 package import FabricStore
 package import FabricUI
 internal import os

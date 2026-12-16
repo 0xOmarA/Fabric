@@ -5,7 +5,6 @@ import FabricAppRole
 import FabricCore
 import FabricMedia
 import FabricPresentation
-import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI

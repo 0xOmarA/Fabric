@@ -2,7 +2,6 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricE2EE
-import FabricJSON
 import FabricNet
 import FabricRichText
 import FabricStore

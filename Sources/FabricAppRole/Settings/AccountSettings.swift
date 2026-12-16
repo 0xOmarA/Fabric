@@ -3,7 +3,6 @@ package import FabricAccount
 internal import FabricAPI
 package import FabricCore
 package import FabricE2EE
-internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore

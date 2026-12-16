@@ -1,9 +1,7 @@
 import AppKit
 import FabricComponents
-import FabricAPI
 import FabricCore
 import FabricPresentation
-import FabricRichText
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting

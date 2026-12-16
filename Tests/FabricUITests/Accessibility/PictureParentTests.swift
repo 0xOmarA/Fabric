@@ -1,6 +1,5 @@
 import AppKit
 import FabricComponents
-import FabricCore
 import FabricTestScratchTesting
 import Foundation
 import ImageIO

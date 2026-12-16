@@ -2,7 +2,6 @@ package import FabricAPI
 package import FabricCore
 internal import FabricJSON
 package import FabricPresentation
-internal import FabricProtocol
 package import FabricStore
 package import FabricSync
 package import FabricUI

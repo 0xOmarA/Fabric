@@ -4,7 +4,6 @@ import FabricCore
 import FabricNotify
 import FabricRuntime
 import FabricStore
-import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore

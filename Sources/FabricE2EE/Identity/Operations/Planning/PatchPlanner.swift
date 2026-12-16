@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricCrypto
 internal import FabricJSON
 internal import FabricProtocol

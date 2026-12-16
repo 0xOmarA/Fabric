@@ -1,6 +1,5 @@
 internal import FabricCore
 internal import FabricCrypto
-internal import FabricProtocol
 internal import FabricStore
 internal import FabricWork
 internal import os

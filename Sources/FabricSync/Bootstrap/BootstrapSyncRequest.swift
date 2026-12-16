@@ -1,6 +1,5 @@
 package import FabricAPI
 package import FabricCore
-internal import FabricProtocol
 
 /// The request of one bootstrap chunk (DC 6.5): `GET /_matrix/client/v3/sync` without `since`, filtered to the
 /// chunk's rooms when it names them (`BootstrapChunk.filter`), asking the server not to wait.

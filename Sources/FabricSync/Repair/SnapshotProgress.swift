@@ -1,6 +1,5 @@
 package import FabricCore
 package import FabricJSON
-internal import FabricStore
 
 /// What a repair or a state refresh recorded at its `capture` step (DC 6.9), checked by every later local step
 /// (backbone 6.3): work for a room whose `room_epoch` moved on is stale.

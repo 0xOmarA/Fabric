@@ -1,7 +1,6 @@
 import Testing
 
 import FabricCore
-import FabricJSON
 import FabricProtocol
 
 /// Room version identification and the per-version rule table (spec "Room Versions", feature matrix).

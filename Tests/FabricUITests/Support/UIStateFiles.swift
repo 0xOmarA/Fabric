@@ -1,5 +1,4 @@
 import CryptoKit
-import FabricCore
 import FabricRuntime
 import FabricSQLite
 import FabricStore

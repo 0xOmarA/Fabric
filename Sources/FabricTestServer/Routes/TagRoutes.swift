@@ -1,4 +1,3 @@
-import FabricCore
 import FabricJSON
 
 /// Room tags, as tuwunel 1.9.3 keeps them (`api/client/tag.rs`): in the room's `m.tag` account data, so Favourites, Low

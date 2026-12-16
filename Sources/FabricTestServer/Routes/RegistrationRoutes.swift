@@ -1,4 +1,3 @@
-import FabricCore
 import FabricJSON
 
 /// How the model answers a guest upgrade: `POST /register` (kind `user`) carrying `guest_access_token`.

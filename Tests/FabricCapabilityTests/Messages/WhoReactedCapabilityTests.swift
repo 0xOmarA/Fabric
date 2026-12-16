@@ -2,7 +2,6 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
-import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI

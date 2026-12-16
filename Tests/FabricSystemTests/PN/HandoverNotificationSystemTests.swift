@@ -1,5 +1,4 @@
 import FabricCore
-import FabricJSON
 import FabricNotify
 import FabricTestDoubles
 import FabricTestScratchTesting

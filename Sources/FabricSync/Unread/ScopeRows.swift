@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// One item of a sequence as the scope walk reads it (`MainItemsNewestQuery`, `ThreadEventsNewestQuery`).

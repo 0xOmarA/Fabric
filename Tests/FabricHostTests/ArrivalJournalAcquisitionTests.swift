@@ -6,7 +6,6 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
-import FabricTestTime
 import Testing
 
 /// The arrival journal's switch at acquisition (agent access 8.2): an account whose grant row the registry already holds

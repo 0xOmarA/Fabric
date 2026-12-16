@@ -5,7 +5,6 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
-import FabricTestHarness
 import FabricWork
 import Foundation
 import Testing

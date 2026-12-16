@@ -2,11 +2,9 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
-import FabricCallMedia
 import FabricCore
 import FabricMedia
 import FabricCrypto
-import FabricE2EE
 import FabricJSON
 import FabricNotify
 import FabricPlatform
@@ -21,8 +19,6 @@ import FabricTestStore
 import FabricTestTime
 import FabricTextLayout
 import FabricUI
-import FabricVoIP
-import FabricWork
 import Foundation
 import Synchronization
 import Testing

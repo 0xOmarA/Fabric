@@ -1,6 +1,5 @@
 package import FabricCore
 internal import FabricE2EE
-internal import FabricSync
 
 /// The transcript's grouping rules (DESIGN C40, D46).
 nonisolated package enum TranscriptRules {

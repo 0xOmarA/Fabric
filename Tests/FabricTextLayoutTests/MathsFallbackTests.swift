@@ -1,5 +1,4 @@
 import CoreText
-import FabricCore
 import FabricRichText
 import Foundation
 import Testing

@@ -4,7 +4,6 @@ internal import FabricCore
 internal import FabricJSON
 internal import FabricMCP
 internal import FabricRuntime
-internal import FabricStore
 
 /// `fixture_fail {case}` (agent access 7, 7.9, 10.1): raises the `ToolError` case it is asked for, or its own
 /// registered domain failure, so the wire form of every code (the `isError` result, its leading code, the error object)

@@ -1,4 +1,3 @@
-import FabricCore
 import FabricJSON
 
 /// End-to-end keys, to-device messages and account data, with the rules FakeServerModelInteropTests checks against

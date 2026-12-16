@@ -1,6 +1,5 @@
 internal import AppKit
 internal import FabricComponents
-internal import FabricMedia
 internal import FabricPresentation
 
 /// Builds the column's rows for one page: a view per part, each at the size and in the colour its part says.

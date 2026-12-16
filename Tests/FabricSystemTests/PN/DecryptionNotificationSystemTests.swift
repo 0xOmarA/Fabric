@@ -4,7 +4,6 @@ import FabricCore
 import FabricJSON
 import FabricNotify
 import FabricTestDoubles
-import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
 import Foundation

@@ -2,7 +2,6 @@ internal import AppKit
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
-internal import FabricSync
 internal import FabricUI
 internal import FabricWork
 

@@ -1,4 +1,3 @@
-import FabricCore
 import FabricMedia
 import FabricProtocol
 import FabricTestScratch

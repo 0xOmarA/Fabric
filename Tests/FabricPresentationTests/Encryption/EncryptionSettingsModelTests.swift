@@ -4,7 +4,6 @@ import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricStore
-import FabricSync
 import FabricTestScratchTesting
 import Testing
 

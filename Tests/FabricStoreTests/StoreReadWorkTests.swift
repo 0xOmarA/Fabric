@@ -3,7 +3,6 @@ import FabricCore
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
-import FabricTestStore
 import Testing
 
 /// `StoreReadWork` (agent access 17.3's `accessWork`, CR-W12-109): one store file's tally of the statements its readers

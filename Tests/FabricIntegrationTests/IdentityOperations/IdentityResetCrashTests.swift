@@ -1,6 +1,4 @@
-import FabricCore
 import FabricE2EE
-import FabricTestHarness
 import FabricWork
 import Testing
 

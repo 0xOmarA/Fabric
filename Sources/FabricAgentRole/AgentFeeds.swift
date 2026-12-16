@@ -1,5 +1,4 @@
 package import FabricCore
-internal import FabricNotify
 internal import FabricRuntime
 internal import Foundation
 internal import os

@@ -1,5 +1,4 @@
 import FabricAPI
-import FabricCore
 import FabricJSON
 import Foundation
 import Testing

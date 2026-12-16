@@ -3,7 +3,6 @@ internal import FabricComponents
 internal import FabricCore
 internal import FabricMedia
 internal import FabricPresentation
-internal import FabricProtocol
 
 /// An item of the Files tab that shows a thumbnail from the media repository: it subscribes when it is configured and
 /// gives the subscription back when it is reused or leaves the screen, so a long tab never keeps downloads running

@@ -1,7 +1,6 @@
 import FabricCore
 import FabricCrypto
 import FabricE2EE
-import FabricProtocol
 import Testing
 
 /// `UTDClassifier` (EI 1.20): the reason is a pure function of stored facts, decided by precedence, and never a

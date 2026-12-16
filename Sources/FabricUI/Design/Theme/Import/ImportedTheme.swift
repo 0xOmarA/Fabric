@@ -1,4 +1,3 @@
-internal import FabricJSON
 internal import Foundation
 
 /// A theme a person made and brought in as a JSON file (the owner's decision of 2026-11-17; DESIGN.md 2.7.6): a name, an

@@ -1,5 +1,4 @@
 package import FabricCore
-internal import FabricSync
 
 /// Messages from devices their senders have not cross-signed, kept out of sight until the user asks for them
 /// (`end_to_end_encryption.md` lines 68 to 71: such messages "cannot be trusted and SHOULD NOT be displayed to the user";

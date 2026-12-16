@@ -5,9 +5,7 @@ import FabricAppRole
 import FabricCallMedia
 import FabricCore
 import FabricPresentation
-import FabricRichText
 import FabricRuntime
-import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI

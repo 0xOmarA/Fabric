@@ -2,7 +2,6 @@ package import FabricAccount
 internal import FabricCore
 package import FabricE2EE
 package import FabricStore
-internal import FabricWork
 internal import os
 
 /// Where key backup stands for EI 1.12's `backupDecided` item, read from `backup_state` and the held backup key.

@@ -1,4 +1,3 @@
-import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricJSON

@@ -9,7 +9,6 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestDoubles
-import FabricTestHarness
 import FabricTestScratch
 import FabricTestTime
 import FabricVoIP

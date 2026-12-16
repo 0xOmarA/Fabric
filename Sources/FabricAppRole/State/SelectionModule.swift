@@ -1,4 +1,3 @@
-internal import FabricCore
 package import FabricStore
 
 /// The selection module of `ui.sqlite` (ES 1.8.14): the room the window showed last, so the first frame of the next

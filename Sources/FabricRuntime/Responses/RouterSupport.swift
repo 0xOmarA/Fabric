@@ -1,11 +1,8 @@
 package import FabricCore
-internal import FabricE2EE
 internal import FabricNotify
 internal import FabricJSON
 internal import FabricStore
-internal import FabricSync
 internal import FabricVoIP
-internal import FabricWork
 internal import os
 
 /// A resolved room and the timeline a quick reply goes into.

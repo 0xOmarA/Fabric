@@ -1,5 +1,4 @@
 internal import AppKit
-internal import FabricCore
 internal import FabricRichText
 
 /// The attribute runs of composer text with UTF-16 ranges, read without unsafe APIs.

@@ -6,7 +6,6 @@ import FabricNet
 import FabricPresentation
 import FabricTestHarness
 import FabricTestTime
-import FabricUI
 import Foundation
 import Testing
 

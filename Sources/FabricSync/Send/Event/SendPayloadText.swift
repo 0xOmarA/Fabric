@@ -2,7 +2,6 @@ internal import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
 internal import FabricStore
-internal import FabricWork
 
 // The payload member encodings the send pipeline's intent payloads share: commit counters, watermarks, intent
 // IDs, share rechecks and durations, each refusing a stored value it cannot represent instead of defaulting.

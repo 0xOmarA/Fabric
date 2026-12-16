@@ -1,4 +1,3 @@
-import FabricCore
 import FabricStore
 
 /// Inserts one event the way DC's timeline writers store it.

@@ -2,7 +2,6 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricPresentation
-import FabricSync
 import FabricTestTime
 import Testing
 

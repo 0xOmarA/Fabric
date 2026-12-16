@@ -1,4 +1,3 @@
-import FabricCore
 import FabricNotify
 import FabricPlatform
 import Foundation

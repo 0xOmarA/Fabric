@@ -2,7 +2,6 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricPresentation
-import FabricRichText
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI

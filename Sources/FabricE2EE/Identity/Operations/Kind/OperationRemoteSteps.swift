@@ -1,5 +1,4 @@
 internal import FabricCore
-internal import FabricStore
 internal import FabricWork
 
 /// The remote steps of `e2ee.identityOperation`: exactly one request each, built from the committed payload

@@ -8,7 +8,6 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
-import FabricWork
 import Testing
 
 /// A refused change of the person's settings is said and leaves its document's queue (DC 13.2, C54), composed into the

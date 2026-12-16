@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// What applying one room's state did, for the batch applier's follow-up work (DC 6.4 step 5): EI's member

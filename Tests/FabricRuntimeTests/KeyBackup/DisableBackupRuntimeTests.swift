@@ -8,7 +8,6 @@ import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestServer
-import FabricWork
 import Testing
 
 /// Turning key backup off through the production composition (spec "Server-side key backups": a client whose user turns

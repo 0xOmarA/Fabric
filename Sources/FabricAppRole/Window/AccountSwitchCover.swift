@@ -1,5 +1,4 @@
 internal import AppKit
-internal import FabricComponents
 internal import FabricUI
 
 /// What the window shows while another account chosen in the account menu opens (C-134: the menu closed and the

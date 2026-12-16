@@ -2,7 +2,6 @@ package import FabricCore
 package import FabricRichText
 package import FabricSync
 package import FabricWork
-internal import FabricStore
 internal import Observation
 
 /// The model behind one composer (main, thread or edit; ES 1.8.6): its mode, the in-memory submission of a send and

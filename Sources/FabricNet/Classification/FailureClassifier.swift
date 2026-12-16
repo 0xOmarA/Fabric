@@ -1,6 +1,4 @@
 package import FabricAPI
-import FabricCore
-import FabricJSON
 
 /// Turns every transport outcome into a success or exactly one `NetworkFailure` (ES 1.3.4, backbone 5.1, B5).
 ///

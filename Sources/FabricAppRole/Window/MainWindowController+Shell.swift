@@ -12,7 +12,6 @@ package import FabricStore
 internal import FabricStrings
 package import FabricSync
 package import FabricUI
-internal import FabricJSON
 internal import FabricVoIP
 internal import os
 

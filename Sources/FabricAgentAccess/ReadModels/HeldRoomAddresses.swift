@@ -1,6 +1,5 @@
 package import FabricCore
 package import FabricStore
-internal import FabricSync
 
 /// The room an address names, as the store alone knows it (the review of programs and links, 2026-11-17, rows 3 to 6):
 /// the one room the store holds whose canonical alias is the address (`KnownRoomAddresses`), nil for none or several.

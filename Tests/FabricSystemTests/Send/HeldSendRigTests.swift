@@ -2,7 +2,6 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricSync
-import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
 import Testing

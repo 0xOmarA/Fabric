@@ -6,7 +6,6 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
-import FabricWork
 import Testing
 
 /// Fixing the keys of a device this device has not listed yet (EI 1.24, C70): the keys being verified are the ones

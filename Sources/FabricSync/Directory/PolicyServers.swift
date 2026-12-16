@@ -1,7 +1,6 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricJSON
-internal import FabricWork
 
 /// What a server offers to be a room's policy server (`policy_servers.md`): the key its judgements are signed with.
 package struct PolicyServerOffer: Sendable, Equatable {

@@ -3,7 +3,6 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricPresentation
-import FabricRichText
 import FabricRuntime
 import FabricStore
 import FabricTestHarness

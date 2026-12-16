@@ -2,7 +2,6 @@ import AppKit
 import CoreImage
 @testable import FabricAppRole
 import FabricCore
-import FabricMedia
 import FabricUI
 import Testing
 

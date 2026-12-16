@@ -5,7 +5,6 @@ internal import FabricComponents
 internal import FabricAPI
 package import FabricE2EE
 internal import FabricJSON
-internal import FabricMedia
 package import FabricNotify
 package import FabricPresentation
 internal import FabricProtocol

@@ -1,6 +1,5 @@
 import AppKit
 import FabricComponents
-import FabricPlatform
 @testable import FabricUI
 import Foundation
 import Testing

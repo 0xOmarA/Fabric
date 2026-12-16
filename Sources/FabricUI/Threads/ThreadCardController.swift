@@ -2,7 +2,6 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 package import FabricPresentation
-internal import FabricRichText
 internal import FabricSync
 internal import FabricTextLayout
 internal import FabricStrings

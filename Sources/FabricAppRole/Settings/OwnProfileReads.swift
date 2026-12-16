@@ -3,7 +3,6 @@ package import FabricAPI
 package import FabricCore
 package import FabricPresentation
 package import FabricStore
-internal import FabricUI
 internal import os
 
 /// The user's own profile as the server holds it (`GET /profile/{userId}`), read for the whole account and shared by

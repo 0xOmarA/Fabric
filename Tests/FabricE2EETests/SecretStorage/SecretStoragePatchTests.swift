@@ -1,4 +1,3 @@
-import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricProtocol

@@ -2,7 +2,6 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
-import FabricProtocol
 import Foundation
 import Testing
 

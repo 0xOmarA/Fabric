@@ -1,6 +1,5 @@
 import FabricCore
 import FabricJSON
-import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestHarness

@@ -2,7 +2,6 @@ import FabricCore
 @testable import FabricHostKit
 import FabricJSON
 import FabricNotify
-import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting

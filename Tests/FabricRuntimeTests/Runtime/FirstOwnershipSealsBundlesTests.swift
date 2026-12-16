@@ -1,6 +1,5 @@
 import FabricAccount
 import FabricCore
-import FabricE2EE
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting

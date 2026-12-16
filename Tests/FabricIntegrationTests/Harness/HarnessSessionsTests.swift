@@ -3,7 +3,6 @@ import Foundation
 import Synchronization
 import Testing
 
-import FabricCore
 import FabricJSON
 @testable import FabricTestHarness
 

@@ -4,7 +4,6 @@ internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
-internal import FabricSync
 internal import FabricStrings
 
 /// The jump status of a timeline's focus.

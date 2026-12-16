@@ -8,12 +8,9 @@ internal import FabricE2EE
 internal import FabricRuntime
 internal import FabricMedia
 internal import FabricStore
-internal import FabricSync
-internal import FabricWork
 internal import os
 package import FabricPresentation
 package import FabricUI
-internal import FabricVoIP
 
 /// The Settings window (DESIGN.md 3.24, ES 1.8.11): Slack's Preferences layout as a macOS Settings window, the pane
 /// list with the account rows and the nine panes beside the content column on one opaque surface, 780 pt wide, its

@@ -1,4 +1,3 @@
-import FabricCore
 import FabricStore
 import FabricSync
 import Synchronization

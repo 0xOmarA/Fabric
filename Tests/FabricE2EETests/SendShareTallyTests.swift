@@ -3,7 +3,6 @@ import FabricCrypto
 import FabricProtocol
 @testable import FabricE2EE
 import FabricStore
-import FabricWork
 import Testing
 
 /// The per-send log line of key shares (EI 1.18): how many devices get the key and, by reason, how many do not, for the

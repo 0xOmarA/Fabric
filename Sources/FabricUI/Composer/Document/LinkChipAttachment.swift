@@ -1,6 +1,5 @@
 internal import AppKit
 internal import FabricComponents
-internal import FabricCore
 internal import FabricRichText
 
 /// A link whose text is its own address, as a rich paste brings one, shown as Slack's link chip: one attachment

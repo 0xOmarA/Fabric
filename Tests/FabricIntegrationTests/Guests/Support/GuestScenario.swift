@@ -2,7 +2,6 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricE2EE
-import FabricJSON
 import FabricNet
 import FabricNotify
 import FabricPresentation
@@ -15,8 +14,6 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestStore
-import FabricUI
-import FabricWork
 import Foundation
 
 /// tuwunel of a guest variant behind the fault proxy, the real coordinator, and one app process's runtime environment

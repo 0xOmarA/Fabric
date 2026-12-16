@@ -3,7 +3,6 @@ import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
-import FabricNotify
 import FabricPlatform
 import FabricPresentation
 import FabricRuntime

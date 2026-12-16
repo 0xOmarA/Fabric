@@ -1,7 +1,6 @@
 import FabricAPI
 import FabricCore
 import FabricNet
-import FabricTestTime
 import Testing
 
 /// The pace of the coordinator's retried reads on its own clock (`RequestCoordinator.retrying`, backbone 4.6): each

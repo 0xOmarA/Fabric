@@ -7,7 +7,6 @@ package import FabricPresentation
 internal import FabricJSON
 package import FabricRuntime
 package import FabricStore
-internal import FabricUI
 internal import FabricWork
 package import Foundation
 internal import os

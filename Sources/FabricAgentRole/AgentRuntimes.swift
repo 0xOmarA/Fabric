@@ -2,7 +2,6 @@ internal import FabricAccount
 internal import FabricCore
 internal import FabricNet
 internal import FabricNotify
-internal import FabricPlatform
 internal import FabricRichText
 package import FabricRuntime
 internal import FabricSearch

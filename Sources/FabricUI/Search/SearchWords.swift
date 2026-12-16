@@ -1,7 +1,6 @@
 internal import FabricCore
 package import FabricComponents
 package import FabricPresentation
-internal import FabricSearch
 internal import FabricStrings
 
 /// The words the search surfaces show (DESIGN.md 3.6), from the strings, so the card, the panel and their checks read

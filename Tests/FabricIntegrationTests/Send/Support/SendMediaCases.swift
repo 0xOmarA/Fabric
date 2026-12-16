@@ -1,11 +1,9 @@
-import FabricAPI
 import FabricCore
 import FabricCrypto
 import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestHarness
-import FabricTestScratch
 import CryptoKit
 import Foundation
 

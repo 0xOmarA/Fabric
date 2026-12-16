@@ -4,7 +4,6 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
-import FabricWork
 import Testing
 
 /// The room-list preview follows the account's activity line choices (DESIGN 3.8.8.7, DC 10.3): a line the conversation

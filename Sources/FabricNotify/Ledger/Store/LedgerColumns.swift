@@ -1,4 +1,3 @@
-internal import FabricCore
 internal import FabricStore
 
 /// Typed column readers the ledger's row decoders share: an interned integer that is not positive, or an
