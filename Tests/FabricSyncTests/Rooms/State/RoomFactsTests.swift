@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
@@ -67,7 +68,8 @@ struct RoomFactsTests {
 
         // Act
         let read = try await harness.read { txn throws(StoreFailure) in
-            UnseenFacts(
+            (
+                sharing: try facts.historySharing(of: room, in: txn),
                 encryption: try facts.encryption(of: room, in: txn), visibility: try facts.historyVisibility(of: room, in: txn),
                 membership: try facts.ownMembership(of: room, in: txn), version: try facts.roomVersion(of: room, in: txn),
                 members: try facts.members(of: room, in: txn))
@@ -75,6 +77,7 @@ struct RoomFactsTests {
 
         // Assert
         #expect(read.encryption == .unknown)
+        #expect(read.sharing == .unknown)
         #expect(read.visibility == .unknown(.notYetLoaded))
         #expect(read.membership == .unknown(.notYetLoaded))
         #expect(read.version == .unknown(.notYetLoaded))
@@ -96,7 +99,8 @@ struct RoomFactsTests {
         // Act
         try await harness.apply(skeleton, from: .stream(.skeleton(.initialLogin)))
         let read = try await harness.read { txn throws(StoreFailure) in
-            SummaryFacts(
+            (
+                sharing: try facts.historySharing(of: room, in: txn),
                 visibility: try facts.historyVisibility(of: room, in: txn),
                 custom: try facts.state("org.example.custom", stateKey: "k", of: room, in: txn).absence,
                 member: try facts.state("m.room.member", stateKey: "@nobody:example.org", of: room, in: txn).absence,
@@ -105,6 +109,7 @@ struct RoomFactsTests {
 
         // Assert
         #expect(read.visibility == .confirmedAbsent)
+        #expect(read.sharing == .notShared)
         #expect(read.custom == .unknown(.partialData))
         #expect(read.member == .unknown(.partialData))
         #expect(read.version == .known(.known(.v11)))
@@ -186,32 +191,4 @@ struct RoomFactsTests {
             "sender":"\(sender)","origin_server_ts":1700000000000,"content":{"membership":"leave"}\(unsigned)}
             """, in: room)
     }
-}
-
-/// The facts of a room the store never saw.
-private struct UnseenFacts: Sendable {
-    /// Encryption.
-    let encryption: RoomEncryption
-    /// History visibility.
-    let visibility: Knowledge<HistoryVisibility>
-    /// Own membership.
-    let membership: Knowledge<OwnMembershipFact>
-    /// Room version.
-    let version: Knowledge<RoomVersion>
-    /// Members.
-    let members: MemberSet
-}
-
-/// The facts of a room with summary coverage.
-private struct SummaryFacts: Sendable {
-    /// History visibility.
-    let visibility: Knowledge<HistoryVisibility>
-    /// What a missing custom key means.
-    let custom: StateKeyAbsence?
-    /// What a missing member key means.
-    let member: StateKeyAbsence?
-    /// Room version.
-    let version: Knowledge<RoomVersion>
-    /// Encryption.
-    let encryption: RoomEncryption
 }
