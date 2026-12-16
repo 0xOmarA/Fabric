@@ -210,10 +210,8 @@ final class DesignScene {
         InstantEchoClock(clock: TimeSourceInstantClock(time.timeSource), wall: MemoryHomeserver.defaultEpoch.advanced(by: time.continuous.now.offset))
     }
 
-    /// The locale the app formats its texts in (`InterfaceParts.locale`, `Locale.autoupdatingCurrent` in the shipped
-    /// app): `en_US_POSIX`, so no render depends on the Mac's region, except in set G's locale child, which sets the
-    /// locale it renders before its first scene (`LocaleChild`, DESIGN.md 5.3, 5.4 step 4).
-    static var interfaceLocale = Locale(identifier: "en_US_POSIX")
+    /// Make dates and numbers independent of the machine running the suite.
+    static let interfaceLocale = Locale(identifier: "en_US_POSIX")
 
     /// The installed app's helper, which Settings › Agents names in renders (agent access 3.9), never the test bundle's.
     static let agentHelperPath = "/Applications/Fabric.app/Contents/Helpers/fabric-mcp"

@@ -7,7 +7,7 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The theme renders, run in a process of their own (`ThemeChild`): they switch the process's running theme, which every
+/// The theme renders, run in a process of their own (`RenderChild`): they switch the process's running theme, which every
 /// drawing of the process reads, so beside or before any other design suite they changed that suite's pictures. This
 /// process's own theme stays Aubergine, unchanged, however the child's renders went.
 @MainActor
@@ -17,7 +17,7 @@ struct ThemeWindowRenders {
     @Test func theThemeRendersRunInAProcessOfTheirOwn() async throws {
         let changes = RunningTheme.shared.changes
 
-        let child = try await ThemeChild.run()
+        let child = try await RenderChild.theme.run()
 
         #expect(child.status == 0, "\(child.summary)\n\(child.log.suffix(4000))")
         #expect(child.log.contains("twoMadeUpThemesDrawTheWholeWindow") && child.log.contains("aChosenThemeRedrawsEveryOpenWindowInPlace"), "\(child.summary)")
@@ -53,7 +53,7 @@ struct ThemeWindowRendersChild {
     /// colour, so the content roles reach the window (piece 3 of R11). Launching a second offscreen scene between
     /// Meadow's renders must leave the running theme selected by this window in place.
     /// The scene chooses its themes on the process's running theme; every later render of the process reads Aubergine.
-    @Test(.enabled(if: ThemeChild.isChild)) func twoMadeUpThemesDrawTheWholeWindow() async throws {
+    @Test(.enabled(if: RenderChild.theme.isRunning)) func twoMadeUpThemesDrawTheWholeWindow() async throws {
         let folder = try DesignRenders.folder(named: "themes-whole")
         let files = [("harbour", try Self.example("harbour")), ("meadow", try Self.example("meadow"))]
         defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
@@ -122,7 +122,7 @@ struct ThemeWindowRendersChild {
     /// back unchanged, and choosing Aubergine again draws Aubergine's window pixel for pixel.
     /// A failure before the scene chooses Aubergine again must not leave Harbour to the process's later renders.
     /// The scene fixes the scroller style so AppKit's offscreen gutter changes cannot affect the palette comparison.
-    @Test(.enabled(if: ThemeChild.isChild)) func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
+    @Test(.enabled(if: RenderChild.theme.isRunning)) func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
         let folder = try DesignRenders.folder(named: "themes")
         let file = try Self.harbour
         defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
