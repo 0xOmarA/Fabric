@@ -73,10 +73,10 @@ struct UIStateFileTests {
             refused = true
         }
         try await drafts.save(document, for: key)
-        let saved = try await drafts.draft(for: key)
+        let saved = try await drafts.draft(for: key).read
         let otherKey = DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing(byte: 0x43) })
-        let underOtherKey = try? await otherKey.draft(for: key)
-        let lockedRow = try await DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() }).draft(for: lockedKey)
+        let underOtherKey = try? await otherKey.draft(for: key).read
+        let lockedRow = try await DraftStore(database: state.database, keys: DraftSealingKeys { _ in FixedSealing() }).draft(for: lockedKey).read
 
         #expect(refused)
         #expect(saved == .saved(document))

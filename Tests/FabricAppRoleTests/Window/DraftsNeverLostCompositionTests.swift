@@ -104,10 +104,10 @@ struct DraftsNeverLostCompositionTests {
         try #require(leaving).textView.insertText("typed just before the switch", replacementRange: NSRange(location: NSNotFound, length: 0))
 
         await open.openRoom(open.rooms[1])
-        let atTheSwitch = try await window.draftKeeper?.draft(for: key)
+        let atTheSwitch = try await window.draftKeeper?.draft(for: key).read
         _ = await open.scene.rest()
         let leftAlive = leaving != nil
-        let inTheFile = try await Self.file(of: open).draft(for: key)
+        let inTheFile = try await Self.file(of: open).draft(for: key).read
         await open.openRoom(open.rooms[0])
         _ = await open.scene.rest()
         let shown = window.pane.composer?.textView.string
@@ -150,7 +150,7 @@ struct DraftsNeverLostCompositionTests {
         await open.scene.time.advance(by: DraftKeeper.longestRetry)
         _ = await open.scene.rest()
         let afterRelease = (window.pane.composer?.notice, window.draftKeeper?.unsavedCount)
-        let inTheFile = try await Self.file(of: open).draft(for: key)
+        let inTheFile = try await Self.file(of: open).draft(for: key).read
         await open.close()
 
         #expect(saidAtTheSave == .draftNotSaved)
@@ -241,7 +241,7 @@ struct DraftsNeverLostCompositionTests {
         let listed = page.sendDraftNow(key)
         let write = await open.scene.transport.firstWrite(under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/")
         _ = await open.scene.rest()
-        let left = try await keeper.draft(for: key)
+        let left = try await keeper.draft(for: key).read
         await open.close()
 
         #expect(listed)
@@ -480,8 +480,8 @@ struct DraftsNeverLostCompositionTests {
         } }
         pending.answer(.confirmed)
         await open.scene.settle { page.drafts.rows.count == 1 }
-        let kept = try await keeper.draft(for: keys[0])
-        let removed = try await keeper.draft(for: keys[1])
+        let kept = try await keeper.draft(for: keys[0]).read
+        let removed = try await keeper.draft(for: keys[1]).read
         await open.close()
         #expect(kept == .saved(revision))
         #expect(removed == .none)

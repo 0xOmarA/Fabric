@@ -182,7 +182,7 @@ struct DesignSceneTests {
             let saves = scene.time.sleepers.filter { $0.clock == .continuous && $0.deadline == typed + DesignCorpus.draftSaveDelay }
             await scene.advance(by: DesignCorpus.draftSaveDelay)
             let drafts = try #require(scene.drafts)
-            let read = try await drafts.draft(for: TimelineKey(account: session.surface.key, room: room, thread: .main))
+            let read = try await drafts.draft(for: TimelineKey(account: session.surface.key, room: room, thread: .main)).read
             return ComposerWork(saves: saves.map { $0.label ?? "untracked" }, saved: read != .none)
         }
 

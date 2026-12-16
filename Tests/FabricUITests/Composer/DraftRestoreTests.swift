@@ -32,7 +32,7 @@ struct DraftRestoreTests {
         let store = try await DraftStore.open(live, sealing: FixedKey(byte: 7))
 
         let outcome = await store.restore(try #require(salvage.drafts.first))
-        let read = try await store.draft(for: ComposerFixture.draftKey)
+        let read = try await store.draft(for: ComposerFixture.draftKey).read
 
         #expect(outcome == .restored)
         #expect(read == .saved(document))
@@ -47,7 +47,7 @@ struct DraftRestoreTests {
         let store = try await DraftStore.open(live, sealing: FixedKey(byte: 9))
 
         let outcome = await store.restore(try #require(salvage.drafts.first))
-        let read = try await store.draft(for: ComposerFixture.draftKey)
+        let read = try await store.draft(for: ComposerFixture.draftKey).read
 
         #expect(outcome == .couldNotUnseal)
         #expect(read == DraftRead.none)
@@ -64,7 +64,7 @@ struct DraftRestoreTests {
         try await store.save(newer, for: ComposerFixture.draftKey)
 
         let outcome = await store.restore(try #require(salvage.drafts.first))
-        let read = try await store.draft(for: ComposerFixture.draftKey)
+        let read = try await store.draft(for: ComposerFixture.draftKey).read
 
         #expect(outcome == .couldNotStore)
         #expect(read == .saved(newer))

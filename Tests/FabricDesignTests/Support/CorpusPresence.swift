@@ -37,7 +37,7 @@ enum CorpusPresence {
                 }
                 if case .draft(let room) = expectation {
                     let key = TimelineKey(account: surface.key, room: room, thread: .main)
-                    if let drafts = scene.drafts, case .saved = try await drafts.draft(for: key) {
+                    if let drafts = scene.drafts, case .saved = try await drafts.draft(for: key).read {
                         continue
                     }
                     unmet[row, default: []].append(expectation)

@@ -149,7 +149,7 @@ extension DesignCorpus {
         }
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         try await scene.settle("the draft of \(room.rawValue) saved") {
-            if case .saved = (try? await drafts.draft(for: key)) ?? .none { true } else { false }
+            if case .saved = (try? await drafts.draft(for: key).read) ?? .none { true } else { false }
         }
         manifest.expect(.draft(room), for: .tags)
         manifest.made(.communityDraft)

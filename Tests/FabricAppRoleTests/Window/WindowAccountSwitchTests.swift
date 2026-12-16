@@ -151,7 +151,7 @@ struct WindowAccountSwitchTests {
 
         try await Self.choose(second, in: open)
         _ = await open.scene.rest()
-        let beforeTheSave = try await drafts.draft(for: key)
+        let beforeTheSave = try await drafts.draft(for: key).read
         await open.scene.time.advance(by: .seconds(2))
         _ = await open.scene.rest()
         try await Self.choose(first, in: open)

@@ -44,7 +44,7 @@ struct DraftListTests {
         #expect(keeper.files(for: main)?.items == [file, photo])
         keeper.forgetSessionDrafts(of: account)
         #expect(keeper.files(for: main) == nil)
-        #expect(try await keeper.draft(for: main) == .saved(Self.text("Look")))
+        #expect(try await keeper.draft(for: main).read == .saved(Self.text("Look")))
     }
 
     /// Three saved drafts, one of them taken by a send, and one the keeper holds because its save failed: the list has the
@@ -115,12 +115,12 @@ private struct FailingSaves: DraftStoring {
     let store: DraftStore
 
     /// Fails.
-    func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure) {
+    func save(_ document: RichDocument, position: DraftEditingPosition? = nil, for key: TimelineKey) async throws(DraftStoreFailure) {
         throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "test")))
     }
 
     /// The file's draft.
-    func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead {
+    func draft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
         try await store.draft(for: key)
     }
 

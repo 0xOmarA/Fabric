@@ -197,7 +197,7 @@ extension ComposerController {
         }
         let saved: PositionedDraftRead
         do {
-            saved = try await drafts.positionedDraft(for: draftKey)
+            saved = try await drafts.draft(for: draftKey)
         } catch {
             Log.ui.error("draft not read: \(cases: error)")
             showDraftRecovery(.draftReadUnavailable)

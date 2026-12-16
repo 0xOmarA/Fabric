@@ -9,14 +9,11 @@ nonisolated package struct UnsavedDrafts: DraftStoring {
     package init() {}
 
     /// Keeps nothing.
-    package func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure) {}
-
-    /// Keeps nothing.
-    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {}
+    package func save(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) async throws(DraftStoreFailure) {}
 
     /// There is never a draft.
-    package func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead {
-        .none
+    package func draft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
+        (.none, nil)
     }
 
     /// Deletes nothing.

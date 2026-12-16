@@ -40,8 +40,8 @@ struct DraftStoreTests {
         try await first.save(document, for: ComposerFixture.draftKey)
 
         let reopened = try await DraftStore.open(url, sealing: key)
-        let main = try await reopened.draft(for: ComposerFixture.draftKey)
-        let other = try await reopened.draft(for: thread)
+        let main = try await reopened.draft(for: ComposerFixture.draftKey).read
+        let other = try await reopened.draft(for: thread).read
         let bytes = try Data(contentsOf: url) + ((try? Data(contentsOf: URL(filePath: url.path() + "-wal"))) ?? Data())
 
         #expect(main == .saved(document))
@@ -63,9 +63,9 @@ struct DraftStoreTests {
         } catch {
             refused = error
         }
-        let afterRefusal = try await store.draft(for: ComposerFixture.draftKey)
+        let afterRefusal = try await store.draft(for: ComposerFixture.draftKey).read
         try await store.save(.empty, for: ComposerFixture.draftKey)
-        let afterEmpty = try await store.draft(for: ComposerFixture.draftKey)
+        let afterEmpty = try await store.draft(for: ComposerFixture.draftKey).read
 
         #expect(refused == .tooLarge(bytes: ComposerLimits.draftCap + 1))
         #expect(afterRefusal == .saved(small))
@@ -89,12 +89,12 @@ struct DraftStoreTests {
         }
         var readFailure: StoreFailure?
         do {
-            _ = try await store.draft(for: ComposerFixture.draftKey)
+            _ = try await store.draft(for: ComposerFixture.draftKey).read
         } catch {
             readFailure = error
         }
         key.set(unlocked: true)
-        let afterUnlock = try await store.draft(for: ComposerFixture.draftKey)
+        let afterUnlock = try await store.draft(for: ComposerFixture.draftKey).read
 
         #expect(saveFailure == .storage(.sealingKeyUnavailable(.locked)))
         #expect(readFailure == .sealingKeyUnavailable(.locked))

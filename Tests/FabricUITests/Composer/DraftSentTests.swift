@@ -27,14 +27,14 @@ struct DraftSentTests {
         let transaction = TransactionId.generate()
 
         try await store.markSending(sent, as: transaction, for: ComposerFixture.draftKey)
-        let marked = try await store.draft(for: ComposerFixture.draftKey)
+        let marked = try await store.draft(for: ComposerFixture.draftKey).read
         try await store.save(later, for: ComposerFixture.draftKey)
-        let rewritten = try await store.draft(for: ComposerFixture.draftKey)
+        let rewritten = try await store.draft(for: ComposerFixture.draftKey).read
         try await store.markSending(sent, as: transaction, for: ComposerFixture.draftKey)
         try await store.delete(ComposerFixture.draftKey)
-        let deleted = try await store.draft(for: ComposerFixture.draftKey)
+        let deleted = try await store.draft(for: ComposerFixture.draftKey).read
         try await store.save(sent, for: ComposerFixture.draftKey)
-        let savedAgain = try await store.draft(for: ComposerFixture.draftKey)
+        let savedAgain = try await store.draft(for: ComposerFixture.draftKey).read
 
         #expect(marked == .sending(sent, transaction))
         #expect(rewritten == .saved(later))
@@ -61,11 +61,11 @@ struct DraftSentTests {
             await sending.sendsSettled()
             return scope
         }
-        let afterTheKill = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey)
+        let afterTheKill = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey).read
         let recorded = RecordedSends(sender.sent.map(\.transaction))
         let reopened = Self.composer(drafts: try await DraftStore.open(url, sealing: key), sender: sender, sent: recorded)
         await reopened.restoreDraft()
-        let left = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey)
+        let left = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey).read
 
         #expect(scope.life != .alive)
         #expect(sender.sent.count == 1)
@@ -127,7 +127,7 @@ struct DraftSentTests {
         await composer.restoreDraft()
         let pending = (composer.notice, composer.textView.isEditable, composer.textView.string)
         composer.send()
-        let kept = try await drafts.draft(for: ComposerFixture.draftKey)
+        let kept = try await drafts.draft(for: ComposerFixture.draftKey).read
         await state.reportNotRecorded()
         composer.retryDraftRead()
         _ = await composer.tasks.settled()
@@ -146,10 +146,10 @@ struct DraftSentTests {
         try await DraftStore(database: old.database, keys: DraftSealingKeys { _ in key }).saveAsVersionOne(text, for: ComposerFixture.draftKey)
 
         let store = try await DraftStore.open(url, sealing: key)
-        let read = try await store.draft(for: ComposerFixture.draftKey)
+        let read = try await store.draft(for: ComposerFixture.draftKey).read
         let transaction = TransactionId.generate()
         try await store.markSending(text, as: transaction, for: ComposerFixture.draftKey)
-        let marked = try await store.draft(for: ComposerFixture.draftKey)
+        let marked = try await store.draft(for: ComposerFixture.draftKey).read
 
         #expect(read == .saved(text))
         #expect(marked == .sending(text, transaction))
@@ -166,7 +166,7 @@ struct DraftSentTests {
         let old = try await SharedDatabase.open(url, kind: .uiState, modules: try SchemaModuleSet([DraftModuleVersionOne.self]), profile: .app, sealing: .perRowKeys)
 
         try await DraftStore(database: old.database, keys: DraftSealingKeys { _ in key }).saveAsVersionOne(newer, for: ComposerFixture.draftKey)
-        let read = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey)
+        let read = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey).read
 
         #expect(read == .saved(newer))
     }

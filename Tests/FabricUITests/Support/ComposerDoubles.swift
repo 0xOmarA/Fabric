@@ -162,7 +162,7 @@ final class RecordingDrafts: DraftStoring {
     }
 
     /// Records and keeps the save.
-    func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure) {
+    func save(_ document: RichDocument, position: DraftEditingPosition? = nil, for key: TimelineKey) async throws(DraftStoreFailure) {
         let reached = state.withLock { state in
             state.saves.append(document)
             state.stored[key] = document
@@ -177,7 +177,7 @@ final class RecordingDrafts: DraftStoring {
 
     /// The kept draft as it was when the read began, handed over once `readGate` lets the read through: a slow store
     /// that read the row before a later change of it.
-    func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead {
+    func draft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
         let read = state.withLock { state -> DraftRead in
             guard let document = state.stored[key] else {
                 return .none
@@ -188,7 +188,7 @@ final class RecordingDrafts: DraftStoring {
             return .sending(document, transaction)
         }
         await readGate?.pass()
-        return read
+        return (read, nil)
     }
 
     /// Keeps the draft and the send it began, as `DraftStore` does.

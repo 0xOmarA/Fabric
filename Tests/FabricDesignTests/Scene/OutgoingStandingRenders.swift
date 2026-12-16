@@ -136,7 +136,7 @@ struct OutgoingStandingRenders {
             let drafts = try #require(scene.drafts)
             let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
             try await scene.settle("the draft saved") {
-                if case .saved = (try? await drafts.draft(for: key)) ?? .none { true } else { false }
+                if case .saved = (try? await drafts.draft(for: key).read) ?? .none { true } else { false }
             }
             await scene.show(other, in: session)
             await scene.advanceFromRest(by: .seconds(1))

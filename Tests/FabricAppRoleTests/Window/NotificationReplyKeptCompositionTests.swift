@@ -37,7 +37,7 @@ struct NotificationReplyKeptCompositionTests {
         let shownDocument = try #require(window.pane.composer?.textView.document)
         await open.scene.time.advance(by: .seconds(2))
         _ = await open.scene.rest()
-        let saved = try await file.draft(for: key)
+        let saved = try await file.draft(for: key).read
         await open.close()
 
         #expect(shown.0 == room)

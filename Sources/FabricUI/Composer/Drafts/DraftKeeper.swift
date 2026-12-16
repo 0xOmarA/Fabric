@@ -19,7 +19,7 @@ internal import os
 /// ```swift
 /// let drafts = DraftKeeper(store: process.drafts)
 /// composer.keepDraftNow()                      // the composer's text is held and saved, whatever happens to it
-/// if case .unsaved(let text) = try await drafts.draft(for: key) { … }
+/// if case .unsaved(let text) = try await drafts.draft(for: key).read { … }
 /// ```
 @MainActor
 package final class DraftKeeper: DraftStoring {
@@ -206,16 +206,7 @@ package final class DraftKeeper: DraftStoring {
 
     /// Saves `document` as the draft of `key`, holding it in memory until the file has it; a failed save keeps it held
     /// and throws, and the caller hands it over (`hold`) to be tried again.
-    nonisolated package func save(_ document: RichDocument, for key: TimelineKey) async throws(DraftStoreFailure) {
-        try await save(document, position: nil, for: key)
-    }
-
-    /// `save(_:for:)` on the main actor, where the held drafts live.
-    nonisolated package func save(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) async throws(DraftStoreFailure) {
-        try await saveHeld(document, position: position, for: key)
-    }
-
-    private func saveHeld(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) async throws(DraftStoreFailure) {
+    @MainActor package func save(_ document: RichDocument, position: DraftEditingPosition? = nil, for key: TimelineKey) async throws(DraftStoreFailure) {
         let number = record(document, position: position, for: key)
         do {
             try await store.save(document, position: position, for: key)
@@ -229,33 +220,19 @@ package final class DraftKeeper: DraftStoring {
     }
 
     /// The held draft of `key` when there is one (`.unsaved` while its save failed), otherwise the file's.
-    nonisolated package func draft(for key: TimelineKey) async throws(StoreFailure) -> DraftRead {
-        try await positionedDraft(for: key).read
-    }
-
-    /// `draft(for:)` on the main actor.
-    nonisolated package func positionedDraft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
-        try await heldDraft(for: key)
-    }
-
-    private func heldDraft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
+    @MainActor package func draft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
         if let kept = held[key] {
             guard !kept.document.blocks.isEmpty else {
                 return (.none, nil)
             }
             return (failing.contains(key) ? .unsaved(kept.document) : .saved(kept.document), kept.position)
         }
-        return try await store.positionedDraft(for: key)
+        return try await store.draft(for: key)
     }
 
     /// The text of `key` is being sent under `transaction`: it is no longer held (the send owns it), and the file records
     /// it with the send.
-    nonisolated package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
-        try await markHeld(document, as: transaction, for: key)
-    }
-
-    /// `markSending` on the main actor.
-    private func markHeld(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
+    @MainActor package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
         beginRemoval(key)
         defer { finishRemoval() }
         try await store.markSending(document, as: transaction, for: key)
@@ -263,12 +240,7 @@ package final class DraftKeeper: DraftStoring {
     }
 
     /// Drops the held draft of `key` and deletes the file's.
-    nonisolated package func delete(_ key: TimelineKey) async throws(StoreFailure) {
-        try await deleteHeld(key)
-    }
-
-    /// `delete(_:)` on the main actor.
-    private func deleteHeld(_ key: TimelineKey) async throws(StoreFailure) {
+    @MainActor package func delete(_ key: TimelineKey) async throws(StoreFailure) {
         beginRemoval(key)
         defer { finishRemoval() }
         try await store.delete(key)
@@ -276,11 +248,7 @@ package final class DraftKeeper: DraftStoring {
     }
 
     /// Holds `document` as the draft of `key` and saves it at once; a save that fails is tried again on `time`'s clock.
-    package func hold(_ document: RichDocument, for key: TimelineKey, retryingOn time: TimeSource) {
-        hold(document, position: nil, for: key, retryingOn: time)
-    }
-
-    package func hold(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey, retryingOn time: TimeSource) {
+    package func hold(_ document: RichDocument, position: DraftEditingPosition? = nil, for key: TimelineKey, retryingOn time: TimeSource) {
         _ = record(document, position: position, for: key)
         guard !retrying.contains(key) else {
             return

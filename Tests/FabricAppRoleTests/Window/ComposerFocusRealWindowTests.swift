@@ -419,7 +419,7 @@ struct ComposerFocusRealWindowTests {
         composer.setPollChoice(1, "Tuesday")
         window.layoutIfNeeded()
         composer.keepDraftNow()
-        let before = try await keeper.draft(for: key)
+        let before = try await keeper.draft(for: key).read
         var starts = 0
         surface.sendPoll = { _, _ in starts += 1 }
         if inChoice {
@@ -432,9 +432,9 @@ struct ComposerFocusRealWindowTests {
         window.layoutIfNeeded()
         let focused = window.firstResponder === composer.textView
         let typing = composer.textView.string
-        let after = try await keeper.draft(for: key)
+        let after = try await keeper.draft(for: key).read
         composer.keepDraftNow()
-        let recovered = try await keeper.draft(for: key)
+        let recovered = try await keeper.draft(for: key).read
         let next = composer.textView.document
         await open.close()
 
