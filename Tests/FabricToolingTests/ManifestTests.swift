@@ -4,160 +4,60 @@ import Testing
 
 /// A scratch edit of `Package.swift` that must make manifest evaluation fail.
 struct ManifestViolation: Sendable, CustomTestStringConvertible {
-    /// What the edit does.
-    let name: String
-    /// Text of the checked-in manifest that is replaced.
-    let original: String
-    /// Replacement text.
-    let replacement: String
-    /// Fragment the evaluation error must contain.
+    /// The dependency edge inserted into the scratch manifest.
+    let target: String
+    let dependency: String
+    /// The rule that must reject that edge.
     let expectedMessage: String
 
-    /// The name shown in the test report.
-    var testDescription: String { name }
+    var testDescription: String { "\(target) -> \(dependency)" }
 
-    /// The manifest edits of BB-A20 and the further graph rules the manifest enforces.
+    /// Insert one edge without copying levels, target kinds or existing dependency lists into the tests.
+    func addingEdge(to manifest: String) throws -> String {
+        let node = try #require(manifest.range(of: "Node(name: \"\(target)\","))
+        let row = manifest[node.upperBound...].prefix { !$0.isNewline }
+        let dependencies = try #require(row.range(of: "deps: ["))
+        var edited = manifest
+        edited.insert(contentsOf: "\"\(dependency)\", ", at: dependencies.upperBound)
+        return edited
+    }
+
     static let all: [ManifestViolation] = [
-        ManifestViolation(
-            name: "upward edge from FabricCore to FabricProtocol",
-            original: #"Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON", "FabricCrashFile"])"#,
-            replacement: #"Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON", "FabricCrashFile", "FabricProtocol"])"#,
-            expectedMessage: "layering violation: FabricCore -> FabricProtocol"),
-        ManifestViolation(
-            name: "FabricUI added to FabricAgentRole",
-            original: agentRoleDeps,
-            replacement: agentRoleDeps + #""FabricUI", "#,
-            expectedMessage: "layering violation: FabricAgentRole -> FabricUI"),
-        ManifestViolation(
-            name: "FabricPresentation added to FabricAgentRole",
-            original: agentRoleDeps,
-            replacement: agentRoleDeps + #""FabricPresentation", "#,
-            expectedMessage: "agent role reaches app-only code"),
-        ManifestViolation(
-            name: "third dependency on the Fabric executable",
-            original: #"deps: ["FabricAppRole", "FabricAgentRole"]),"#,
-            replacement: #"deps: ["FabricAppRole", "FabricAgentRole", "FabricUI"]),"#,
-            expectedMessage: "the executable only dispatches roles"),
-        ManifestViolation(
-            name: "test support reachable from the Fabric executable",
-            original: appRoleDeps,
-            replacement: appRoleDeps + #""FabricTestDoubles", "#,
-            expectedMessage: "bundled executable links test support"),
-        ManifestViolation(
-            name: "FabricE2EE added back to FabricSearch",
-            original: #"Node(name: "FabricSearch", level: 5, kind: .library, deps: ["#,
-            replacement: #"Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricE2EE", "#,
-            expectedMessage: "FabricSearch must not reach FabricE2EE"),
-    ]
+        .init(target: "FabricCore", dependency: "FabricProtocol", expectedMessage: "layering violation: FabricCore -> FabricProtocol"),
+        .init(target: "FabricAgentRole", dependency: "FabricUI", expectedMessage: "layering violation: FabricAgentRole -> FabricUI"),
+        .init(target: "FabricAgentRole", dependency: "FabricPresentation", expectedMessage: "agent role reaches app-only code"),
+        .init(target: "Fabric", dependency: "FabricUI", expectedMessage: "the executable only dispatches roles"),
+        .init(target: "FabricAppRole", dependency: "FabricTestDoubles", expectedMessage: "bundled executable links test support"),
+        .init(target: "FabricSearch", dependency: "FabricE2EE", expectedMessage: "FabricSearch must not reach FabricE2EE"),
 
-    /// G9: no module below the window reaches FabricStrings, whose every new string would rebuild it, directly or
-    /// through a module it depends on; FabricHostKit, which reaches it through FabricUI, never depends on it directly.
-    static let offTheWindowStrings: [ManifestViolation] = [
-        ManifestViolation(
-            name: "FabricStrings added to FabricPresentation",
-            original: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["#,
-            replacement: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricStrings", "#,
-            expectedMessage: "FabricPresentation reaches FabricStrings, which every new string changes"),
-        ManifestViolation(
-            name: "FabricStrings added to FabricNotify",
-            original: #"Node(name: "FabricNotify", level: 6, kind: .library, deps: ["#,
-            replacement: #"Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricStrings", "#,
-            expectedMessage: "FabricNotify reaches FabricStrings, which every new string changes"),
-        ManifestViolation(
-            name: "FabricStrings reached through FabricSync",
-            original: #"Node(name: "FabricSync", level: 5, kind: .library, deps: ["#,
-            replacement: #"Node(name: "FabricSync", level: 5, kind: .library, deps: ["FabricStrings", "#,
-            expectedMessage: "FabricNotify reaches FabricStrings, which every new string changes"),
-        ManifestViolation(
-            name: "FabricStrings added to FabricAgentRole",
-            original: agentRoleDeps,
-            replacement: agentRoleDeps + #""FabricStrings", "#,
-            expectedMessage: "FabricAgentRole reaches FabricStrings, which every new string changes"),
-        ManifestViolation(
-            name: "FabricStrings added to FabricHostKit",
-            original: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["#,
-            replacement: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricStrings", "#,
-            expectedMessage: "FabricHostKit depends on FabricStrings, which every new string changes"),
-    ]
+        .init(target: "FabricPresentation", dependency: "FabricStrings", expectedMessage: "FabricPresentation reaches FabricStrings, which every new string changes"),
+        .init(target: "FabricNotify", dependency: "FabricStrings", expectedMessage: "FabricNotify reaches FabricStrings, which every new string changes"),
+        .init(target: "FabricSync", dependency: "FabricStrings", expectedMessage: "FabricNotify reaches FabricStrings, which every new string changes"),
+        .init(target: "FabricAgentRole", dependency: "FabricStrings", expectedMessage: "FabricAgentRole reaches FabricStrings, which every new string changes"),
+        .init(target: "FabricHostKit", dependency: "FabricStrings", expectedMessage: "FabricHostKit depends on FabricStrings, which every new string changes"),
 
-    /// G10: only the wiring depends on the search engine under construction and only the two roles on the wiring, so
-    /// nothing else above FabricSearch reaches it, directly or through a module it depends on; the target is named.
-    static let offTheSearchEngine: [ManifestViolation] = [
-        ManifestViolation(
-            name: "FabricSearchEngine added to FabricRuntime",
-            original: #"Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["#,
-            replacement: #"Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricSearchEngine", "#,
+        .init(target: "FabricRuntime", dependency: "FabricSearchEngine",
             expectedMessage: "FabricRuntime reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        ManifestViolation(
-            name: "FabricSearchEngine added to FabricPresentation",
-            original: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["#,
-            replacement: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricSearchEngine", "#,
+        .init(target: "FabricPresentation", dependency: "FabricSearchEngine",
             expectedMessage: "FabricPresentation reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        ManifestViolation(
-            name: "FabricSearchEngine added to FabricPlatform, which FabricUI and both roles reach",
-            original: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["#,
-            replacement: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricSearchEngine", "#,
+        .init(target: "FabricPlatform", dependency: "FabricSearchEngine",
             expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        ManifestViolation(
-            name: "FabricSearchEngine added to FabricAppRole",
-            original: appRoleDeps,
-            replacement: appRoleDeps + #""FabricSearchEngine", "#,
+        .init(target: "FabricAppRole", dependency: "FabricSearchEngine",
             expectedMessage: "FabricAppRole depends on the search engine or its wiring; only the wiring depends on the engine, only the roles on the wiring"),
-        ManifestViolation(
-            name: "FabricSearchEngine added to FabricAgentRole, which reaches it only through the wiring",
-            original: agentRoleDeps,
-            replacement: agentRoleDeps + #""FabricSearchEngine", "#,
+        .init(target: "FabricAgentRole", dependency: "FabricSearchEngine",
             expectedMessage: "FabricAgentRole depends on the search engine or its wiring; only the wiring depends on the engine, only the roles on the wiring"),
-        ManifestViolation(
-            name: "FabricSearchWiring added to FabricAgentAccess, which the agent's every tool rebuilds with",
-            original: #"Node(name: "FabricAgentAccess", level: 8, kind: .library, deps: ["#,
-            replacement: #"Node(name: "FabricAgentAccess", level: 8, kind: .library, deps: ["FabricSearchWiring", "#,
+        .init(target: "FabricAgentAccess", dependency: "FabricSearchWiring",
             expectedMessage: "FabricAgentAccess reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        ManifestViolation(
-            name: "FabricSearchWiring added to FabricHostKit, which composes no shipped process",
-            original: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["#,
-            replacement: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricSearchWiring", "#,
+        .init(target: "FabricHostKit", dependency: "FabricSearchWiring",
             expectedMessage: "FabricHostKit reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-        ManifestViolation(
-            name: "FabricSearchWiring, the one module that may reach the engine, added to FabricPlatform",
-            original: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["#,
-            replacement: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricSearchWiring", "#,
+        .init(target: "FabricPlatform", dependency: "FabricSearchWiring",
             expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
-    ]
 
-    /// G11: the test host never reaches FabricUI, so a change to the window's views rebuilds neither the host nor the
-    /// host's and the system's tests.
-    static let hostOffTheWindow: [ManifestViolation] = [
-        ManifestViolation(
-            name: "FabricUI added to FabricHostKit",
-            original: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["#,
-            replacement: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricUI", "#,
+        .init(target: "FabricHostKit", dependency: "FabricUI",
             expectedMessage: "FabricHostKit reaches FabricUI; the test host drives the sign-in and session models of FabricPresentation"),
-    ]
 
-    /// The start of the agent role's row in the checked-in manifest, up to its dependency list, so the edits below
-    /// hold however that list grows.
-    private static let agentRoleDeps = #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["#
-
-    /// The start of the app role's row in the checked-in manifest, up to its dependency list.
-    private static let appRoleDeps = #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["#
-
-    /// CR-W13-18: FabricTestTime is in G3's forbidden set and G4's test-support set, so neither role can link it.
-    /// It depends on nothing else forbidden, so each edit fails only through its own entry. FabricTestStore and
-    /// FabricTestServer have no such cases: they depend on FabricTestTime (and the store on FabricTestScratch), so
-    /// an edit adding them fails through that dependency whatever their own entries say, and
-    /// `TestSupportLayeringTests` pins those dependencies.
-    static let manualClockSupport: [ManifestViolation] = [
-        ManifestViolation(
-            name: "FabricTestTime added to FabricAgentRole",
-            original: agentRoleDeps,
-            replacement: agentRoleDeps + #""FabricTestTime", "#,
-            expectedMessage: "agent role reaches app-only code"),
-        ManifestViolation(
-            name: "FabricTestTime added to FabricAppRole",
-            original: appRoleDeps,
-            replacement: appRoleDeps + #""FabricTestTime", "#,
-            expectedMessage: "bundled executable links test support"),
+        .init(target: "FabricAgentRole", dependency: "FabricTestTime", expectedMessage: "agent role reaches app-only code"),
+        .init(target: "FabricAppRole", dependency: "FabricTestTime", expectedMessage: "bundled executable links test support"),
     ]
 }
 
@@ -184,10 +84,10 @@ struct ManifestGraphTests {
     /// by trapping: a trap is a crash the system writes a report of (`<folder>-manifest-….ips` in
     /// `~/Library/Logs/DiagnosticReports`), and the Swift runtime then prints "Fatal error" before the message.
     @Test(arguments: ManifestViolation.all)
-    func manifestRejectsLayeringAndAgentClosureViolations(violation: ManifestViolation) async throws {
+    func manifestRejectsProhibitedDependencies(violation: ManifestViolation) async throws {
         // Arrange
         let manifest = try checkedInManifest()
-        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
+        let edited = try violation.addingEdge(to: manifest)
 
         // Act
         let result = try await evaluate(manifest: edited)
@@ -213,77 +113,6 @@ struct ManifestGraphTests {
         // Assert
         #expect(trapping == [])
         #expect(code.contains { $0.hasPrefix("func require(_ condition: Bool, _ message: String)") })
-    }
-
-    /// CR-W13-18: adding the manual clocks to either role fails evaluation with that role's rule, G3 for the agent
-    /// role and G4 for the app role the executable bundles.
-    @Test(arguments: ManifestViolation.manualClockSupport)
-    func manifestKeepsTheManualClockSupportOutOfBothRoles(violation: ManifestViolation) async throws {
-        // Arrange
-        let manifest = try checkedInManifest()
-        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
-
-        // Act
-        let result = try await evaluate(manifest: edited)
-
-        // Assert
-        #expect(edited != manifest)
-        #expect(result.status != 0)
-        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
-        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
-    }
-
-    /// G9: a dependency on FabricStrings, the list of every key that each new string changes, fails evaluation when a
-    /// module below the window gains it, directly or through a module it depends on.
-    @Test(arguments: ManifestViolation.offTheWindowStrings)
-    func manifestKeepsTheModulesBelowTheWindowOffEveryKey(violation: ManifestViolation) async throws {
-        // Arrange
-        let manifest = try checkedInManifest()
-        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
-
-        // Act
-        let result = try await evaluate(manifest: edited)
-
-        // Assert
-        #expect(edited != manifest)
-        #expect(result.status != 0)
-        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
-        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
-    }
-
-    /// G10: a dependency on FabricSearchEngine fails evaluation when any module above FabricSearch gains it, directly or
-    /// through a module it depends on.
-    @Test(arguments: ManifestViolation.offTheSearchEngine)
-    func manifestKeepsTheLayersAboveSearchOffTheEngine(violation: ManifestViolation) async throws {
-        // Arrange
-        let manifest = try checkedInManifest()
-        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
-
-        // Act
-        let result = try await evaluate(manifest: edited)
-
-        // Assert
-        #expect(edited != manifest)
-        #expect(result.status != 0)
-        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
-        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
-    }
-
-    /// G11: FabricUI added to the test host's dependencies fails evaluation.
-    @Test(arguments: ManifestViolation.hostOffTheWindow)
-    func manifestKeepsTheTestHostOffTheWindow(violation: ManifestViolation) async throws {
-        // Arrange
-        let manifest = try checkedInManifest()
-        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
-
-        // Act
-        let result = try await evaluate(manifest: edited)
-
-        // Assert
-        #expect(edited != manifest)
-        #expect(result.status != 0)
-        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
-        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
     }
 
     /// Guards the checked-in manifest itself, so the failures above prove the edits and not a broken

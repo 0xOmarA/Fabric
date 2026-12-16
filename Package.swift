@@ -185,19 +185,19 @@ for node in nodes {
 // results (DecryptedPayloadSearchSource) lives in FabricRuntime. Every module a target reaches is an input of all of
 // its files, so a FabricSearch that reached FabricE2EE recompiled with its tests on every FabricE2EE change (2026-11-17).
 require(!closure(of: "FabricSearch").contains("FabricE2EE"), "FabricSearch must not reach FabricE2EE")
-let agentForbidden: Set<String> = [
-    "FabricPresentation", "FabricUI", "FabricComponents", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC", "FabricWebRTCAudio",
-    "FabricAppRole", "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps",
-    "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
-    "FabricTestSearchQuality",
-]
+// Derive both role boundaries from the graph so new test helpers stay out of every shipped process.
+let testSupport: Set<String> = Set(nodes.compactMap { node in
+    switch node.kind {
+    case .testSupport, .cTestSupport: node.name
+    default: nil
+    }
+})
+let agentForbidden = testSupport.union([
+    "FabricPresentation", "FabricUI", "FabricComponents", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC", "FabricWebRTCAudio", "FabricAppRole",
+])
 require(
     closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
     "agent role reaches app-only code")  // G3
-let testSupport: Set<String> = [
-    "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps", "FabricTestTime",
-    "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures", "FabricTestSearchQuality",
-]
 require(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
 require(
     byName["Fabric"]?.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
