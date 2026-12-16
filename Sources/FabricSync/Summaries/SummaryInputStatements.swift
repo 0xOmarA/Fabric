@@ -9,7 +9,6 @@ internal import FabricStore
 enum SummaryInputSQL {
     /// The stripped state of a room's invite or knock (hot).
     /// Per summarised room.
-    /// Binds the room.
     static let invite: some HotQuery<RoomNid, InviteRecord> = SyncModule.hotQuery(
         "SELECT kind, stripped, inviter_nid, received_commit FROM room_invite WHERE room_nid = ?"
     )
@@ -29,12 +28,10 @@ enum SummaryInputSQL {
 
     /// Whether a room has a health record (hot).
     /// Per summarised room.
-    /// Binds the room.
     static let health: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT state FROM room_health WHERE room_nid = ?")
 
     /// The server's room hints (hot).
     /// Per summarised room.
-    /// Binds the room.
     static let serverHint: some HotQuery<RoomNid, ServerHintRow> = SyncModule.hotQuery(
         "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?"
     )

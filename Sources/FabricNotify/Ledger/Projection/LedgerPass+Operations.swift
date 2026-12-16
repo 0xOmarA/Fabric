@@ -222,7 +222,6 @@ extension LedgerPass {
 }
 
 /// Reads every alert (a handful of rows: one per open flow or intent and one per quarantined room).
-/// Every row.
 private let alertsQuery: some StoreQuery<NoBindings, AlertRow> = NotifyModule.query(
     "SELECT alert_key, kind, room_nid, generation, state, shown_at, expires_at FROM notify_alert"
 )

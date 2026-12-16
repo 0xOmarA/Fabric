@@ -186,7 +186,6 @@ private struct ServerSummary {
 }
 
 /// `m.heroes`, `m.joined_member_count` and `m.invited_member_count` as the server last sent them.
-/// Binds the room.
 private let serverSummaryQuery: some StoreQuery<RoomNid, ServerSummaryRow> = SyncModule.query(
     "SELECT heroes, joined_count, invited_count FROM server_hint WHERE room_nid = ?1"
 )

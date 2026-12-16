@@ -85,9 +85,3 @@ private struct ThreadPages: Sendable {
         controller = PaginationController(exchange: exchange, readers: owner.readers, focus: focus, threads: threads)
     }
 }
-
-/// A thread's gaps.
-/// Binds the root's event ID.
-private let threadGapsProbe: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT g.gap_id FROM thread_gap AS g JOIN event_ref AS er ON er.event_nid = g.root_nid WHERE er.event_id = ?1 ORDER BY g.gap_id"
-)

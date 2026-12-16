@@ -81,5 +81,4 @@ private let shareQuery: some StoreQuery<Parameters<UserNid, String>, ShareRow> =
 )
 
 /// Deletes every Olm session.
-/// Every row.
 private let sessionWipe: some StoreStatement<NoBindings> = E2EEModule.statement("DELETE FROM olm_session")

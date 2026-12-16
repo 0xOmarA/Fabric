@@ -7,6 +7,7 @@ typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, Int, String?, I
 
 /// The activity feed, its filters, and its badges.
 enum ActivityPageSQL {
+    /// One row per matching group, ordered by its newest matching occurrence, with a total across pages.
     static let groups: some StoreQuery<
         Parameters<ActivityFilterBindings, Int, Int64?, String?, String?, Int>, ActivityGroupKey
     > = NotifyModule.query(
@@ -35,6 +36,7 @@ enum ActivityPageSQL {
         """
     )
 
+    /// Matching members of one group, newest first. Only enabled reasons reach the feed.
     static let members: some StoreQuery<Parameters<ActivityFilterBindings, String>, ActivityMember> = NotifyModule.query(
         """
         SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome
@@ -77,6 +79,7 @@ enum ActivityPageSQL {
         """
     )
 
+    /// Count distinct groups under the same filters as the page query.
     static let groupCount: some StoreQuery<ActivityFilterBindings, Int64> = NotifyModule.query(
         """
         SELECT count(DISTINCT group_key) FROM activity_visible
@@ -88,6 +91,7 @@ enum ActivityPageSQL {
         """
     )
 
+    /// Select occurrence IDs and their read state for a bulk action under the current filters.
     static let matching: some StoreQuery<Parameters<ActivityFilterBindings, Int64?>, ActivitySelectionMember> = NotifyModule.query(
         """
         SELECT occurrence_id, group_key, unread FROM activity_visible AS visible
@@ -100,6 +104,7 @@ enum ActivityPageSQL {
         """
     )
 
+    /// Compute the unread counts for the rail and its filters from the same set of visible occurrences.
     static let badge: some StoreQuery<Parameters<Int64, Int64, Int64, Int64, Int64>, ActivityBadgeRow> = NotifyModule.query(
         """
         SELECT count(*) FILTER (WHERE (reasons & ?1 & ?2) <> 0),
@@ -129,6 +134,7 @@ enum ActivityPageSQL {
         """
     )
 
+    /// Read the account's enabled sources and thread-count preference.
     static let sources: some StoreQuery<NoBindings, ActivitySourcesRow> = NotifyModule.query(
         "SELECT direct, room_posts, reminders, suggestions, count_thread FROM activity_sources WHERE id = 1"
     )

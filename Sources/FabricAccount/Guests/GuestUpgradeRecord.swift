@@ -117,7 +117,6 @@ package struct GuestUpgradeRow: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the journal's row.
-/// The one row.
 private let guestUpgradeQuery: some StoreQuery<NoBindings, GuestUpgradeRow> = AccountModule.query(
     "SELECT step, device_id FROM guest_upgrade WHERE id = 1"
 )
@@ -130,7 +129,6 @@ private let guestUpgradeWrite: some StoreStatement<Parameters<GuestUpgradeStepCo
 )
 
 /// Deletes the journal's row.
-/// The one row.
 private let guestUpgradeDelete: some StoreStatement<NoBindings> = AccountModule.statement("DELETE FROM guest_upgrade WHERE id = 1")
 
 /// What a credentials commit of an upgrade does to the journal.

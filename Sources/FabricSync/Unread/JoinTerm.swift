@@ -173,7 +173,6 @@ private enum MemberEventMembership: Equatable {
 
 /// Reads the stored bytes of one event.
 /// Runs per own member event followed.
-/// Binds the event.
 private let eventRawQuery: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery("SELECT raw FROM event WHERE event_nid = ?1")
 
 /// Reads the user's own member events placed in a main sequence, for the join term's fallback when the

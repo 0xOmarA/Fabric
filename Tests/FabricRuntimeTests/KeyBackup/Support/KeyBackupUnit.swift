@@ -42,7 +42,7 @@ struct KeyBackupUnit {
 
     /// The number of live `e2ee.readBackupVersion` intents.
     func versionReads() async throws -> Int64 {
-        try await write { txn throws(StoreFailure) in try txn.query(liveIntentsOfKind, ReadBackupVersionKind.id.rawValue).first ?? 0 }
+        try await write { txn throws(StoreFailure) in try txn.query(liveIntentCountByKind, ReadBackupVersionKind.id.rawValue).first ?? 0 }
     }
 
     /// The held backup key's source, when one is held.
@@ -92,10 +92,3 @@ struct KeyBackupUnit {
         }
     }
 }
-
-/// Counts the live intents of one kind.
-/// Binds the kind.
-/// States 1 to 3 are pending, awaiting observation and parked.
-private let liveIntentsOfKind: some StoreQuery<String, Int64> = WorkModule.query(
-    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
-)

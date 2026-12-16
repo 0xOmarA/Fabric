@@ -179,7 +179,7 @@ package actor ContextLoader {
     {
         guard case .interned(let roomNid) = try store.lookup(room), case .interned(let reference) = try lookupEvent(event, in: store),
             reference.container == roomNid, let relation = try store.query(RelationsSQL.storedRelation, reference.nid).first,
-            case .replace = relation.kind, let target = relation.targetNid, let text = try store.query(focusEventIDQuery, target).first,
+            case .replace = relation.kind, let target = relation.targetNid, let text = try store.query(eventIDQuery, target).first,
             let original = try? EventId(text), case .interned(let targetReference) = try lookupEvent(original, in: store),
             targetReference.container == roomNid
         else {
@@ -293,11 +293,6 @@ private enum StoredFocus: Sendable {
     /// It is not placed in any sequence of the room.
     case notPlaced
 }
-
-/// The ID of an interned event, by its integer.
-/// By integer.
-/// Binds the event.
-private let focusEventIDQuery: some StoreQuery<EventNid, String> = DataCoreModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
 
 /// One opening: a room, an event, and whether an edit resolves to its original (a link's opening and a jump's place
 /// different events for the same edit, so they never share an answer).

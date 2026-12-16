@@ -3,7 +3,6 @@ internal import FabricStore
 /// Account records, guest replacements and account locks.
 enum RegistrySQL {
     /// Every row of the registry's `account` table in display order.
-    /// The rows.
     static let allAccounts: some StoreQuery<NoBindings, AccountRow> = RegistryModule.query(
         """
         SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces, sign_in

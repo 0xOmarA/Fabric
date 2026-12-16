@@ -149,7 +149,6 @@ private let catchUpSessions: some StoreQuery<UserNid, CatchUpSessionRow> = E2EEM
 )
 
 /// Marks one user, when a withheld share of theirs exists; a mark keeps the commit that first made it.
-/// Binds the user.
 private let catchUpUserMark: some StoreStatement<UserNid> = E2EEModule.statement(
     """
     INSERT INTO share_catch_up (user_nid, marked_seq)
@@ -160,7 +159,6 @@ private let catchUpUserMark: some StoreStatement<UserNid> = E2EEModule.statement
 )
 
 /// Marks every user with a withheld share of a session of one room.
-/// Binds the room.
 private let catchUpRoomMark: some StoreStatement<RoomNid> = E2EEModule.statement(
     """
     INSERT INTO share_catch_up (user_nid, marked_seq)
@@ -173,7 +171,6 @@ private let catchUpRoomMark: some StoreStatement<RoomNid> = E2EEModule.statement
 )
 
 /// Marks every user with a withheld share.
-/// The insert.
 private let catchUpEveryoneMark: some StoreStatement<NoBindings> = E2EEModule.statement(
     """
     INSERT INTO share_catch_up (user_nid, marked_seq)
@@ -184,5 +181,4 @@ private let catchUpEveryoneMark: some StoreStatement<NoBindings> = E2EEModule.st
 )
 
 /// Removes a user's mark once every session of theirs was queued.
-/// Binds the user.
 private let catchUpDone: some StoreStatement<UserNid> = E2EEModule.statement("DELETE FROM share_catch_up WHERE user_nid = ?1")

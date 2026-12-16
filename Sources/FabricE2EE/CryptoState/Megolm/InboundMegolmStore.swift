@@ -330,8 +330,7 @@ private let ratchetUpdate: some StoreStatement<Parameters<SealedBlob, Int64, Ses
     """
 )
 
-/// Records a session's provenance.
-/// Provenance kind, payload and session ID.
-private let provenanceUpdate: some StoreStatement<Parameters<SessionProvenanceKind, [UInt8], String>> = E2EEModule.statement(
+/// Records the strongest provenance for a session. Bind the kind, payload and session ID.
+let provenanceUpdate: some StoreStatement<Parameters<SessionProvenanceKind, [UInt8], String>> = E2EEModule.statement(
     "UPDATE inbound_megolm SET provenance = ?1, provenance_ref = ?2 WHERE session_id = ?3"
 )

@@ -364,12 +364,6 @@ private let intentLanesOfKindProbe: some StoreQuery<String, String> = WorkModule
     "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit"
 )
 
-/// Whether the store recorded an opening of a room (`room_opened`, DC 16).
-/// Binds the room ID.
-private let roomOpenedProbe: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
-)
-
 /// The kinds of the store's intents.
 /// Every intent.
 private let intentKindsProbe: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")

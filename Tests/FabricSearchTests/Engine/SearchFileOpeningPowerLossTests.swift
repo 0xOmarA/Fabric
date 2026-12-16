@@ -121,14 +121,14 @@ private struct OpeningCutScenario: PowerCutScenario {
         case .throwAway:
             let opened = try await Self.open(store)
             try await store.write { txn throws(StoreFailure) in
-                try txn.execute(cutsBlobWrite, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
-                try txn.execute(cutsIntegerWrite, Parameters(SearchStateKey.buildCursor.rawValue, Int64(99)), effect: .bookkeeping)
-                try txn.execute(cutsIntegerWrite, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(100)), effect: .bookkeeping)
+                try txn.execute(writeSearchBlob, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
+                try txn.execute(writeSearchInteger, Parameters(SearchStateKey.buildCursor.rawValue, Int64(99)), effect: .bookkeeping)
+                try txn.execute(writeSearchInteger, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(100)), effect: .bookkeeping)
             }
         case .promote:
             let opened = try await Self.open(store)
             let next = try await store.write { txn throws(StoreFailure) in
-                try txn.execute(cutsBlobWrite, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
+                try txn.execute(writeSearchBlob, Parameters(SearchStateKey.moved.rawValue, opened.identity.salt.bytes), effect: .bookkeeping)
                 let next = try SearchFileGenerations.beginKeyChange(in: &txn)
                 return (next, try SearchFileGenerations.pageKey(of: next, in: txn))
             }
@@ -195,18 +195,6 @@ private struct OpeningCutScenario: PowerCutScenario {
         return violations
     }
 }
-
-/// One blob value of `search_state`.
-/// Binds the key and the value.
-private let cutsBlobWrite: some StoreStatement<Parameters<String, [UInt8]>> = SearchModule.statement(
-    "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
-)
-
-/// One integer value of `search_state`.
-/// Binds the key and the value.
-private let cutsIntegerWrite: some StoreStatement<Parameters<String, Int64>> = SearchModule.statement(
-    "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)"
-)
 
 /// `moved`'s bytes.
 /// Binds the key.

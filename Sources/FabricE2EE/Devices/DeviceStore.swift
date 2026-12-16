@@ -160,7 +160,6 @@ private struct DeviceRow: SQLRowDecodable, Sendable {
 /// Reads the devices of one user.
 /// Runs per recipient list and per query response.
 /// Every device of one user.
-/// Binds the user.
 private let deviceByUserQuery: some HotQuery<UserNid, DeviceRow> = E2EEModule.hotQuery(
     """
     SELECT user_nid, device_id, ed25519, curve25519, signed_json, listing, conflict, first_seen_seq

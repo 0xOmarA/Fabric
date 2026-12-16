@@ -154,5 +154,4 @@ final class MainActorTicks {
 }
 
 /// Counts the held backup copies.
-/// All of them.
 private let heldCopyCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")

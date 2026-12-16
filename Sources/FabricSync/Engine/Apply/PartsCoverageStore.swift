@@ -80,14 +80,12 @@ private let partsCoverageWrite: some HotStatement<Parameters<MemberCoverage, Com
 
 /// Reads a room's recorded coverage.
 /// Once per room of a stream response.
-/// Binds the room.
 private let partsCoverageQuery: some HotQuery<RoomNid, PartsCoverageRow> = SyncModule.hotQuery(
     "SELECT member_coverage, member_coverage_commit, member_partial_reason FROM room_parts_coverage WHERE room_nid = ?1"
 )
 
 /// Deletes one room's recorded coverage.
 /// Once per oversized room of a response.
-/// Binds the room.
 private let partsCoverageDelete: some HotStatement<RoomNid> = SyncModule.hotStatement("DELETE FROM room_parts_coverage WHERE room_nid = ?1")
 
 /// Empties the recorded coverage when the stored position changes.

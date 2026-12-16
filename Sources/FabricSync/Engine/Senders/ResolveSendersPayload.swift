@@ -235,7 +235,6 @@ private let memberReadFenceQuery: some StoreQuery<RoomNid, MemberReadFence> = Sy
 )
 
 /// Reads a room's capture.
-/// Binds the room.
 private let memberCaptureQuery: some StoreQuery<RoomNid, MemberCapture> = SyncModule.query(
     "SELECT room_epoch, live_gap_seq FROM room_meta WHERE room_nid = ?1"
 )

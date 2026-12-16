@@ -229,5 +229,4 @@ final class AnsweringSearchSender: RequestSender {
 }
 
 /// The commit that first stored an event.
-/// Binds the event.
 private let firstCommitQuery: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT first_commit FROM event WHERE event_nid = ?")

@@ -173,14 +173,11 @@ private let threadSlotByEventQuery: some StoreQuery<EventNid, ThreadSlot> = Sync
     "SELECT root_nid, order_key FROM thread_item WHERE event_nid = ?1"
 )
 
-/// The ID of an interned event.
-/// By integer.
-/// Binds the event.
-private let eventIDQuery: some StoreQuery<EventNid, String> = DataCoreModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
+/// The event ID for an interned event.
+let eventIDQuery: some StoreQuery<EventNid, String> = DataCoreModule.query("SELECT event_id FROM event_ref WHERE event_nid = ?1")
 
 /// The room an event was first received in.
 /// By integer.
-/// Binds the event.
 private let eventRoomQuery: some StoreQuery<EventNid, String> = DataCoreModule.query(
     "SELECT r.room_id FROM event_ref e JOIN room_ref r ON r.room_nid = e.room_nid WHERE e.event_nid = ?1"
 )

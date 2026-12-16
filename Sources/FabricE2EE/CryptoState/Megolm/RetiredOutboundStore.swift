@@ -147,7 +147,6 @@ private let retiredBySession: some StoreQuery<String, RetiredRow> = E2EEModule.q
 )
 
 /// Lists a room's retired sessions.
-/// Binds the room.
 private let retiredByRoom: some StoreQuery<RoomNid, RetiredSession> = E2EEModule.query(
     "SELECT session_id, retired_at FROM retired_outbound WHERE room_nid = ? ORDER BY retired_at, session_id"
 )

@@ -248,7 +248,6 @@ private let requestQuery: some StoreQuery<String, StoredKeyRequest> = E2EEModule
 )
 
 /// Every request row.
-/// All of them.
 private let everyRequestQuery: some StoreQuery<NoBindings, StoredKeyRequest> = E2EEModule.query(
     "SELECT request_id, room_nid, state, intent_id FROM key_request ORDER BY request_id"
 )

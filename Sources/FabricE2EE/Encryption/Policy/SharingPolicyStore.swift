@@ -134,7 +134,6 @@ private let accountPolicyQuery: some StoreQuery<NoBindings, SharingPolicy> = E2E
 )
 
 /// Reads one room's override.
-/// Binds the room.
 private let roomPolicyQuery: some StoreQuery<RoomNid, SharingPolicy> = E2EEModule.query(
     "SELECT policy FROM sharing_policy_room WHERE room_nid = ?"
 )
@@ -154,7 +153,6 @@ private let roomPolicyWrite: some StoreStatement<Parameters<RoomNid, SharingPoli
 )
 
 /// Removes one room's override.
-/// Binds the room.
 private let roomPolicyDelete: some StoreStatement<RoomNid> = E2EEModule.statement("DELETE FROM sharing_policy_room WHERE room_nid = ?")
 
 /// A policy code is a row of its own.

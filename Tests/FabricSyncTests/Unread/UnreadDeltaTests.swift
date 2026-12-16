@@ -331,7 +331,6 @@ private let unreadCertaintyProbe: some StoreQuery<Parameters<RoomNid, Int64, Int
 )
 
 /// Clears the gap bits of every row, as a build before them writes the certainty.
-/// Every row.
 private let unreadCertaintyStrip: some StoreStatement<NoBindings> = SyncModule.statement(
     "UPDATE room_unread SET certainty = certainty & 4294967295"
 )

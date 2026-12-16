@@ -50,7 +50,6 @@ enum SearchTableSQL {
 
     /// Reads the pending row of one event.
     /// Once per dirty event.
-    /// Binds the event.
     static let pendingByEvent: some HotQuery<EventNid, StoredPending> = SearchModule.hotQuery(
         "SELECT event_nid, reason, attempts FROM search_pending WHERE event_nid = ?"
     )
@@ -104,11 +103,9 @@ enum SearchTableSQL {
     )
 
     /// Deletes one pending row.
-    /// Binds the event.
     static let deletePending: some StoreStatement<EventNid> = SearchModule.statement("DELETE FROM search_pending WHERE event_nid = ?")
 
     /// Counts one more failed attempt of a pending row.
-    /// Binds the event.
     static let recordAttempt: some StoreStatement<EventNid> = SearchModule.statement(
         "UPDATE search_pending SET attempts = attempts + 1, reason = 3 WHERE event_nid = ?"
     )

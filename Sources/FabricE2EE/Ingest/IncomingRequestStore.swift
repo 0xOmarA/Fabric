@@ -173,7 +173,6 @@ private struct AnsweringRow: Sendable, SQLRowDecodable {
 }
 
 /// The answering requests.
-/// All of them.
 private let answeringRows: some StoreQuery<NoBindings, AnsweringRow> = E2EEModule.query(
     "SELECT requester, request_id, answer_batch FROM incoming_request WHERE state = 5 AND answer_batch IS NOT NULL"
 )

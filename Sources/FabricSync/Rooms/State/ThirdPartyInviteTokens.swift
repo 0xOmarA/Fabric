@@ -117,7 +117,6 @@ private struct ThirdPartyInviteRow: SQLRowDecodable {
 }
 
 /// A room's `m.room.third_party_invite` keys with their events, through the `room_state` primary key prefix.
-/// Binds the room.
 private let thirdPartyInviteStateQuery: some StoreQuery<RoomNid, ThirdPartyInviteRow> = SyncModule.query(
     """
     SELECT s.state_key, s.validity, e.raw, u.user_id FROM room_state AS s
@@ -127,7 +126,6 @@ private let thirdPartyInviteStateQuery: some StoreQuery<RoomNid, ThirdPartyInvit
 )
 
 /// A room's accepted tokens.
-/// Binds the room.
 private let acceptedTokenQuery: some StoreQuery<RoomNid, String> = SyncModule.query(
     "SELECT token FROM accepted_invite_token WHERE room_nid = ?1"
 )

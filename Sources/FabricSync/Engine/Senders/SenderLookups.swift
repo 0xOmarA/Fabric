@@ -122,7 +122,6 @@ private let senderLookupRecord: some StoreStatement<Parameters<SenderLookupOutco
 
 /// Records every pending lookup of a room after a complete member list.
 /// After `GET /members`.
-/// Binds the room.
 private let senderLookupSettle: some StoreStatement<RoomNid> = SyncModule.statement(
     """
     UPDATE sender_lookup SET attempts = attempts + 1,
@@ -133,7 +132,6 @@ private let senderLookupSettle: some StoreStatement<RoomNid> = SyncModule.statem
 )
 
 /// Whether a room has a pending lookup.
-/// Binds the room.
 private let pendingSenderProbe: some StoreQuery<RoomNid, Int64> = SyncModule.query(
     "SELECT user_nid FROM sender_lookup WHERE room_nid = ?1 AND outcome IN (1, 5, 6) LIMIT 1"
 )

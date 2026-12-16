@@ -254,7 +254,6 @@ package struct LedgerRing: Sendable, Equatable {
 }
 
 /// Reads a room's candidates.
-/// Binds the room.
 private let inspectCandidatesQuery: some StoreQuery<RoomNid, CandidateRow> = NotifyModule.query(
     """
     SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,

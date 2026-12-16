@@ -37,7 +37,6 @@ private let partialMembersQuery: some StoreQuery<NoBindings, String> = SyncModul
 )
 
 /// How many `sync.loadMembers` intents are pending or awaiting their observation (`IntentState` 1 and 2).
-/// The count.
 private let liveMemberLoadsQuery: some StoreQuery<NoBindings, Int64> = WorkModule.query(
     "SELECT COUNT(*) FROM intent WHERE kind = 'sync.loadMembers' AND state IN (1, 2)"
 )

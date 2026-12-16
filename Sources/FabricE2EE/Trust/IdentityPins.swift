@@ -218,7 +218,6 @@ package enum PinUpdate: Sendable, Equatable {
 }
 
 /// Reads one pin.
-/// Binds the user.
 private let pinRead: some StoreQuery<UserNid, StoredPin> = E2EEModule.query(
     "SELECT master_key, state, previous_key FROM identity_pin WHERE user_nid = ?"
 )

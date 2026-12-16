@@ -104,7 +104,6 @@ enum IntentSQL {
     )
 
     /// Reads every dependency row.
-    /// All rows.
     static let dependencies: some StoreQuery<NoBindings, DependencyRow> = WorkModule.query(
         "SELECT intent_id, depends_on, kind FROM intent_dependency"
     )

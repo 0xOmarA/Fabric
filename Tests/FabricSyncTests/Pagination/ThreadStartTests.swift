@@ -275,7 +275,7 @@ private struct StartedThread {
     /// The thread's items in order: event IDs and `gap:<id>`.
     func order() async throws -> [String] {
         let root = self.root.rawValue
-        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(startedThreadItems, root) }
+        return try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(threadItemsProbe, root) }
     }
 
     /// The number of the thread's gaps.
@@ -356,18 +356,6 @@ private let syncPositionSeed: some StoreStatement<String> = SyncModule.statement
 /// Binds the room ID.
 private let liveGapSequenceProbe: some StoreQuery<String, Int64> = SyncModule.query(
     "SELECT m.live_gap_seq FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-)
-
-/// A thread's items in order.
-/// Binds the root's event ID.
-/// The event ID, or `gap:<id>`.
-private let startedThreadItems: some StoreQuery<String, String> = SyncModule.query(
-    """
-    SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
-    LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
-    WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
-    ORDER BY t.order_key
-    """
 )
 
 /// The number of a thread's gaps.

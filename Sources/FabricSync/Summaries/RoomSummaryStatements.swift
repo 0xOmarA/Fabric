@@ -8,7 +8,6 @@ internal import FabricStore
 enum RoomSummarySQL {
     /// The stored summary row of one room (hot).
     /// Per summarised room.
-    /// Binds the room.
     static let byRoom: some HotQuery<RoomNid, StoredSummaryRow> = SyncModule.hotQuery(
         """
         SELECT room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption, latest_kind,

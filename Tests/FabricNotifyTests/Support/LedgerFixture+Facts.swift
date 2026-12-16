@@ -71,7 +71,6 @@ extension LedgerFixture {
 
 /// Makes a member list partial.
 /// Partial, not yet loaded.
-/// Binds the room.
 private let testFactsWrite: some StoreStatement<RoomNid> = SyncModule.statement(
     "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?1"
 )
@@ -108,8 +107,7 @@ enum TestLookupWrite: SyncStatement {
     }
 }
 
-/// Writes a member's disambiguated display name.
-/// Room, user, name.
+/// Stores the disambiguated display name for a room and user.
 let testDisplayWrite: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
     "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
 )

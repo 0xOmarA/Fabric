@@ -164,7 +164,6 @@ private let presenceOutboxSent: some StoreStatement<Parameters<Int64>> = SyncMod
 )
 
 /// Reads `presence_outbox`.
-/// The one row.
 private let presenceOutboxQuery: some StoreQuery<NoBindings, PresenceOutboxRow> = SyncModule.query(
     "SELECT desired, revision, sent_revision, status FROM presence_outbox WHERE id = 1"
 )

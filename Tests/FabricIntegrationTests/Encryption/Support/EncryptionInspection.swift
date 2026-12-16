@@ -106,7 +106,6 @@ private let validationAge: some StoreStatement<Parameters<Int64, UserNid>> = E2E
 )
 
 /// Corrupts an outbound session's sealed ratchet.
-/// Binds the room.
 private let corruptOutbound: some StoreStatement<RoomNid> = E2EEModule.statement(
     "UPDATE outbound_megolm SET state = zeroblob(64) WHERE room_nid = ?"
 )

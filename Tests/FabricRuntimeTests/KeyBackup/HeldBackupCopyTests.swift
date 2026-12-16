@@ -69,13 +69,13 @@ struct HeldBackupCopyTests {
         let session = try Megolm.newOutbound()
         let copy = try UnitBackup.copy(of: session, createdBy: bob, for: backup.key.publicKey)
         try await backup.applyFetched(copy, session: try MegolmSessionIdText.of(session), room: unit.room, on: unit)
-        let heldBefore = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(heldCopyRows, NoBindings()).first ?? 0 }
+        let heldBefore = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(heldCopyCount, NoBindings()).first ?? 0 }
         let next = try KnownBackupVersion(
             version: try BackupVersion("2"),
             rawAuthData: JSONValue.object(JSONObject(members: [JSONObject.Member(key: "public_key", value: .string(try BackupPrivateKey.generate().publicKey.base64))])).encoded())
 
         _ = try await unit.write { txn throws(StoreFailure) in try BackupStateStore.recordRead(.known(next), trust: .signedByMaster, in: &txn) }
-        let heldAfter = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(heldCopyRows, NoBindings()).first ?? 0 }
+        let heldAfter = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(heldCopyCount, NoBindings()).first ?? 0 }
 
         #expect(heldBefore == 1)
         #expect(heldAfter == 0)
@@ -179,7 +179,3 @@ enum UnitBackupFailure: Error {
     /// No pattern of the sequence failed to decode as an Ed25519 key.
     case noInvalidKey
 }
-
-/// Counts the backup's held copies.
-/// All of them.
-private let heldCopyRows: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")

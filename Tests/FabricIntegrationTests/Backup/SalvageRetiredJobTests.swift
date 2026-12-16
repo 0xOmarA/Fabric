@@ -280,7 +280,6 @@ private struct SalvagedSessionRow: SQLRowDecodable, Sendable {
 }
 
 /// Every inbound session of a store.
-/// All of them.
 private let salvagedSessionsQuery: some StoreQuery<NoBindings, SalvagedSessionRow> = E2EEModule.query(
     "SELECT session_id, provenance_ref, backed_up_gen IS NOT NULL FROM inbound_megolm ORDER BY session_id"
 )

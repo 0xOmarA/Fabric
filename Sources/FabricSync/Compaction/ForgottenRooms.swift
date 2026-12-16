@@ -308,5 +308,4 @@ enum ForgottenStructureDelete: SyncStatement, CaseIterable {
 /// Drops a forgotten room's accepted third-party invitation tokens with the rest of its history (DC 9.9): the only
 /// statement that removes a token.
 /// Every token of the room.
-/// Binds the room.
 private let forgottenTokensDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM accepted_invite_token WHERE room_nid = ?1")

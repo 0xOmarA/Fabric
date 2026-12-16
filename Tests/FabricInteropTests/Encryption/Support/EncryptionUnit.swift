@@ -48,7 +48,7 @@ struct EncryptionUnit: Sendable {
             core: core, facts: facts, clock: clock, context: context, service: EncryptionService(context: context, creator: creator),
             ingest: CryptoIngest(device: core.own, creator: creator, sources: .detached))
         try await unit.markListsFresh([core.own.user] + members)
-        try await unit.core.write { txn throws(StoreFailure) in try txn.execute(unitIntentWipe, NoBindings(), effect: .bookkeeping) }
+        try await unit.core.write { txn throws(StoreFailure) in try txn.execute(clearSetupIntents, NoBindings(), effect: .bookkeeping) }
         return unit
     }
 
@@ -368,9 +368,8 @@ private let unitToDeviceIntents: some StoreQuery<NoBindings, UnitIntentID> = Wor
     "SELECT intent_id FROM intent WHERE kind = 'e2ee.sendToDevice' ORDER BY rowid"
 )
 
-/// Removes every intent the setup queued.
-/// Every row.
-private let unitIntentWipe: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
+/// Removes every intent queued during setup.
+let clearSetupIntents: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
 
 /// One share's device and state.
 struct UnitShareRow: Sendable, SQLRowDecodable {

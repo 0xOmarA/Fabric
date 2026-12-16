@@ -206,7 +206,6 @@ private struct ClearFileRow: Sendable, SQLRowDecodable {
 }
 
 /// The rows a store before version 15 left clear.
-/// All of them.
 private let clearFileQuery: some StoreQuery<NoBindings, ClearFileRow> = E2EEModule.query(
     "SELECT room_nid, inviter_nid, file FROM pending_bundle WHERE file_form = 1"
 )
@@ -237,7 +236,6 @@ private let bundleQuery: some StoreQuery<Parameters<RoomNid, UserNid>, StoredBun
 )
 
 /// The importing bundles, oldest first.
-/// All of them.
 private let importingQuery: some StoreQuery<NoBindings, StoredBundleRow> = E2EEModule.query(
     """
     SELECT b.room_nid, r.room_id, b.inviter_nid, u.user_id, b.file, b.received_at, b.state, b.file_form FROM pending_bundle AS b

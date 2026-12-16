@@ -381,11 +381,6 @@ struct RetiredSessionOwedKeyIntegrationTests {
     }
 }
 
-/// Marks a room's outbound session retiring.
-/// Binds the room.
-/// `retirement` 2 is `SessionRetirement.retiring`.
-private let retireRoomOutbound: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")
-
 /// One row when a retired session is kept.
 /// Binds the session ID.
 private let retiredCount: some StoreQuery<String, String> = E2EEModule.query("SELECT session_id FROM retired_outbound WHERE session_id = ?")

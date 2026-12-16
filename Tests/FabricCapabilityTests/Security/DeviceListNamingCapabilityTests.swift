@@ -138,7 +138,6 @@ private struct TrackedRow: Sendable, SQLRowDecodable {
 }
 
 /// One user's tracked row.
-/// Binds the user.
 private let trackedRowQuery: some StoreQuery<UserNid, TrackedRow> = E2EEModule.query(
     "SELECT dirty_gen, fresh_seq, list_state FROM tracked_user WHERE user_nid = ?1"
 )

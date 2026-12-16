@@ -342,7 +342,6 @@ private enum DirectEntryWrite: SyncStatement {
 }
 
 /// Reads every ignored user.
-/// All rows.
 private let ignoredUserRowsQuery: some StoreQuery<NoBindings, UserNid> = SyncModule.query("SELECT user_nid FROM ignored_user")
 
 /// When the account began to ignore a user.
@@ -352,7 +351,6 @@ private let ignoredUserRowsQuery: some StoreQuery<NoBindings, UserNid> = SyncMod
 private let ignoredSinceQuery: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT since_commit FROM ignored_user WHERE user_nid = ?1")
 
 /// The joined rooms whose member list the store holds only in part.
-/// All of them.
 private let refetchRoomsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
     "SELECT r.room_id FROM room_meta AS rm JOIN room_ref AS r ON r.room_nid = rm.room_nid WHERE rm.own_membership = 1 AND rm.member_coverage = 1"
 )

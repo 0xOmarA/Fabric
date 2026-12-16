@@ -86,7 +86,6 @@ package struct NotificationPreferences: Sendable, Equatable, SQLRowDecodable {
 }
 
 /// Reads the preferences.
-/// The one row.
 private let prefsQuery: some StoreQuery<NoBindings, NotificationPreferences> = NotifyModule.query(
     "SELECT device_delivery, privacy, receipt_visibility FROM notify_prefs WHERE id = 1"
 )

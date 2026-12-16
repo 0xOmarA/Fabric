@@ -208,7 +208,6 @@ private let awaitAgain: some StoreStatement<String> = E2EEModule.statement(
 )
 
 /// Deletes one row.
-/// Binds the event.
 private let undecryptableDelete: some StoreStatement<EventNid> = E2EEModule.statement("DELETE FROM undecryptable WHERE event_nid = ?")
 
 /// The waiting events of one session a copy can change.

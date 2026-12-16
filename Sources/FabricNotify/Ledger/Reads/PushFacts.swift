@@ -237,7 +237,6 @@ struct JoinedHintRow: Sendable, SQLRowDecodable {
 /// Reads a room's joined-count hint.
 /// Reads DC's table.
 /// Runs per evaluated room with a partial member list.
-/// Binds the room.
 private let joinedHintQuery: some HotQuery<RoomNid, JoinedHintRow> = NotifyModule.hotQuery(
     "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
 )

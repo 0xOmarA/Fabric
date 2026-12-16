@@ -138,7 +138,6 @@ struct MainGap: Sendable, Equatable, SQLRowDecodable {
 /// Reads `room_meta`.
 /// Reads DC's table.
 /// Runs per dirty room.
-/// Binds the room.
 private let ledgerRoomMetaQuery: some HotQuery<RoomNid, LedgerRoomMeta> = NotifyModule.hotQuery(
     "SELECT own_membership, membership_epoch FROM room_meta WHERE room_nid = ?1"
 )

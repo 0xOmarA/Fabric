@@ -4,9 +4,7 @@
 /// Use `hotQuery` or `hotStatement` for work whose plan must stay bounded as the store grows (DC 2.2).
 ///
 /// ```swift
-/// enum CountRooms {
-///     static let all: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM room_list_entry")
-/// }
+/// private let roomCount: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM room_list_entry")
 /// ```
 ///
 /// An enum that selects between multiple SQL literals can conform to the protocols directly.

@@ -315,10 +315,6 @@ private struct MergeAdditions: Sendable {
     var running: Int64?
 }
 
-/// Counts every inbound session.
-/// The count.
-private let inboundSessionCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
-
 /// The session IDs of every inbound Megolm session, for the provenance count of a test export.
 /// Every ID.
 private let inboundSessionIds: some StoreQuery<NoBindings, String> = E2EEModule.query("SELECT session_id FROM inbound_megolm")

@@ -56,5 +56,4 @@ private let olderInvitationRow: some StoreStatement<Parameters<RoomNid, String>>
 
 /// The refold's name of a room, as the version-12 upgrade puts it.
 /// The room named.
-/// Binds the room.
 private let olderInvitationRefold: some StoreStatement<RoomNid> = SyncModule.statement("INSERT INTO member_name_refold (room_nid) VALUES (?1)")

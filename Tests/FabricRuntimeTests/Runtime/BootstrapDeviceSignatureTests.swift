@@ -411,7 +411,7 @@ private struct SigningUnit {
     /// The live identity operations (pending, awaiting observation or parked).
     func liveBootstraps() async throws -> Int64 {
         try await read { snapshot throws(StoreFailure) in
-            try snapshot.query(liveOperations, IdentityOperationsKind.id.rawValue).first ?? 0
+            try snapshot.query(liveIntentCountByKind, IdentityOperationsKind.id.rawValue).first ?? 0
         }
     }
 
@@ -481,11 +481,4 @@ private enum PersistedIntentRow: WorkStatement {
 /// Binds the kind identifier.
 private let intentStates: some StoreQuery<String, Int64> = WorkModule.query(
     "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit, intent_id"
-)
-
-/// Counts the live intents of one kind.
-/// Binds the kind identifier.
-/// The SQL (states 1 pending, 2 awaiting observation, 3 parked).
-private let liveOperations: some StoreQuery<String, Int64> = WorkModule.query(
-    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
 )

@@ -100,7 +100,6 @@ enum CoreQueries {
 /// Store lifecycle and ownership information.
 enum StoreMetaSQL {
     /// Reads `store_meta`.
-    /// The one row.
     static let metadata: some StoreQuery<NoBindings, StoreMeta> = CoreModule.query(
         "SELECT store_id, commit_seq, lifecycle FROM store_meta WHERE id = 1"
     )

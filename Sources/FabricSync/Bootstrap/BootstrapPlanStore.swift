@@ -150,7 +150,6 @@ private enum PlanStateWrite: SyncStatement {
 private let planReset: some StoreStatement<NoBindings> = SyncModule.statement("UPDATE bootstrap_plan SET state = 1 WHERE state = 2")
 
 /// Reads `room_meta.bootstrap`.
-/// Binds the room.
 private let roomBootstrapRead: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT bootstrap FROM room_meta WHERE room_nid = ?1")
 
 /// Writes `room_meta.bootstrap`.

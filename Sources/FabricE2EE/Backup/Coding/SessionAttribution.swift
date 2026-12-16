@@ -110,9 +110,7 @@ private let heldSenderQuery: some StoreQuery<String, HeldSender> = E2EEModule.qu
     "SELECT sender_user_nid, claimed_ed25519 FROM inbound_megolm WHERE session_id = ?"
 )
 
-/// The sender of the oldest event waiting for one session.
-/// The first waiting event.
-/// Binds the session.
-private let waitingSenderBySession: some StoreQuery<String, UserNid> = E2EEModule.query(
+/// The sender of the oldest event waiting for this session.
+let waitingSenderBySession: some StoreQuery<String, UserNid> = E2EEModule.query(
     "SELECT sender_nid FROM undecryptable WHERE session_id = ? ORDER BY first_seq LIMIT 1"
 )

@@ -49,7 +49,7 @@ package enum DirectRooms {
             case .joined: try snapshot.query(DirectCandidateQuery.joined, user.rawValue)
             }
         for candidate in candidates {
-            let others = try snapshot.query(presentMembersQuery, Parameters(candidate.room, accountNid))
+            let others = try snapshot.query(otherMembersQuery, Parameters(candidate.room, accountNid))
             if let userNid, others == [userNid] {
                 return .existing(candidate.id)
             }
@@ -163,9 +163,8 @@ private enum DirectCandidateQuery: StoreQuery, SyncStatement {
     }
 }
 
-/// The joined or invited members of a room other than the user.
-/// Binds the room and the user's integer, when interned.
-private let presentMembersQuery: some StoreQuery<Parameters<RoomNid, UserNid?>, UserNid> = SyncModule.query(
+/// Joined or invited members of a room except the local user. Bind the room and the user's ID, if interned.
+let otherMembersQuery: some StoreQuery<Parameters<RoomNid, UserNid?>, UserNid> = SyncModule.query(
     "SELECT user_nid FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2 ORDER BY user_nid"
 )
 

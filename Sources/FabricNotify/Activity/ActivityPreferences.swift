@@ -94,6 +94,7 @@ package struct ActivityRoomPreferences: Sendable, Equatable {
     package let everyThread: Bool
 }
 
+/// Update one Activity source setting without overwriting the other choices.
 private let activitySourceWrite: some StoreStatement<Parameters<String, Int>> = NotifyModule.statement(
     """
     INSERT INTO activity_sources (id, direct, room_posts, reminders, suggestions, count_thread)
@@ -107,6 +108,7 @@ private let activitySourceWrite: some StoreStatement<Parameters<String, Int>> = 
     """
 )
 
+/// Update one of the room's post and thread overrides, preserving the other.
 private let activityRoomPreferenceWrite: some StoreStatement<Parameters<RoomNid, String, Int>> = NotifyModule.statement(
     """
     INSERT INTO activity_room_interest (room_nid, all_posts, every_thread)
@@ -117,6 +119,7 @@ private let activityRoomPreferenceWrite: some StoreStatement<Parameters<RoomNid,
     """
 )
 
+/// Set an explicit follow preference for one thread in a room.
 private let activityFollowWrite: some StoreStatement<Parameters<RoomNid, EventNid, Int>> = NotifyModule.statement(
     """
     INSERT INTO activity_thread_follow (room_nid, root_nid, setting) VALUES (?1, ?2, ?3)
@@ -124,6 +127,7 @@ private let activityFollowWrite: some StoreStatement<Parameters<RoomNid, EventNi
     """
 )
 
+/// Remove the thread override so the room preference applies again.
 private let activityFollowRemoval: some StoreStatement<Parameters<RoomNid, EventNid>> = NotifyModule.statement(
     "DELETE FROM activity_thread_follow WHERE room_nid = ?1 AND root_nid = ?2"
 )

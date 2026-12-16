@@ -64,9 +64,7 @@ private let rekeyRoomsQuery: some StoreQuery<Int64, RoomNid> = SyncModule.query(
 )
 
 /// Whether a room is still named.
-/// Binds the room.
 private let rekeyRoomQuery: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT room_nid FROM room_list_rekey WHERE room_nid = ?")
 
 /// Removes a rewritten room's name.
-/// Binds the room.
 private let rekeyRoomDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_list_rekey WHERE room_nid = ?")

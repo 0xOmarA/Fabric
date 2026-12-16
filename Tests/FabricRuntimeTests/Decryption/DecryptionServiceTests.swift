@@ -323,5 +323,4 @@ struct DecryptionServiceTests {
 }
 
 /// Counts the replay guard's rows.
-/// Every row.
 private let indexUseCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM megolm_index_use")

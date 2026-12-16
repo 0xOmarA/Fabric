@@ -61,7 +61,6 @@ struct CoverageRow: SQLRowDecodable, Sendable, Equatable {
 }
 
 /// Reads one room's coverage row.
-/// Binds the room.
 private let coverageRowQuery: some StoreQuery<RoomNid, CoverageRow> = SearchModule.query(
     "SELECT indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
 )

@@ -61,7 +61,6 @@ struct TrackedUserRow: SQLRowDecodable, Sendable {
 enum TrackedUserSQL {
     /// Reads one user's row.
     /// Runs per to-device sender and per membership change.
-    /// Binds the user.
     static let byUser: some HotQuery<UserNid, TrackedUserRow> = E2EEModule.hotQuery(
         """
         SELECT user_nid, tracking, list_state, dirty_gen, fresh_seq, validated_at, failures, applied_gen

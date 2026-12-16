@@ -669,13 +669,11 @@ struct VocabularyInstance: SQLRowDecodable, Sendable {
 }
 
 /// Every token instance.
-/// All of them.
 private let vocabularyInstances: some StoreQuery<NoBindings, VocabularyInstance> = SearchFileModule.query(
     "SELECT doc, col, term FROM temp.search_vocabulary"
 )
 
 /// An event's `redaction` code (1: not redacted).
-/// Binds the event.
 private let redactionProbe: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT redaction FROM event WHERE event_nid = ?")
 
 /// One use row as a test reads it.

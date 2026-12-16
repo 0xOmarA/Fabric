@@ -7,7 +7,6 @@ internal import FabricStore
 enum LatestEventSQL {
     /// Where an event is placed, with the commit that placed it (hot).
     /// Per changed event.
-    /// Binds the event.
     static let slot: some HotQuery<EventNid, EventSlot> = SyncModule.hotQuery(
         "SELECT sequence_id, order_key, inserted_commit FROM timeline_item WHERE event_nid = ?"
     )

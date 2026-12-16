@@ -111,9 +111,3 @@ private enum OwnMembershipWaitEnded: Error {
     /// The account's commit feed ended (or the wait was cancelled) before the store held this membership.
     case beforeMembership(OwnMembership)
 }
-
-/// The user's own membership code of a room.
-/// Binds the room ID.
-private let ownMembershipProbe: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-)

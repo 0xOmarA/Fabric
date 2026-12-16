@@ -35,7 +35,7 @@ struct UnusableBackupVersionTests {
         _ = try await unit.write { txn throws(StoreFailure) in try kind.record(.read, .version(answer), ReadBackupVersionPayload(), in: &txn) }
         let after = try await unit.read { snapshot throws(StoreFailure) in try BackupStateStore.current(in: snapshot) }
         let reading = try await unit.read { snapshot throws(StoreFailure) in try BackupVersionReading.current(in: snapshot) }
-        let held = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(unusableHeldCopyRows, NoBindings()).first ?? 0 }
+        let held = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(heldCopyCount, NoBindings()).first ?? 0 }
         let own = unit.unit.own
         let asked = try await unit.write { txn throws(StoreFailure) in try FlowContextBuilder.standing(of: own, in: txn).backup }
 
@@ -80,7 +80,3 @@ struct UnusableBackupVersionTests {
             count: 0, etag: "0", version: try BackupVersionID(version))
     }
 }
-
-/// Counts the backup's held copies.
-/// All of them.
-private let unusableHeldCopyRows: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM backup_held_copy")

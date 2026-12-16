@@ -223,7 +223,6 @@ private struct RetirementRow: SQLRowDecodable, Sendable {
 
 /// Reads a room's session.
 /// Runs per encrypted send.
-/// Binds the room.
 private let outboundByRoomQuery: some HotQuery<RoomNid, OutboundRow> = E2EEModule.hotQuery(
     """
     SELECT session_id, state, initial_key, created_at, messages, rotation, retirement, shared_history, row_version
@@ -257,13 +256,10 @@ private let outboundEncryptedUpdate: some StoreStatement<Parameters<SealedBlob, 
 )
 
 /// Marks one room's session retiring.
-/// Binds the room.
 private let retiringUpdate: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")
 
 /// Marks every session retiring.
-/// The update.
 private let retireAllUpdate: some StoreStatement<NoBindings> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2")
 
 /// Removes one room's session.
-/// Binds the room.
 private let outboundDelete: some StoreStatement<RoomNid> = E2EEModule.statement("DELETE FROM outbound_megolm WHERE room_nid = ?")

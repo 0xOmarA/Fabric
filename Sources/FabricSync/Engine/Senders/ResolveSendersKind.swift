@@ -286,7 +286,6 @@ private struct SenderJoinedHint: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-/// Binds the room.
 private let senderJoinedHintQuery: some StoreQuery<RoomNid, SenderJoinedHint> = SyncModule.query(
     "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
 )

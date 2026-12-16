@@ -266,7 +266,6 @@ struct VerificationSendTests {
 }
 
 /// The phase code of each `outgoing` row of kind `verification`, in queue order.
-/// Every row.
 private let verificationPhaseProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query(
     "SELECT phase FROM outgoing WHERE kind = 11 ORDER BY lane_seq"
 )
@@ -278,7 +277,6 @@ private enum OutgoingPhaseCodeProbe {
 }
 
 /// The queued verification sends: each `outgoing` row of kind `verification` with its intent's lane.
-/// Every row.
 private let verificationSendProbe: some StoreQuery<NoBindings, VerificationSendRow> = SyncModule.query(
     "SELECT o.kind, i.lane FROM outgoing AS o JOIN intent AS i ON i.intent_id = o.intent_id WHERE o.kind = 11 ORDER BY o.lane_seq"
 )

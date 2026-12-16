@@ -275,7 +275,6 @@ extension BackupState: SQLRowDecodable {
 }
 
 /// Reads the row.
-/// The one row.
 private let backupStateQuery: some StoreQuery<NoBindings, BackupState> = E2EEModule.query(
     "SELECT version, read_state, auth_data, trust, generation, preference FROM backup_state WHERE id = 1"
 )
@@ -295,7 +294,6 @@ private let stateUpsert: some StoreStatement<
 )
 
 /// Inserts the row of a store that never read a version, unless it exists.
-/// The insert.
 private let initialInsert: some StoreStatement<NoBindings> = E2EEModule.statement(
     """
     INSERT OR IGNORE INTO backup_state (id, version, read_state, auth_data, trust, generation, preference)

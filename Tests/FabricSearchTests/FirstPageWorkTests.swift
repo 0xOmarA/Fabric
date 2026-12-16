@@ -86,5 +86,4 @@ struct FirstPageWorkTests {
 }
 
 /// Counts the index's documents.
-/// Every row.
 private let indexRowCount: some StoreQuery<NoBindings, Int64> = SearchModule.query("SELECT count(*) FROM search_fts_docsize")

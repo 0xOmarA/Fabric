@@ -709,7 +709,6 @@ private let accessActivityCount: some StoreQuery<[UInt8], Int64> = AgentModule.q
 )
 
 /// The count of the account-less rows but the reset row.
-/// The count.
 private let accessActivityAccountlessCount: some StoreQuery<NoBindings, Int64> = AgentModule.query(
     "SELECT count(*) FROM access_activity WHERE account_key IS NULL AND client_key IS NOT NULL"
 )

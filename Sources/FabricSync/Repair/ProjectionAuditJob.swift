@@ -44,7 +44,7 @@ package struct ProjectionAuditJob: DeferredJob {
         guard case .admitted = pacing.admission() else {
             return .drained
         }
-        let cursor = try snapshot.query(auditCursorQuery, Parameters(Self.name.rawValue, Self.cursorItem)).first ?? 0
+        let cursor = try snapshot.query(jobMarkPriority, Parameters(Self.name.rawValue, Self.cursorItem)).first ?? 0
         let following = try snapshot.query(auditRoomQuery, cursor).first
         let first = try snapshot.query(auditRoomQuery, 0).first
         guard let next = following ?? first else {
@@ -166,11 +166,8 @@ package final class IdleAuditPacing: AuditPacing {
     }
 }
 
-/// Reads the audit cursor.
-/// The current cursor.
-/// Job name, item.
-/// The last audited room integer.
-private let auditCursorQuery: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
+/// Reads a job mark's priority by job name and item. The audit stores its cursor here, the detector its streak.
+let jobMarkPriority: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
     "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2"
 )
 

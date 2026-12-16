@@ -69,5 +69,4 @@ private let coreSnapshotProbe: some StoreQuery<NoBindings, CoreSnapshot> = E2EEM
 )
 
 /// Counts intents.
-/// Every row.
 private let coreIntentCount: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM intent")

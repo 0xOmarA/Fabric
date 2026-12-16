@@ -1277,12 +1277,10 @@ struct ScenarioLaunch {
 }
 
 /// The kinds of every intent, oldest first.
-/// Every row.
 let allIntentKindsQuery: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")
 
 /// The states of the intents of one kind.
 /// Every intent row of an account, as a failure message names them: kind, state, step, attempts and last failure.
-/// All rows.
 private let intentRowsReport: some StoreQuery<NoBindings, String> = WorkModule.query(
     "SELECT kind || ' state ' || state || ' step ' || step || ' attempts ' || attempts || ' last ' || ifnull(last_failure, '-') || ' end ' || ifnull(terminal_reason, '-') FROM intent ORDER BY created_commit"
 )

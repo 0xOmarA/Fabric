@@ -113,7 +113,6 @@ private struct AuditWindow {
 }
 
 /// Reads a room's horizon key for the audit.
-/// Binds the room.
 private let auditHorizonQuery: some StoreQuery<RoomNid, [UInt8]> = NotifyModule.query(
     "SELECT horizon_key FROM notify_horizon WHERE room_nid = ?1"
 )

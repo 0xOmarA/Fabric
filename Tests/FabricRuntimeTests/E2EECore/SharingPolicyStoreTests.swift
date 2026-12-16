@@ -84,13 +84,11 @@ private enum ReadOutcome: Sendable, Equatable {
 }
 
 /// Writes a policy code no build defines as the account's choice.
-/// The insert.
 private let unknownAccountPolicyWrite: some StoreStatement<NoBindings> = E2EEModule.statement(
     "INSERT INTO sharing_policy_account (id, policy) VALUES (1, 9)"
 )
 
 /// Writes a policy code no build defines as one room's override.
-/// Binds the room.
 private let unknownRoomPolicyWrite: some StoreStatement<RoomNid> = E2EEModule.statement(
     "INSERT INTO sharing_policy_room (room_nid, policy) VALUES (?, 9)"
 )

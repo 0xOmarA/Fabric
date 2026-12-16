@@ -282,7 +282,6 @@ private let pendingTestRefusal: some StoreStatement<String> = SyncModule.stateme
 
 /// Adds one `ignored_user` row.
 /// Adds the user.
-/// Binds the user.
 private let pendingTestIgnore: some StoreStatement<UserNid> = SyncModule.statement(
     "INSERT OR IGNORE INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"
 )

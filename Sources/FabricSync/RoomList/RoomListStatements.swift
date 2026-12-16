@@ -7,7 +7,6 @@ internal import FabricStore
 enum RoomListSQL {
     /// What the list reads of a room's summary (hot).
     /// Per listed room.
-    /// Binds the room.
     static let summary: some HotQuery<RoomNid, ListSummaryRow> = SyncModule.hotQuery(
         "SELECT tags, bump_commit, bump_ts, successor_nid, sidebar_name_key FROM room_sidebar_names WHERE room_nid = ?"
     )
@@ -26,7 +25,6 @@ enum RoomListSQL {
 
     /// A room's own membership (hot).
     /// Per listed room and per successor.
-    /// Binds the room.
     static let membership: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT own_membership FROM room_meta WHERE room_nid = ?")
 
     /// An invite's inviter and whether the user dismissed this invite (hot).
@@ -43,12 +41,10 @@ enum RoomListSQL {
 
     /// Whether a user is ignored (hot).
     /// Per listed invite.
-    /// Binds the user.
     static let ignoredUser: some HotQuery<UserNid, Int64> = SyncModule.hotQuery("SELECT user_nid FROM ignored_user WHERE user_nid = ?")
 
     /// A room's stored list entry (hot).
     /// Per listed room.
-    /// Binds the room.
     static let storedEntry: some HotQuery<RoomNid, ListEntryRow> = SyncModule.hotQuery(
         "SELECT section, sort_key, sidebar_order FROM room_list_entry WHERE room_nid = ?"
     )
@@ -65,19 +61,16 @@ enum RoomListSQL {
 
     /// Deletes a room's list entry (hot).
     /// Per removed room.
-    /// Binds the room.
     static let deleteEntry: some HotStatement<RoomNid> = SyncModule.hotStatement("DELETE FROM room_list_entry WHERE room_nid = ?")
 
     /// A room's stored user-tag rows, in name order (hot).
     /// Per listed room.
-    /// Binds the room.
     static let userTags: some HotQuery<RoomNid, UserTagRow> = SyncModule.hotQuery(
         "SELECT tag_name, sort_key FROM room_user_tag WHERE room_nid = ? ORDER BY tag_name"
     )
 
     /// Deletes a room's user-tag rows (hot).
     /// Per room whose user tags changed.
-    /// Binds the room.
     static let deleteTags: some HotStatement<RoomNid> = SyncModule.hotStatement("DELETE FROM room_user_tag WHERE room_nid = ?")
 
     /// Writes one user-tag row (hot).

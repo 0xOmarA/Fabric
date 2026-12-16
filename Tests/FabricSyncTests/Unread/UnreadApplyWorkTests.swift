@@ -554,7 +554,6 @@ extension UnreadFixture {
 }
 
 /// The major of the newest key of a room's main sequence.
-/// Binds the room.
 private let workNewestKeyQuery: some StoreQuery<RoomNid, WorkKeyRow> = SyncModule.query(
     """
     SELECT ti.order_key FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id

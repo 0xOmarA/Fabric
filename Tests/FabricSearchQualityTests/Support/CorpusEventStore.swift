@@ -356,7 +356,6 @@ private let corpusEventRedaction: some StoreStatement<Parameters<EventNid, [UInt
 )
 
 /// Marks the account joined in a room.
-/// Binds the room.
 private let corpusRoomMeta: some StoreStatement<RoomNid> = SyncModule.statement(
     """
     INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,

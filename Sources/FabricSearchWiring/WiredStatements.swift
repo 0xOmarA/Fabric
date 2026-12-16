@@ -23,7 +23,6 @@ enum SearchWiringSQL {
 
     /// The documents of the attached search file (`search_record`), read in the same snapshot as the move's rows: what a
     /// search reads now, for the share "Still preparing search" states.
-    /// All of them.
     static let recordCount: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("SELECT count(*) FROM search.search_record")
 }
 

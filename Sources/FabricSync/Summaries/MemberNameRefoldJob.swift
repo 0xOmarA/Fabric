@@ -81,11 +81,9 @@ private let refoldRoomsQuery: some StoreQuery<Int64, RoomNid> = SyncModule.query
 )
 
 /// Whether a room is still named.
-/// Binds the room.
 private let refoldRoomQuery: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT room_nid FROM member_name_refold WHERE room_nid = ?")
 
 /// Removes a refolded room's name.
-/// Binds the room.
 private let refoldRoomDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM member_name_refold WHERE room_nid = ?")
 
 /// Writes one member's look-alike key.

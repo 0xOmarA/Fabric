@@ -160,7 +160,6 @@ extension MainPosition {
 
 /// The stored events of one room, every column the formulas read (ordinary: rebuild and audit only).
 /// The events, by integer.
-/// Binds the room.
 private let roomEventsQuery: some StoreQuery<RoomNid, RelationEvent> = SyncModule.query(
     """
     SELECT e.event_nid, r.event_id, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.redaction,
@@ -172,7 +171,6 @@ private let roomEventsQuery: some StoreQuery<RoomNid, RelationEvent> = SyncModul
 
 /// The stored relation rows of one room (ordinary).
 /// The rows, by relating event.
-/// Binds the room.
 private let roomStoredRelationsQuery: some StoreQuery<RoomNid, RelationRowValue> = SyncModule.query(
     """
     SELECT relating_nid, room_nid, target_nid, rel_type, raw_rel_type, sender_nid, key, key_norm, validity,
@@ -183,7 +181,6 @@ private let roomStoredRelationsQuery: some StoreQuery<RoomNid, RelationRowValue>
 
 /// The stored thread assignments of one room's events (ordinary).
 /// The rows, by event.
-/// Binds the room.
 private let roomStoredAssignmentsQuery: some StoreQuery<RoomNid, StoredAssignment> = SyncModule.query(
     """
     SELECT t.event_nid, t.thread, t.root_nid, t.waits_on
@@ -194,7 +191,6 @@ private let roomStoredAssignmentsQuery: some StoreQuery<RoomNid, StoredAssignmen
 
 /// The stored effective content pointers of one room's events (ordinary).
 /// The rows, by event.
-/// Binds the room.
 private let roomStoredEffectiveQuery: some StoreQuery<RoomNid, EffectiveContentValue> = SyncModule.query(
     """
     SELECT f.event_nid, f.edit_nid, f.pending_edit_txn, f.edit_count, f.content_version
@@ -206,7 +202,6 @@ private let roomStoredEffectiveQuery: some StoreQuery<RoomNid, EffectiveContentV
 /// The stored aggregates of the targets whose home is one room, as their rows record it
 /// (`reaction_aggregate_room`; ordinary).
 /// The rows, by target then key.
-/// Binds the room.
 private let roomStoredAggregatesQuery: some StoreQuery<RoomNid, ReactionAggregateValue> = SyncModule.query(
     """
     SELECT target_nid, key_norm, count, own_relating_nid, own_txn, first_order FROM reaction_aggregate
@@ -227,7 +222,6 @@ enum RoomRelationsSQL {
 
     /// The stored summaries of one room's threads (ordinary).
     /// The rows, by root.
-    /// Binds the room.
     static let summariesByRoom: some StoreQuery<RoomNid, ThreadSummaryValue> = SyncModule.query(
         """
         SELECT root_nid, room_nid, reply_count, server_count, latest_nid, participated, activity_commit

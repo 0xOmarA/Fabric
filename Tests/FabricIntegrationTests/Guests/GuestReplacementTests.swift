@@ -564,7 +564,3 @@ private let heldReadPositionMove: some StoreStatement<Parameters<Int64, [UInt8],
     """
 )
 
-/// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
-/// Every one.
-private let carriedFromKeys: some StoreQuery<NoBindings, String> = SyncModule.query("SELECT account_key FROM carried_from ORDER BY account_key")
-

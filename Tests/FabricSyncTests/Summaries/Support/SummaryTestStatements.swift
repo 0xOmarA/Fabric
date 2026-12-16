@@ -15,12 +15,6 @@ enum TestSummarySQL {
         """
     )
 
-    /// Creates a room's main sequence once; the room's integer doubles as the sequence ID.
-    /// Binds the room.
-    static let mainSequence: some StoreStatement<RoomNid> = SyncModule.statement(
-        "INSERT OR IGNORE INTO timeline_sequence (sequence_id, room_nid, role, membership_epoch, created_commit) VALUES (?1, ?1, 1, 1, 1)"
-    )
-
     /// Inserts an event item of a main sequence, placed by the pending commit.
     /// sequence, key, event.
     static let item: some StoreStatement<Parameters<RoomNid, [UInt8], EventNid>> = SyncModule.statement(

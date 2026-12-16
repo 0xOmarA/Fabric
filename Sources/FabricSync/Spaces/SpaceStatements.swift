@@ -27,7 +27,6 @@ enum SpaceSQL {
     )
 
     /// The joined spaces whose closure holds a room.
-    /// Binds the room.
     static let ancestors: some StoreQuery<RoomNid, RoomNid> = SyncModule.query("SELECT space_nid FROM space_closure WHERE room_nid = ?")
 
     /// The stored closure of one space.
@@ -38,7 +37,6 @@ enum SpaceSQL {
 
     /// A room's kind and own membership as the graph reads them (hot).
     /// Per room the graph touches.
-    /// Binds the room.
     static let room: some HotQuery<RoomNid, SpaceRoomRow> = SyncModule.hotQuery(
         "SELECT s.kind, m.own_membership FROM room_summary AS s JOIN room_meta AS m ON m.room_nid = s.room_nid WHERE s.room_nid = ?"
     )

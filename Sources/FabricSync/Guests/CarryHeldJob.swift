@@ -298,7 +298,6 @@ private struct CarriedDirectRow: Sendable, SQLRowDecodable {
 }
 
 /// A source's held direct chats.
-/// Every row.
 private let carriedDirectQuery: some StoreQuery<NoBindings, CarriedDirectRow> = SyncModule.query(
     """
     SELECT r.room_id, u.user_id FROM direct_held AS d JOIN room_ref AS r ON r.room_nid = d.room_nid

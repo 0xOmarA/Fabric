@@ -114,7 +114,6 @@ enum PosterPassFailure: Error, Equatable {
 }
 
 /// Reads a room's main gaps.
-/// Binds the room.
 private let posterGapsQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
     """
     SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id

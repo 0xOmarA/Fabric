@@ -161,7 +161,6 @@ private struct BackupStateRow: SQLRowDecodable, Sendable {
 }
 
 /// Reads the backup state.
-/// The one row.
 private let backupStateRead: some StoreQuery<NoBindings, BackupStateRow> = E2EEModule.query(
     "SELECT version, read_state, auth_data, generation FROM backup_state WHERE id = 1"
 )

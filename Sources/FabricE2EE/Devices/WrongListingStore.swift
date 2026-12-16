@@ -116,13 +116,11 @@ package enum ListingRefusal: Int64, PersistedCode, CaseIterable, Sendable {
 
 /// A user's rows.
 /// By user, in device order.
-/// Binds the user.
 private let wrongListingQuery: some StoreQuery<UserNid, WrongListing> = E2EEModule.query(
     "SELECT device_id, reason FROM wrong_listing WHERE user_nid = ?1 ORDER BY device_id, reason"
 )
 
 /// Removes a user's rows.
-/// Binds the user.
 private let wrongListingDelete: some StoreStatement<UserNid> = E2EEModule.statement("DELETE FROM wrong_listing WHERE user_nid = ?1")
 
 /// Writes one row.

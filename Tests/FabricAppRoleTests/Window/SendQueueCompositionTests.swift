@@ -647,5 +647,4 @@ enum SettledItem: Sendable, Equatable {
 }
 
 /// How many users the account ignores (`ignored_user`).
-/// The count.
 private let ignoredUsersProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM ignored_user")

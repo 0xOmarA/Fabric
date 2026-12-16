@@ -111,7 +111,7 @@ enum GuestContinuitySteps {
         try await launch.owner().readers.read { snapshot throws(StoreFailure) in
             var held: [RoomId] = []
             for room in rooms {
-                let own = try snapshot.query(guestOwnMembershipQuery, room.rawValue).first
+                let own = try snapshot.query(storedMembershipQuery, room.rawValue).first
                 if own == OwnMembership.joined.rawValue || own == OwnMembership.invited.rawValue {
                     held.append(room)
                 }
@@ -120,10 +120,3 @@ enum GuestContinuitySteps {
         }.value
     }
 }
-
-/// A room's own membership in a store.
-/// `room_meta.own_membership`, by room ID.
-/// Binds the room ID.
-private let guestOwnMembershipQuery: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-)

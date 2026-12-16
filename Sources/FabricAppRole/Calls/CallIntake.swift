@@ -433,7 +433,6 @@ nonisolated private let invitedCallQuery: some StoreQuery<Parameters<RoomNid, St
 )
 
 /// One event as the intake reads it, by its integer.
-/// Binds the event.
 nonisolated private let callEventByIDQuery: some StoreQuery<EventNid, CallCandidateRow> = SyncModule.query(
     "SELECT event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival FROM event WHERE event_nid = ?1"
 )
@@ -464,7 +463,6 @@ nonisolated private struct JoinRuleRow: SQLRowDecodable, Sendable {
 }
 
 /// The room and sender of one event.
-/// Binds the event.
 nonisolated private let callEventEnvelopeQuery: some StoreQuery<EventNid, CallEnvelopeRow> = SyncModule.query(
     "SELECT room_nid, sender_nid FROM event WHERE event_nid = ?1"
 )

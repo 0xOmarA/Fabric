@@ -120,7 +120,6 @@ enum LedgerEventSQL {
     /// Reads one event.
     /// Reads DC's table.
     /// Runs per candidate.
-    /// Binds the event.
     static let eventByNid: some HotQuery<EventNid, StoredEvent> = NotifyModule.hotQuery(
         "SELECT event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival, origin_ts FROM event WHERE event_nid = ?1"
     )
@@ -128,7 +127,6 @@ enum LedgerEventSQL {
     /// Reads an event's thread assignment.
     /// Reads DC's table.
     /// Runs per candidate.
-    /// Binds the event.
     static let thread: some HotQuery<EventNid, EventThreadRow> = NotifyModule.hotQuery(
         "SELECT thread, root_nid FROM event_thread WHERE event_nid = ?1"
     )
@@ -144,7 +142,6 @@ enum LedgerEventSQL {
     /// Reads an event's effective edit.
     /// Reads DC's table.
     /// Runs per presented message.
-    /// Binds the event.
     static let effectiveEdit: some HotQuery<EventNid, EffectiveEditRow> = NotifyModule.hotQuery(
         "SELECT edit_nid FROM event_effective WHERE event_nid = ?1"
     )
@@ -261,7 +258,6 @@ enum StoredRoomName {
 /// Reads a room summary's name.
 /// Reads DC's table.
 /// Runs per presented notification.
-/// Binds the room.
 private let summaryNameQuery: some HotQuery<RoomNid, SummaryNameRow> = NotifyModule.hotQuery(
     "SELECT display_name, directness FROM room_summary WHERE room_nid = ?1"
 )

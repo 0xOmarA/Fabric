@@ -463,7 +463,6 @@ enum TestUnreadSQL {
     )
 
     /// Touches one event row so a mark can be recorded without changing data.
-    /// Binds the event.
     static let touchEvent: some StoreStatement<EventNid> = SyncModule.statement("UPDATE event SET decode = decode WHERE event_nid = ?1")
 }
 

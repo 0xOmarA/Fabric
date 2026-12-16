@@ -149,7 +149,6 @@ struct Owner {
 }
 
 /// Every intent header of any state, in creation order.
-/// All rows.
 private let allIntentsQuery: some StoreQuery<NoBindings, IntentHeader> = WorkModule.query(
     """
     SELECT intent_id, kind, idempotency_key, lane, lane_seq, state, step, payload_version, attempts,
@@ -166,7 +165,6 @@ private let lastFailureQuery: some StoreQuery<[UInt8], String> = WorkModule.quer
 )
 
 /// The number of `imported_command` tombstones.
-/// The count.
 private let tombstoneCountQuery: some StoreQuery<NoBindings, Int64> = WorkModule.query("SELECT count(*) FROM imported_command")
 
 /// Overwrites one counter column of an intent with a value Fabric itself never writes, so tests can show how

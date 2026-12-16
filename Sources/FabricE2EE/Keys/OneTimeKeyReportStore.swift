@@ -88,7 +88,6 @@ private struct ReportRow: SQLRowDecodable, Sendable {
 
 /// Reads the report.
 /// Runs per sync batch.
-/// The one row.
 private let reportQuery: some HotQuery<NoBindings, ReportRow> = E2EEModule.hotQuery(
     "SELECT signed_count, source, observed_seq, confirm_state FROM otk_report WHERE id = 1"
 )

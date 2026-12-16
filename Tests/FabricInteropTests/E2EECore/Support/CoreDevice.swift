@@ -143,7 +143,7 @@ struct CoreDevice: Sendable {
             }
             try PreKeyStore.markPublished(batch: batch, now: ServerInstant(milliseconds: 1_000), in: &txn)
             try OlmAccountStore.setDeviceKeysState(.published, in: &txn)
-            try txn.execute(coreIntentWipe, NoBindings(), effect: .bookkeeping)
+            try txn.execute(clearSetupIntents, NoBindings(), effect: .bookkeeping)
         }
     }
 
@@ -238,7 +238,6 @@ struct CoreIntent: Sendable, SQLRowDecodable {
 }
 
 /// The identity binding login writes, at watermark 0 with a confirmed gate.
-/// The insert.
 let coreBinding: some StoreStatement<NoBindings> = AccountModule.statement(
     """
     INSERT INTO identity_binding
@@ -247,7 +246,3 @@ let coreBinding: some StoreStatement<NoBindings> = AccountModule.statement(
     VALUES (1, zeroblob(16), 1, 'ALICEDEVICE', zeroblob(16), zeroblob(32), 0, NULL, zeroblob(16), 2, NULL, 1)
     """
 )
-
-/// Removes every intent: the upload the account creation queued is published by hand here.
-/// Every row.
-private let coreIntentWipe: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")

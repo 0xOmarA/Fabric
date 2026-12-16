@@ -91,7 +91,7 @@ struct BootstrapSingleRequestTests {
 
         let drained = await Self.drain(job, on: local) {
             try? await SchemaFixture.write(writer) { txn throws(StoreFailure) in
-                try txn.execute(choiceWrite, Parameters(OwnPresence.unavailable), effect: .bookkeeping)
+                try txn.execute(presenceChoiceWrite, Parameters(OwnPresence.unavailable), effect: .bookkeeping)
             }
         }
         let report = try drained.report.get()
@@ -305,7 +305,6 @@ private struct TopicCommit: Sendable, SQLRowDecodable {
 }
 
 /// Every plan row's state, by room ID.
-/// Every row.
 private let planStateRows: some StoreQuery<NoBindings, Int64> = SyncModule.query(
     "SELECT p.state FROM bootstrap_plan AS p JOIN room_ref AS r ON r.room_nid = p.room_nid ORDER BY r.room_id"
 )
@@ -322,10 +321,4 @@ private let planAttemptRows: some StoreQuery<NoBindings, String> = SyncModule.qu
 /// The room ID, when known.
 private let knownRoom: some StoreQuery<String, String> = SyncModule.query(
     "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-)
-
-/// The person's presence choice.
-/// Binds the choice.
-private let choiceWrite: some StoreStatement<Parameters<OwnPresence>> = SyncModule.statement(
-    "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)"
 )

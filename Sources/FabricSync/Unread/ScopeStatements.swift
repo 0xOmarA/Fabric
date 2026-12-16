@@ -79,7 +79,6 @@ enum UnreadScopeSQL {
     /// The thread roots a room's summaries know (`thread_summary`, written by the relations index).
     /// Runs per rebuilt room.
     /// Every root of the room.
-    /// Binds the room.
     static let threadRoots: some HotQuery<RoomNid, EventNid> = SyncModule.hotQuery(
         "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 ORDER BY root_nid"
     )
@@ -107,14 +106,12 @@ enum UnreadScopeSQL {
 
     /// The slot of one event in any sequence.
     /// Runs per marked event.
-    /// Binds the event.
     static let eventSlot: some HotQuery<EventNid, EventSlotRow> = SyncModule.hotQuery(
         "SELECT sequence_id, order_key, inserted_commit FROM timeline_item WHERE event_nid = ?1"
     )
 
     /// The room metadata counts need: own membership and the bootstrap state.
     /// Runs per dirty room.
-    /// Binds the room.
     static let roomMeta: some HotQuery<RoomNid, UnreadRoomMetaRow> = SyncModule.hotQuery(
         "SELECT own_membership, bootstrap FROM room_meta WHERE room_nid = ?1"
     )

@@ -107,7 +107,7 @@ struct WithheldShareRecordIntegrationTests {
     /// Marks `room`'s outbound session retiring, as a rotation trigger does; the next send replaces it.
     static func retire(_ room: RoomId, in store: E2EEStore) async throws {
         try await store.write { txn throws(StoreFailure) in
-            try txn.execute(retireOutbound, try txn.intern(room), effect: .bookkeeping)
+            try txn.execute(retireRoomOutbound, try txn.intern(room), effect: .bookkeeping)
         }
     }
 }
@@ -123,8 +123,3 @@ struct RecordedRefusal: Equatable, Sendable {
     /// From which index the device got the key later, if it did.
     var readableFrom: UInt32? = nil
 }
-
-/// Marks a room's outbound session retiring.
-/// Binds the room.
-/// `retirement` 2 is `SessionRetirement.retiring`.
-private let retireOutbound: some StoreStatement<RoomNid> = E2EEModule.statement("UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?")

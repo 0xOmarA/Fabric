@@ -147,7 +147,7 @@ private final class RepairOwner: Sendable {
             throw RepairOwnerError.notOwned
         }
         return try await runtime.readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(repairIntentQuery, RepairRoomKind.id.rawValue).count
+            try snapshot.query(intentIDsByKind, RepairRoomKind.id.rawValue).count
         }.value
     }
 
@@ -165,8 +165,4 @@ private enum RepairOwnerError: Error {
     /// The process does not own the account.
     case notOwned
 }
-
-/// The intents of one kind in an account store.
-/// Binds the kind.
-private let repairIntentQuery: some StoreQuery<String, [UInt8]> = WorkModule.query("SELECT intent_id FROM intent WHERE kind = ?")
 

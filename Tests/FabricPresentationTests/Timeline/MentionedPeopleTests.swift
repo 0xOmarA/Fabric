@@ -54,7 +54,7 @@ struct MentionedPeopleTests {
         try await store.write { txn throws(StoreFailure) in
             let nid = try txn.intern(Self.room)
             for (user, content) in entries {
-                try txn.execute(mentionedSeenProfileWrite, Parameters(nid, try txn.intern(user), content), effect: .changes([.membership: [.room(Self.room)]]))
+                try txn.execute(writeSeenProfile, Parameters(nid, try txn.intern(user), content), effect: .changes([.membership: [.room(Self.room)]]))
             }
         }
     }
@@ -75,12 +75,3 @@ private enum Hoisted {
         "formatted_body":"<a href=\"https://matrix.to/#/@alice:example.org\">Alice</a>"}
         """#
 }
-
-/// Writes a member event stored for display, as a page's settlement does.
-/// Room, person, content.
-private let mentionedSeenProfileWrite: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
-    """
-    INSERT OR REPLACE INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
-    VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-    """
-)

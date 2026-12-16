@@ -45,7 +45,6 @@ enum DevicePreferenceSQL {
     )
 
     /// Reads of `agent_registration`.
-    /// The one row.
     static let currentStamp: some StoreQuery<NoBindings, StampRow> = DevicePreferenceModule.query(
         "SELECT build_id, app_path FROM agent_registration WHERE singleton = 1"
     )

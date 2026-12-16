@@ -150,7 +150,6 @@ private let rebuildCoverageStatement: some StoreStatement<Int64> = SearchModule.
 )
 
 /// Deletes the pending rows of one room's events.
-/// Binds the room.
 private let roomPendingDelete: some StoreStatement<RoomNid> = SearchModule.statement(
     "DELETE FROM search_pending WHERE event_nid IN (SELECT event_nid FROM event WHERE room_nid = ?)"
 )

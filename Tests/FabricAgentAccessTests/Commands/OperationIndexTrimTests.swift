@@ -63,5 +63,4 @@ private enum FillIndex: AgentStatement {
 }
 
 /// Counts the index's rows.
-/// Every row.
 private let indexRowCount: some StoreQuery<NoBindings, Int64> = AgentModule.query("SELECT COUNT(*) FROM access_operation")

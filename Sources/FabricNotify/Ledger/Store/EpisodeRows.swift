@@ -42,7 +42,6 @@ struct SummaryRow: Sendable, Equatable, SQLRowDecodable {
 enum EpisodeSQL {
     /// Reads a room's summary row.
     /// Runs per summarised decision.
-    /// Binds the room.
     static let roomSummary: some HotQuery<RoomNid, SummaryRow> = NotifyModule.hotQuery(
         "SELECT room_nid, generation, counted, highlights, more, state FROM notify_summary WHERE room_nid = ?1"
     )

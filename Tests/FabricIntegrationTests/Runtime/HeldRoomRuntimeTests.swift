@@ -324,9 +324,3 @@ private struct FreshView: Sendable {
     /// Whether the store knows the room the user left themselves.
     let leftRoomKnown: Bool
 }
-
-/// Whether the store recorded an opening of a room (`room_opened`, DC 16).
-/// Binds the room ID.
-private let roomOpenedProbe: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
-)

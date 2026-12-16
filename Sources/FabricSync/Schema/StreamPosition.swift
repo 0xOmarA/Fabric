@@ -58,7 +58,6 @@ extension StoredStreamPosition {
 
 /// Reads the `sync_position` row (hot: once per sync batch and per acknowledging request).
 /// Runs per sync batch.
-/// The one row.
 private let streamPositionQuery: some HotQuery<NoBindings, StreamPositionRecord> = SyncModule.hotQuery(
     "SELECT stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns FROM sync_position WHERE id = 1"
 )

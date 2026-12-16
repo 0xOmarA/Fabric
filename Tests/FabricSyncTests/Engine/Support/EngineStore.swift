@@ -95,7 +95,6 @@ private let catchUpCounts: some StoreQuery<NoBindings, CatchUpCountRow> = SyncMo
 )
 
 /// Every room's events in order, as `room event` lines.
-/// Every row.
 private let catchUpOrder: some StoreQuery<NoBindings, String> = SyncModule.query(
     """
     SELECT r.room_id || ' ' || er.event_id FROM timeline_item AS ti JOIN timeline_sequence AS ts ON ts.sequence_id = ti.sequence_id
@@ -107,7 +106,6 @@ private let catchUpOrder: some StoreQuery<NoBindings, String> = SyncModule.query
 /// Local membership and tracking state in engine tests.
 enum TestEngineSQL {
     /// EI's tracked users.
-    /// Every row.
     static let trackedCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
 
     /// A room's joined members.

@@ -338,7 +338,7 @@ nonisolated struct RecordedFileSend: Sendable {
                 return .recorded
             }
             let linked = try await readers.read { snapshot throws(StoreFailure) -> Bool in
-                try !snapshot.query(placedTransactionQuery, transaction.rawValue).isEmpty
+                try !snapshot.query(transactionEventQuery, transaction.rawValue).isEmpty
             }.value
             return linked ? .recorded : .notRecorded
         } catch {
@@ -414,7 +414,3 @@ nonisolated enum RecordedFileState: Sendable, Equatable {
     /// The stored state cannot be read now.
     case unreadable
 }
-
-/// The event the store linked to a transaction it reconciled (`event_txn`, DC 3.3).
-/// Binds the transaction ID.
-nonisolated private let placedTransactionQuery: some StoreQuery<String, EventNid> = SyncModule.query("SELECT event_nid FROM event_txn WHERE txn_id = ?1")

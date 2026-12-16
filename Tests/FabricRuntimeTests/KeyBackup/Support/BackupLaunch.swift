@@ -152,7 +152,7 @@ struct BackupLaunch: Sendable {
             return BackupReading(
                 state: try BackupStateStore.current(in: snapshot), decided: row?.state, decidedWork: row?.work ?? .none,
                 keyBackupStored: try snapshot.query(launchAccountData, "m.key_backup").first ?? 0 > 0,
-                versionReads: try snapshot.query(launchIntentCount, ReadBackupVersionKind.id.rawValue).first ?? 0)
+                versionReads: try snapshot.query(liveIntentCountByKind, ReadBackupVersionKind.id.rawValue).first ?? 0)
         }.value
     }
 
@@ -277,11 +277,4 @@ struct BackupAnswers: Sendable, Equatable {
 /// Binds the type.
 private let launchAccountData: some StoreQuery<String, Int64> = SyncModule.query(
     "SELECT count(*) FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?"
-)
-
-/// The live intents of one kind.
-/// Binds the kind.
-/// States 1 to 3 are pending, awaiting observation and parked.
-private let launchIntentCount: some StoreQuery<String, Int64> = WorkModule.query(
-    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2, 3)"
 )

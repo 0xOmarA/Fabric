@@ -428,12 +428,10 @@ package struct SearchFileWriter: Sendable {
 }
 
 /// The number of records, for the sign-out count.
-/// Every record.
 private let recordCountQuery: some StoreQuery<NoBindings, Int64> = SearchFileModule.query("SELECT count(*) FROM search_record")
 
 /// Gives every free page back to the file system (the file is created with `auto_vacuum = INCREMENTAL`, DC 2.8.1), so
 /// the sign-out's clearing leaves no freed page, zeroed or not, inside the file.
-/// All of them.
 let freePagesRelease: some StoreStatement<NoBindings> = SearchFileModule.statement("PRAGMA incremental_vacuum")
 
 /// Integers in `search_meta`: eight big-endian bytes.

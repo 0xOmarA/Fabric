@@ -25,7 +25,6 @@ enum MemberDisplaySQL {
 
     /// Every member of one room as name disambiguation reads it (whole-room rebuild and audit only).
     /// Every member of the room.
-    /// Binds the room.
     static let roomNames: some StoreQuery<RoomNid, MemberNameInput> = SyncModule.query(
         """
         SELECT m.user_nid, u.user_id, m.display_name, m.membership FROM room_member AS m
@@ -57,7 +56,6 @@ enum MemberDisplaySQL {
     )
 
     /// Stored names of one room.
-    /// Binds the room.
     static let rows: some StoreQuery<RoomNid, MemberDisplayRow> = SyncModule.query(
         """
         SELECT d.user_nid, u.user_id, d.name FROM member_display AS d JOIN user_ref AS u ON u.user_nid = d.user_nid
@@ -83,7 +81,6 @@ enum MemberDisplaySQL {
     )
 
     /// Deletes every name of a room before a rebuild writes them again.
-    /// Binds the room.
     static let clear: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM member_display WHERE room_nid = ?")
 }
 

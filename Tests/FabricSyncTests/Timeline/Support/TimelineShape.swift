@@ -208,7 +208,6 @@ struct ShapeRow: SQLRowDecodable, Sendable {
 }
 
 /// Every item of a room's sequences, main first, islands by rowid, items by key.
-/// Binds the room.
 private let shapeQuery: some StoreQuery<RoomNid, ShapeRow> = SyncModule.query(
     """
     SELECT ts.sequence_id, ts.role, ti.kind, er.event_id, ti.gap_id, g.backward_token, g.forward_token, g.cause, ti.boundary
@@ -222,5 +221,4 @@ private let shapeQuery: some StoreQuery<RoomNid, ShapeRow> = SyncModule.query(
 )
 
 /// A room's `live_gap_seq`.
-/// Binds the room.
 private let liveGapSeqQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query("SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1")

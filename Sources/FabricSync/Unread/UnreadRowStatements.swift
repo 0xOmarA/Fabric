@@ -8,7 +8,6 @@ enum UnreadRowSQL {
     /// Reads the rows of one room.
     /// Once per dirty room.
     /// Every row of a room, total first, then main, then threads by root.
-    /// Binds the room.
     static let byRoom: some HotQuery<RoomNid, StoredUnreadRow> = SyncModule.hotQuery(
         """
         SELECT thread, root_nid, unread, notify, highlight, certainty, marked_unread
@@ -49,7 +48,6 @@ enum UnreadRowSQL {
 
     /// Sets the `rulesChanged` flag on a room's rows (DC 4.2 "certainty |= rulesChanged").
     /// Every row of a room.
-    /// Binds the room.
     static let updateRulesChanged: some StoreStatement<RoomNid> = SyncModule.statement(
         "UPDATE room_unread SET certainty = certainty | 8 WHERE room_nid = ?1"
     )

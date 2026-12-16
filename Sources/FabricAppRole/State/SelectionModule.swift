@@ -59,7 +59,6 @@ nonisolated enum SelectionStatement: StoreStatement {
 }
 
 /// Reads of `selection`.
-/// The one row.
 nonisolated let selectionQuery: some StoreQuery<NoBindings, SelectionRow> = SelectionModule.query(
     "SELECT account, room_id FROM selection WHERE id = 1"
 )

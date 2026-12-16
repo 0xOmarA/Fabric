@@ -17,7 +17,6 @@ enum AgentAccessSQL {
     )
 
     /// Reads of `access_client`.
-    /// Every row.
     static let clients: some StoreQuery<NoBindings, AccessClientRow> = AgentAccessModule.query(
         "SELECT client_key, code, host_kind, display_name, icon_path, state, generation FROM access_client ORDER BY client_key"
     )
@@ -36,7 +35,6 @@ enum AgentAccessSQL {
     )
 
     /// Reads of `access_grant`.
-    /// Every row.
     static let grants: some StoreQuery<NoBindings, AccessGrantStoredRow> = AgentAccessModule.query(
         "SELECT client_key, account_key, generation, body FROM access_grant ORDER BY client_key, account_key"
     )

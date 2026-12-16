@@ -103,7 +103,6 @@ private let roomActivityLinesWrittenQuery: some HotQuery<Parameters<RoomNid, Str
 )
 
 /// Every room with a summary.
-/// All of them.
 private let summarisedRoomsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
     "SELECT r.room_id FROM room_summary AS s JOIN room_ref AS r ON r.room_nid = s.room_nid"
 )

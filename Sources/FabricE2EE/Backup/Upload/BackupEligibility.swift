@@ -111,7 +111,6 @@ private let eligibleCountQuery: some StoreQuery<Int64, Int64> = E2EEModule.query
 )
 
 /// Counts every stored session.
-/// The count.
 private let storedCountQuery: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM inbound_megolm")
 
 /// Marks one session uploaded unless its row changed.

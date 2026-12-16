@@ -90,7 +90,6 @@ enum RelationsSQL {
     /// The thread an event holds a slot in (`thread_item_event`; hot).
     /// Runs per redacted event.
     /// The root of the event's thread item.
-    /// Binds the event.
     static let threadRoot: some HotQuery<EventNid, EventNid> = SyncModule.hotQuery("SELECT root_nid FROM thread_item WHERE event_nid = ?")
 
     /// Main-timeline events for which four separate relation reads would all return

@@ -7,7 +7,6 @@ internal import FabricStore
 enum DirectorySQL {
     /// Reads a room's own membership.
     /// Once per room whose directory row is refreshed.
-    /// Binds the room.
     static let ownMembership: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT own_membership FROM room_meta WHERE room_nid = ?")
 
     /// Reads the stored bytes of a valid state event with an empty state key.
@@ -21,12 +20,10 @@ enum DirectorySQL {
     )
 
     /// Reads an invite's or knock's stripped state.
-    /// Binds the room.
     static let strippedInvite: some StoreQuery<RoomNid, [UInt8]> = SyncModule.query("SELECT stripped FROM room_invite WHERE room_nid = ?")
 
     /// Reads the number of joined and invited members of a room.
     /// Once per refreshed room.
-    /// Binds the room.
     static let presentMembers: some HotQuery<RoomNid, Int64> = SyncModule.hotQuery("SELECT present FROM room_member_count WHERE room_nid = ?")
 
     /// Reads whether a room is a DM.

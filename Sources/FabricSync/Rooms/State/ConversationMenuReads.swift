@@ -427,7 +427,6 @@ private let otherJoinedQuery: some StoreQuery<Parameters<RoomNid, String>, Strin
 )
 
 /// The server's summary of a room: `m.heroes` and `m.joined_member_count`, as last sent (`soleOtherJoined`).
-/// Binds the room.
 private let peerHintQuery: some StoreQuery<RoomNid, PeerHint> = SyncModule.query(
     "SELECT heroes, joined_count FROM server_hint WHERE room_nid = ?1"
 )
@@ -445,9 +444,3 @@ private struct PeerHint: Sendable, SQLRowDecodable {
         joined = try row.optionalInt64(1)
     }
 }
-
-/// The rooms the store holds as joined.
-/// Every joined room.
-private let joinedRoomIDsQuery: some StoreQuery<NoBindings, String> = SyncModule.query(
-    "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
-)

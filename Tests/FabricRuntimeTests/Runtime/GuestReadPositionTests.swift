@@ -128,7 +128,6 @@ private let guestOutboxProbe: some StoreQuery<NoBindings, String> = SyncModule.q
 )
 
 /// The outbox rows not sent yet.
-/// The count.
 private let guestUnsentProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query(
     "SELECT COUNT(*) FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
 )

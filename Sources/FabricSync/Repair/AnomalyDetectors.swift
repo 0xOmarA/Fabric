@@ -59,7 +59,7 @@ package enum AnomalyDetectors {
         }
         let local = try txn.query(joinedCountQuery, nid).first ?? 0
         let item = Array(room.rawValue.utf8)
-        let previous = try txn.query(streakQuery, Parameters(memberCountWatch.rawValue, item)).first ?? 0
+        let previous = try txn.query(jobMarkPriority, Parameters(memberCountWatch.rawValue, item)).first ?? 0
         try JobMarks.remove(job: memberCountWatch, item: item, in: &txn)
         guard hint != local else {
             return nil
@@ -91,7 +91,6 @@ private struct JoinedHint: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's joined-count hint.
-/// Binds the room.
 private let joinedHintQuery: some StoreQuery<RoomNid, JoinedHint> = SyncModule.query(
     "SELECT joined_count FROM server_hint WHERE room_nid = ?1"
 )
@@ -101,11 +100,4 @@ private let joinedHintQuery: some StoreQuery<RoomNid, JoinedHint> = SyncModule.q
 /// The `room_member_by_membership` index answers it.
 private let joinedCountQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
     "SELECT COUNT(*) FROM room_member WHERE room_nid = ?1 AND membership = 1"
-)
-
-/// Reads one room's member-count streak.
-/// Job name, item.
-/// A primary-key lookup.
-private let streakQuery: some StoreQuery<Parameters<String, [UInt8]>, Int64> = WorkModule.query(
-    "SELECT priority FROM job_mark WHERE job = ?1 AND item = ?2"
 )

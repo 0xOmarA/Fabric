@@ -203,7 +203,6 @@ struct HeldListRow: Sendable, SQLRowDecodable {
 }
 
 /// Every listed room with its hold.
-/// Every row.
 private let heldListProbe: some StoreQuery<NoBindings, HeldListRow> = SyncModule.query(
     """
     SELECT r.room_id, h.kind FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid

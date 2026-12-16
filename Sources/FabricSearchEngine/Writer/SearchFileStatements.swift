@@ -98,7 +98,6 @@ enum SearchFileSQL {
     )
 
     /// Every `move_conversation` row.
-    /// All of them.
     static let moveRows: some StoreQuery<NoBindings, MoveRow> = SearchFileModule.query(
         "SELECT room_id, below_event, to_move, moved, done FROM move_conversation"
     )

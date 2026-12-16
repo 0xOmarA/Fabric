@@ -20,7 +20,6 @@ enum DirectoryResolverSQL {
 
     /// One room's directory row.
     /// Once per resolved conversation.
-    /// Binds the room.
     static let roomEntry: some HotQuery<RoomNid, RoomDirectoryRowRead> = SearchModule.hotQuery(
         "SELECT rowid, name, alias, members FROM room_directory_word WHERE rowid = ?"
     )

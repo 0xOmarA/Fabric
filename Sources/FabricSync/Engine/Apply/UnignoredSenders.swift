@@ -58,7 +58,6 @@ private let unignoredUserWrite: some StoreStatement<Parameters<UserNid, Int64>> 
 )
 
 /// Deletes one `unignored_user` row.
-/// Binds the user.
 private let unignoredUserForget: some StoreStatement<UserNid> = SyncModule.statement("DELETE FROM unignored_user WHERE user_nid = ?1")
 
 /// The server time before which a user's messages were withheld.

@@ -35,7 +35,6 @@ enum OutgoingSQL {
     /// Reads the rows of one room in queue order (`outgoing_room`).
     /// Per timeline frame of a room with pending items.
     /// One room's items.
-    /// Binds the room.
     static let byRoom: some HotQuery<RoomNid, OutgoingRow> = SyncModule.hotQuery(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
@@ -45,7 +44,6 @@ enum OutgoingSQL {
     )
 
     /// Reads every row; the "not sent" list scans the small table of unreconciled items.
-    /// Every item.
     static let all: some StoreQuery<NoBindings, OutgoingRow> = SyncModule.query(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,

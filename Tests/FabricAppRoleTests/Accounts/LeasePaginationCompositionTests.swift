@@ -156,7 +156,7 @@ private struct EncryptedHistory: Sendable {
     /// The gap before the user's message.
     func gap(in scene: AppScene, account: AccountKey) async throws -> GapID? {
         let room = self.room
-        let gaps = try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(mainGapsOfRoom, room.rawValue) }
+        let gaps = try await scene.read(account) { snapshot throws(StoreFailure) in try snapshot.query(mainTimelineGaps, room.rawValue) }
         return try gaps.first.map { try GapID($0) }
     }
 
@@ -496,17 +496,6 @@ private enum HistorySetupError: Error {
 /// Sets `identity_binding.device_since`, the instant since which this device has received room keys.
 /// Milliseconds.
 private let deviceSinceStatement: some StoreStatement<Int64> = AccountModule.statement("UPDATE identity_binding SET device_since = ? WHERE id = 1")
-
-/// The gap items of a room's main timeline, in timeline order.
-/// Binds the room ID.
-private let mainGapsOfRoom: some StoreQuery<String, Int64> = SyncModule.query(
-    """
-    SELECT i.gap_id FROM timeline_item AS i
-    JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
-    JOIN room_ref AS r ON r.room_nid = s.room_nid
-    WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
-    """
-)
 
 /// Counts the key requests of one Megolm session, in any state (EI 1.22: one row per session).
 /// Every request of the session.

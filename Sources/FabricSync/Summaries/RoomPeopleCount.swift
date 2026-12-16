@@ -18,7 +18,6 @@ package enum RoomPeopleCount {
 }
 
 /// A room's server counts.
-/// Binds the room.
 private let serverPeopleCountQuery: some StoreQuery<RoomNid, ServerPeopleCounts> = SyncModule.query(
     "SELECT joined_count, invited_count FROM server_hint WHERE room_nid = ?1"
 )

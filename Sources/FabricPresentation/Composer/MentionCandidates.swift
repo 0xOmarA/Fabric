@@ -349,7 +349,6 @@ nonisolated let recentSpeakerQuery: some StoreQuery<Parameters<Int64, Int64>, Me
 
 /// Names of joined channels, with an indexed check for alias state. Exclude spaces and direct conversations here.
 /// Runs once per completion keystroke, off the main actor, never per frame.
-/// All of them.
 nonisolated private let joinedRoomQuery: some StoreQuery<NoBindings, JoinedRoomRow> = SyncModule.query(
     """
     SELECT r.room_id, s.display_name, a.event_nid IS NOT NULL

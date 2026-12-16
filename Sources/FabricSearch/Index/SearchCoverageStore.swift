@@ -103,7 +103,6 @@ enum SearchCoverageSQL {
     /// Reads coverage rows.
     /// Once per room a transaction touches.
     /// The row of one room.
-    /// Binds the room.
     static let byRoom: some HotQuery<RoomNid, StoredCoverage> = SearchModule.hotQuery(
         "SELECT room_nid, indexed, pending, undecryptable, unindexable, reaches_start FROM search_coverage WHERE room_nid = ?"
     )
@@ -127,7 +126,6 @@ enum SearchCoverageSQL {
     )
 
     /// Deletes one room's coverage row (rebuild of a room with nothing left).
-    /// Binds the room.
     static let delete: some StoreStatement<RoomNid> = SearchModule.statement("DELETE FROM search_coverage WHERE room_nid = ?")
 }
 

@@ -360,13 +360,11 @@ enum TestRoomSQL {
     )
 
     /// Reads an event's item key.
-    /// Binds the event.
     static let itemKey: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
         "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
     )
 
     /// Reads a room's main gaps.
-    /// Binds the room.
     static let gaps: some StoreQuery<RoomNid, Int64> = SyncModule.query(
         """
         SELECT g.gap_id FROM timeline_gap AS g JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id

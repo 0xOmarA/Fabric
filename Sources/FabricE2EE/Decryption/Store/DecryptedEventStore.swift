@@ -209,7 +209,6 @@ private struct DecryptedRow: SQLRowDecodable, Sendable {
 
 /// Reads one event's decryption.
 /// Read for every rendered encrypted event.
-/// Binds the event.
 private let decryptedByEvent: some HotQuery<EventNid, DecryptedRow> = E2EEModule.hotQuery(
     """
     SELECT room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq
@@ -219,11 +218,9 @@ private let decryptedByEvent: some HotQuery<EventNid, DecryptedRow> = E2EEModule
 
 /// Whether one event has a row.
 /// Read for every encrypted event of a batch.
-/// Binds the event.
 private let decryptedExists: some HotQuery<EventNid, Int64> = E2EEModule.hotQuery("SELECT 1 FROM decrypted_event WHERE event_nid = ?")
 
 /// The session and index of one event.
-/// Binds the event.
 private let decryptedIndexUse: some StoreQuery<EventNid, SessionIndex> = E2EEModule.query(
     "SELECT session_id, message_index FROM decrypted_event WHERE event_nid = ?"
 )
@@ -243,7 +240,6 @@ private let decryptedInsert: some StoreStatement<Parameters<EventNid, RoomNid, S
 )
 
 /// Deletes one event's decryption.
-/// Binds the event.
 private let decryptedDelete: some StoreStatement<EventNid> = E2EEModule.statement("DELETE FROM decrypted_event WHERE event_nid = ?")
 
 /// The recorded senders of one session's rows.

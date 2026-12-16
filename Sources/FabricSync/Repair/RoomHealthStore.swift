@@ -95,7 +95,6 @@ private struct RoomHealthRow: Sendable, SQLRowDecodable {
 }
 
 /// Reads a room's health row.
-/// Binds the room.
 private let healthRowQuery: some StoreQuery<RoomNid, RoomHealthRow> = SyncModule.query(
     "SELECT state, reason, detected_commit, repairs FROM room_health WHERE room_nid = ?1"
 )
@@ -113,5 +112,4 @@ private let roomHealthUpsert: some StoreStatement<Parameters<RoomNid, RoomHealth
 )
 
 /// Deletes a room's health row.
-/// Binds the room.
 private let roomHealthDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM room_health WHERE room_nid = ?1")

@@ -168,5 +168,4 @@ private let outgoingRedactionQuery: some HotQuery<RoomNid, OutgoingRow> = SyncMo
 
 /// The sender of a stored event (point read by `event_nid`).
 /// Per pending redaction in a timeline read.
-/// Binds the event.
 private let redactionTargetSenderQuery: some HotQuery<EventNid, UserNid> = SyncModule.hotQuery("SELECT sender_nid FROM event WHERE event_nid = ?1")

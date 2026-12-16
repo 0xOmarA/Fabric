@@ -102,7 +102,6 @@ enum ReceiptSQL {
 
     /// Reads the own `m.fully_read` marker of a room.
     /// Per marker and per merge.
-    /// Binds the room.
     static let fullyRead: some HotQuery<RoomNid, ReceiptPositionRow> = SyncModule.hotQuery(
         "SELECT event_nid, resolved_key FROM fully_read WHERE room_nid = ?1"
     )

@@ -212,7 +212,7 @@ struct GuestUpgradeWorld: Sendable {
                 }
                 bodies.append(try? contents.content.document().root.decode(String.self, at: "body"))
             }
-            return GuestStoreReading(ownMembership: try snapshot.query(ownMembershipQuery, room.rawValue).first, bodies: bodies)
+            return GuestStoreReading(ownMembership: try snapshot.query(storedMembershipQuery, room.rawValue).first, bodies: bodies)
         }.value
     }
 
@@ -351,9 +351,3 @@ private struct RegistrationTokenAnswer: UIAResponder {
         .registrationToken(token)
     }
 }
-
-/// `room_meta.own_membership` of a room.
-/// Binds the room ID.
-private let ownMembershipQuery: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-)

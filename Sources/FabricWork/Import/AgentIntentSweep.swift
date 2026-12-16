@@ -91,7 +91,6 @@ extension AgentIntentSweep {
 }
 
 /// The command IDs of `agent_command` rows whose intent is live.
-/// Every one.
 private let liveAgentIntentQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
     "SELECT a.command_id FROM agent_command a JOIN intent i ON i.intent_id = a.command_id"
 )

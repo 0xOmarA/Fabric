@@ -381,7 +381,6 @@ private enum RelationsRebuildQuery: StoreQuery, SyncStatement {
 /// The delete the rebuild's first chunk runs before any phase reads a relation row.
 /// Relation rows of the room whose relating event is not stored in the room (`event_relation_room`, then a
 /// primary-key probe of `event` per row).
-/// Binds the room.
 private let relationsRebuildWrite: some StoreStatement<RoomNid> = SyncModule.statement(
     """
     DELETE FROM event_relation WHERE room_nid = ?1

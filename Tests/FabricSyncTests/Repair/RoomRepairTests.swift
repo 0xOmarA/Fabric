@@ -379,5 +379,4 @@ private let roomAccountDataQuery: some StoreQuery<String, String> = SyncModule.q
 )
 
 /// Counts `quarantine_item` rows.
-/// Every row.
 private let quarantineItemCount: some StoreQuery<NoBindings, Int64> = CoreModule.query("SELECT COUNT(*) FROM quarantine_item")

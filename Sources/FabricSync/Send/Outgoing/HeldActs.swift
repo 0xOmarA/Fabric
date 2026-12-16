@@ -224,7 +224,6 @@ extension RoomAdminAction {
 }
 
 /// The held intents of the person's room and setting kinds (`state` 3 parked, `noConnection`), oldest first.
-/// Every one.
 private let heldActQuery: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
     """
     SELECT intent_id FROM intent

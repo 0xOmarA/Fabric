@@ -68,7 +68,6 @@ enum TestTimelineSQL {
     )
 
     /// Writes the joined-plus-invited count of a room.
-    /// Binds the room.
     static let writeCount: some StoreStatement<RoomNid> = SyncModule.statement(
         """
         INSERT INTO room_member_count (room_nid, present)

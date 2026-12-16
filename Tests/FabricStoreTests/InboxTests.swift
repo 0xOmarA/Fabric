@@ -184,7 +184,6 @@ struct InboxTests {
 }
 
 /// Counts inbox rows.
-/// Every row.
 private let inboxCount: some StoreQuery<NoBindings, Int64> = InboxModule.query("SELECT count(*) FROM command")
 
 /// A key source holding a different key than the fixture's.

@@ -590,7 +590,6 @@ private let testReceiptWrite: some StoreStatement<Parameters<RoomNid, UserNid, E
 )
 
 /// Deletes every notification gap work row.
-/// Every row.
 private let testGapWorkDelete: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_gap_work")
 
 /// Deletes PN's rows directly.

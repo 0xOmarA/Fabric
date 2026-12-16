@@ -64,7 +64,6 @@ extension EngineProbes {
 }
 
 /// The listed rooms by sort key.
-/// Every entry.
 private let listOrderProbe: some StoreQuery<NoBindings, String> = SyncModule.query(
     "SELECT r.room_id FROM room_list_entry AS e JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sort_key"
 )

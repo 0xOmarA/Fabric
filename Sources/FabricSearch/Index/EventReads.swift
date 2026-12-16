@@ -121,14 +121,12 @@ enum EventSQL {
 
     /// Reads only the content version of an event, for the fast path that skips unchanged documents.
     /// Once per dirty event.
-    /// Binds the event.
     static let contentVersion: some HotQuery<EventNid, [UInt8]> = SyncModule.hotQuery(
         "SELECT content_version FROM event_effective WHERE event_nid = ?"
     )
 
     /// Reads the top item of a room's main sequence.
     /// Once per room a transaction touches.
-    /// Binds the room.
     static let topItem: some HotQuery<RoomNid, TopItemRow> = SyncModule.hotQuery(
         """
         SELECT ti.kind, ti.boundary FROM timeline_sequence AS s

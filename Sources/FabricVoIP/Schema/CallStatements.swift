@@ -8,7 +8,6 @@ internal import FabricStore
 enum CallSQL {
     /// `call_event` by event.
     /// Runs per dirty event.
-    /// Binds the event.
     static let eventByID: some HotQuery<EventNid, CallEventRow> = VoIPModule.hotQuery(
         """
         SELECT event_nid, room_nid, call_id, kind, sender_nid, party, origin_ts, detail
@@ -27,7 +26,6 @@ enum CallSQL {
     )
 
     /// The `call_event` rows of one room, for the audit.
-    /// Binds the room.
     static let roomEvents: some StoreQuery<RoomNid, CallEventRow> = VoIPModule.query(
         """
         SELECT event_nid, room_nid, call_id, kind, sender_nid, party, origin_ts, detail
@@ -49,7 +47,6 @@ enum CallSQL {
 
     /// Removes the `call_event` row of an event that no longer settles a call (redacted, re-decrypted).
     /// Runs per dirty event.
-    /// Binds the event.
     static let deleteEvent: some HotStatement<EventNid> = VoIPModule.hotStatement("DELETE FROM call_event WHERE event_nid = ?1")
 
     /// One `call` row by room and call ID.
@@ -76,7 +73,6 @@ enum CallSQL {
 
     /// The open (invited or answered) calls of one room, which a membership change can settle.
     /// Runs per membership change.
-    /// Binds the room.
     static let openByRoom: some HotQuery<RoomNid, CallRow> = VoIPModule.hotQuery(
         """
         SELECT room_nid, call_id, direction, caller_nid, caller_party, invite_event_nid, invitee, media, lifetime_ms,
@@ -86,7 +82,6 @@ enum CallSQL {
     )
 
     /// Every `call` row of one room, for rebuilds and the audit.
-    /// Binds the room.
     static let byRoom: some StoreQuery<RoomNid, CallRow> = VoIPModule.query(
         """
         SELECT room_nid, call_id, direction, caller_nid, caller_party, invite_event_nid, invitee, media, lifetime_ms,
@@ -129,7 +124,6 @@ enum CallSQL {
 
     /// One stored event, as the projection decodes it.
     /// Runs per dirty event.
-    /// Binds the event.
     static let storedEvent: some HotQuery<EventNid, StoredEventRow> = SyncModule.hotQuery(
         "SELECT room_nid, sender_nid, type, origin_ts, raw FROM event WHERE event_nid = ?1"
     )

@@ -9,7 +9,6 @@ enum TimelineReadSQL {
     /// Reads a room's main sequence (partial unique index `timeline_sequence_main`).
     /// Runs per merge.
     /// The one main sequence of a room.
-    /// Binds the room.
     static let mainSequence: some HotQuery<RoomNid, SequenceRow> = SyncModule.hotQuery(
         "SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?1 AND role = 1"
     )
@@ -17,7 +16,6 @@ enum TimelineReadSQL {
     /// Reads a gap row.
     /// Runs per gap a merge touches.
     /// One gap by ID.
-    /// Binds the gap.
     static let gapByID: some HotQuery<GapID, GapRecord> = SyncModule.hotQuery(
         """
         SELECT gap_id, sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit
@@ -27,7 +25,6 @@ enum TimelineReadSQL {
 
     /// Reads the timeline columns of `room_meta`.
     /// Runs per merge.
-    /// Binds the room.
     static let roomMeta: some HotQuery<RoomNid, RoomTimelineMeta> = SyncModule.hotQuery(
         "SELECT membership_epoch, live_state, live_epoch FROM room_meta WHERE room_nid = ?1"
     )

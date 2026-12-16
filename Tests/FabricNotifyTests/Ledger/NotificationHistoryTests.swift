@@ -432,5 +432,4 @@ private let testHistoryQuery: some StoreQuery<NoBindings, TestHistoryRow> = Noti
 /// Deletes an event's row, as compaction's purge does before it releases the integer.
 /// Deletes DC's `event` like the ledger's statements that read it.
 /// By integer.
-/// Binds the event.
 private let testEventRowDelete: some StoreStatement<EventNid> = NotifyModule.statement("DELETE FROM event WHERE event_nid = ?1")

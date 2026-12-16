@@ -145,7 +145,6 @@ struct LaggingDepartureSessionTests {
 
 /// Writes a room's outbound session row with placeholder sealed columns, which nothing here opens.
 /// An active session with no message encrypted.
-/// Binds the room.
 private let departureSessionInsert: some StoreStatement<RoomNid> = E2EEModule.statement(
     """
     INSERT INTO outbound_megolm

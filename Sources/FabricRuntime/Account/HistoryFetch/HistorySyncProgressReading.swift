@@ -195,7 +195,6 @@ struct JoinedConversationRow: SQLRowDecodable, Sendable {
 
 /// Every joined conversation (spaces left out) with its latest activity and the origin time of its creation event,
 /// through `room_state`'s primary key.
-/// All of them.
 private let joinedConversationsQuery: some StoreQuery<NoBindings, JoinedConversationRow> = SyncModule.query(
     """
     SELECT m.room_nid, r.room_id, y.bump_ts, ce.origin_ts

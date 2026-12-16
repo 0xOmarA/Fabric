@@ -468,15 +468,15 @@ struct ActivityInboxTests {
         try await owner.sync(art, [canvas, frame], origin: LedgerOrigins.live())
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             let user = try txn.intern(Self.ben)
-            try txn.execute(memberNameWrite, Parameters(try txn.intern(Self.release), user, "Ben"), effect: .changes([.membership: [.room(Self.release)]]))
-            try txn.execute(memberNameWrite, Parameters(try txn.intern(art), user, "Benny"), effect: .changes([.membership: [.room(art)]]))
+            try txn.execute(testDisplayWrite, Parameters(try txn.intern(Self.release), user, "Ben"), effect: .changes([.membership: [.room(Self.release)]]))
+            try txn.execute(testDisplayWrite, Parameters(try txn.intern(art), user, "Benny"), effect: .changes([.membership: [.room(art)]]))
         }
         let filter: ActivitySearchPredicate = { $0.actorLabel == .name(UserText("Benny")) }
 
         let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: filter, in: snapshot) }
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             let user = try txn.intern(Self.ben)
-            try txn.execute(memberNameWrite, Parameters(try txn.intern(art), user, "B."), effect: .changes([.membership: [.room(art)]]))
+            try txn.execute(testDisplayWrite, Parameters(try txn.intern(art), user, "B."), effect: .changes([.membership: [.room(art)]]))
         }
         let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: filter, in: snapshot) }
 
@@ -491,7 +491,7 @@ struct ActivityInboxTests {
         try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             let room = try txn.intern(Self.release)
-            try txn.execute(memberNameWrite, Parameters(room, try txn.intern(Self.ben), "Ben Okafor"), effect: .changes([.membership: [.room(Self.release)]]))
+            try txn.execute(testDisplayWrite, Parameters(room, try txn.intern(Self.ben), "Ben Okafor"), effect: .changes([.membership: [.room(Self.release)]]))
         }
         let zed = "@zed:example.org"
         let me = LedgerFixture.me.rawValue
@@ -520,9 +520,3 @@ struct ActivityInboxTests {
         return ActivityInbox(account: LedgerFixture.account, user: LedgerFixture.me, plaintext: owner.plaintext, vocabulary: words)
     }
 }
-
-/// Gives a member the name the room's rows show for them.
-/// Room, user, name.
-private let memberNameWrite: some StoreStatement<Parameters<RoomNid, UserNid, String>> = SyncModule.statement(
-    "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
-)

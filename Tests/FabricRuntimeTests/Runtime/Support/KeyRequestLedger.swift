@@ -56,5 +56,4 @@ enum SessionKeyRequest: Sendable, Equatable {
 }
 
 /// Counts the ledger's rows.
-/// Every row.
 private let keyRequestRows: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM key_request")

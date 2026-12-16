@@ -26,6 +26,7 @@ package struct ActivityHistoryMigration: DataMigration {
     }
 }
 
+/// Count history records still missing from the Activity feed.
 private let activityHistoryCount: some StoreQuery<NoBindings, Int64> = NotifyModule.query(
     """
     SELECT count(*) FROM notify_history AS h WHERE kind = 1
@@ -33,6 +34,7 @@ private let activityHistoryCount: some StoreQuery<NoBindings, Int64> = NotifyMod
     """
 )
 
+/// Page through unmigrated records after the last processed history ID.
 private let activityHistoryPage: some StoreQuery<Parameters<Int64, Int64>, Int64> = NotifyModule.query(
     """
     SELECT record_id FROM notify_history AS h WHERE record_id > ?1 AND kind = 1

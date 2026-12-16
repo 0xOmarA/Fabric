@@ -61,7 +61,6 @@ enum TimelineWriteSQL {
 
     /// Removes a gap row.
     /// Runs per closed or coalesced gap.
-    /// Binds the gap.
     static let deleteGap: some HotStatement<GapID> = SyncModule.hotStatement("DELETE FROM timeline_gap WHERE gap_id = ?1")
 
     /// Writes a room's live columns.

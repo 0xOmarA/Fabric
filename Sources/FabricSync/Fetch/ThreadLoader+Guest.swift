@@ -179,6 +179,7 @@ enum StoredThreadSpan {
     }
 }
 
+/// Read the room's live state only when the stored thread belongs to that room.
 private let knownThreadQuery: some StoreQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.query(
     """
     SELECT m.live_state FROM thread_summary AS s

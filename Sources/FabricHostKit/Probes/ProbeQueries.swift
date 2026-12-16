@@ -38,7 +38,6 @@ enum ProbeSQL {
     )
 
     /// The ownership row's query.
-    /// The one row.
     static let ownership: some StoreQuery<NoBindings, OwnershipRow> = CoreModule.query(
         "SELECT generation, holder_role, holder_pid FROM ownership WHERE id = 1"
     )
@@ -57,7 +56,6 @@ enum ProbeSQL {
     )
 
     /// The bootstrap plan.
-    /// Every row.
     static let allPlans: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")
 
     /// The main-sequence items holding one event.

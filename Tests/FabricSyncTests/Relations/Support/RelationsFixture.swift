@@ -138,7 +138,7 @@ struct RelationsFixture {
     func place(_ events: [EventId], in room: RoomId, from start: Int64) async throws {
         _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
-            try txn.execute(testSequenceInsert, roomNid, effect: .bookkeeping)
+            try txn.execute(insertMainSequence, roomNid, effect: .bookkeeping)
             for (offset, event) in events.enumerated() {
                 guard case .interned(let reference) = try txn.lookup(event) else {
                     continue
@@ -373,7 +373,6 @@ private let testEventInsert: some StoreStatement<
 
 /// A write that changes no value, to carry a dirty mark.
 /// Touches one event row.
-/// Binds the event.
 private let testTouch: some StoreStatement<EventNid> = SyncModule.statement("UPDATE event SET decode = decode WHERE event_nid = ?")
 
 /// Records an outgoing item whose target is a stored event.
@@ -395,12 +394,6 @@ private let testOutgoingFail: some StoreStatement<String> = SyncModule.statement
 /// Deletes an outgoing item.
 /// Binds the transaction ID.
 private let testOutgoingDelete: some StoreStatement<String> = SyncModule.statement("DELETE FROM outgoing WHERE txn_id = ?")
-
-/// Creates a room's main sequence once; the room's integer doubles as the sequence ID.
-/// Binds the room.
-private let testSequenceInsert: some StoreStatement<RoomNid> = SyncModule.statement(
-    "INSERT OR IGNORE INTO timeline_sequence (sequence_id, room_nid, role, membership_epoch, created_commit) VALUES (?1, ?1, 1, 1, 1)"
-)
 
 /// Inserts an event item of a main sequence.
 /// sequence, key, event.

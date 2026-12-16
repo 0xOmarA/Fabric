@@ -593,14 +593,3 @@ enum WriteStanding: Sendable, Equatable {
 private let commandTombstones: some StoreQuery<[UInt8], Int64> = WorkModule.query(
     "SELECT count(*) FROM imported_command WHERE command_id = ?"
 )
-
-/// The gap IDs of a room's main timeline.
-/// Binds the room ID.
-private let mainTimelineGaps: some StoreQuery<String, Int64> = SyncModule.query(
-    """
-    SELECT i.gap_id FROM timeline_item AS i
-    JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
-    JOIN room_ref AS r ON r.room_nid = s.room_nid
-    WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
-    """
-)

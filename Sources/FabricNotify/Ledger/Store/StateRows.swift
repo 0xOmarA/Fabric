@@ -71,7 +71,6 @@ enum LedgerStateSQL {
 
     /// Reads a room's horizon.
     /// Runs per dirty room.
-    /// Binds the room.
     static let roomHorizon: some HotQuery<RoomNid, HorizonRow> = NotifyModule.hotQuery(
         "SELECT horizon_key, cause, membership_epoch FROM notify_horizon WHERE room_nid = ?1"
     )

@@ -58,7 +58,6 @@ struct TimelineFixture {
 
 /// Inserts a `room_meta` row.
 /// A joined room, sealed, with partial members and summary-type state.
-/// Binds the room.
 private let roomMetaInsert: some StoreStatement<RoomNid> = SyncModule.statement(
     """
     INSERT INTO room_meta (room_nid, own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage,

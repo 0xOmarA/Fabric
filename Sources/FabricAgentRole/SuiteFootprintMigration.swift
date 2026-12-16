@@ -50,7 +50,6 @@ package struct SuiteFootprintMigration: DataMigration {
 }
 
 /// The number of stored events.
-/// The count.
 private let suiteFootprintQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM event")
 
 /// The events after a key, in key order, up to a limit.

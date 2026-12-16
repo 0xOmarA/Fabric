@@ -213,5 +213,4 @@ private struct LastFailureRow: Sendable, SQLRowDecodable {
 }
 
 /// Every echo row, whatever its intent.
-/// All rows.
 private let echoRowsProbe: some StoreQuery<NoBindings, [UInt8]> = SyncModule.query("SELECT intent_id FROM shared_document_pending")

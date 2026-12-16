@@ -223,5 +223,4 @@ private let identityUnitPosition: some StoreStatement<Parameters<String, Int64, 
 )
 
 /// Counts the live pending shared-document edits.
-/// The count.
 private let identityUnitPending: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM shared_document_pending")

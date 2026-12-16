@@ -64,7 +64,7 @@ struct GuestRoomAccessTests {
             let accessEvent = access.flatMap { try? JSONDocument.parse($0).root.value() }
             let leaveSender = memberEvent?.field("content")?.field("membership") == .string("leave") ? memberEvent?.field("sender")?.textValue : nil
             return GuestRoomReading(
-                ownMembership: try snapshot.query(guestMembershipQuery, room.rawValue).first,
+                ownMembership: try snapshot.query(storedMembershipQuery, room.rawValue).first,
                 guestAccess: accessEvent?.field("content")?.field("guest_access")?.textValue, leaveSender: leaveSender,
                 waitingLeaves: try snapshot.query(guestLaneQuery, LaneKey.room(room).encoded).first ?? 0)
         }.value
@@ -90,13 +90,6 @@ private let guestStateQuery: some StoreQuery<Parameters<String, String, String>,
     SELECT e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid JOIN room_ref AS r ON r.room_nid = s.room_nid
     WHERE r.room_id = ?1 AND s.type = ?2 AND s.state_key = ?3
     """
-)
-
-/// A room's own membership in the guest's store.
-/// `room_meta.own_membership`, by room ID.
-/// Binds the room ID.
-private let guestMembershipQuery: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
 )
 
 /// The membership intents waiting on a lane of the guest's store.

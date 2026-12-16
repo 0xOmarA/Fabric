@@ -240,7 +240,6 @@ private let journalHeaderRead: some StoreQuery<[UInt8], JournalHeaderRow> = E2EE
 )
 
 /// Reads every row's public columns.
-/// Every row.
 private let journalAllRead: some StoreQuery<NoBindings, JournalHeaderRow> = E2EEModule.query(
     "SELECT operation_id, kind, step FROM identity_operation ORDER BY operation_id"
 )

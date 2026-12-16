@@ -202,5 +202,4 @@ struct LaunchPathTests {
 }
 
 /// The decryption results the store holds.
-/// Every row.
 private let decryptedEventCount: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM decrypted_event")

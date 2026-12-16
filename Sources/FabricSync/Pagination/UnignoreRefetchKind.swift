@@ -468,7 +468,6 @@ private struct StoredBatchEventRow: SQLRowDecodable {
 
 /// A stored event's columns by its integer.
 /// By integer.
-/// Binds the event.
 private let storedBatchEventQuery: some StoreQuery<EventNid, StoredBatchEventRow> = SyncModule.query(
     "SELECT u.user_id, e.type, e.state_key, e.origin_ts, e.decode, e.raw FROM event AS e JOIN user_ref AS u ON u.user_nid = e.sender_nid WHERE e.event_nid = ?1"
 )

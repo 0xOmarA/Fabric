@@ -240,5 +240,4 @@ private let ringingCallQuery: some StoreQuery<Int64, RingingCallRow> = VoIPModul
 )
 
 /// The keys of the verification alerts the ledger holds.
-/// Every one.
 private let verificationAlertKeysQuery: some StoreQuery<NoBindings, [UInt8]> = NotifyModule.query("SELECT alert_key FROM notify_alert WHERE kind = 1")

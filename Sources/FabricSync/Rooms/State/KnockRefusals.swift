@@ -65,5 +65,4 @@ private let refusedKnockUpsert: some StoreStatement<Parameters<RoomNid, CommitSe
 )
 
 /// Ends a room's refusal.
-/// Binds the room.
 private let refusedKnockDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM refused_knock WHERE room_nid = ?")

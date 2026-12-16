@@ -45,7 +45,6 @@ enum AgentSQL {
     )
 
     /// Reads of `agent_status`.
-    /// The row.
     static let status: some StoreQuery<NoBindings, AgentStatusRow> = AgentModule.query(
         "SELECT build_id, disk_build_id, pid, instance_id, phase, authorization FROM agent_status WHERE id = 1"
     )

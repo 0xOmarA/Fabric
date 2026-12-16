@@ -90,12 +90,6 @@ private let coverageProbe: some StoreQuery<String, String> = SyncModule.query(
     "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
 )
 
-/// A room's own membership code.
-/// Binds the room ID.
-private let ownMembershipProbe: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-)
-
 /// A room's joined members.
 /// Binds the room ID.
 private let joinedMemberProbe: some StoreQuery<String, Int64> = SyncModule.query(
@@ -103,9 +97,7 @@ private let joinedMemberProbe: some StoreQuery<String, Int64> = SyncModule.query
 )
 
 /// EI's tracked users.
-/// Every row.
 private let trackedUsersProbe: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT COUNT(*) FROM tracked_user")
 
 /// The bootstrap plan's states.
-/// Every row.
 private let planStateProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT state FROM bootstrap_plan ORDER BY priority")

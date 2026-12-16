@@ -112,7 +112,6 @@ struct GapCoalescingTests {
 }
 
 /// Deletes every gap-work row (a test's setup of a survivor without work).
-/// Every row.
 private let testWorkDelete: some StoreStatement<NoBindings> = NotifyModule.statement("DELETE FROM notify_gap_work")
 
 /// Sets a work row's priority.

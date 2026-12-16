@@ -35,7 +35,7 @@ package enum GroupConversations {
             return .none
         }
         for candidate in try snapshot.query(groupCandidateQuery, NoBindings()) {
-            let others = try snapshot.query(groupMembersQuery, Parameters(candidate.room, accountNid))
+            let others = try snapshot.query(otherMembersQuery, Parameters(candidate.room, accountNid))
             if Set(others) == wanted, others.count == wanted.count {
                 return .existing(candidate.id)
             }
@@ -55,12 +55,6 @@ private let groupCandidateQuery: some StoreQuery<NoBindings, GroupCandidate> = S
     WHERE m.own_membership = 1 AND s.directness = 1 AND s.kind = 1 AND s.name_source = 3 AND m.member_coverage IS NOT 1
     ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
     """
-)
-
-/// The joined or invited members of a room other than the account.
-/// Binds the room and the account's integer, when interned.
-private let groupMembersQuery: some StoreQuery<Parameters<RoomNid, UserNid?>, UserNid> = SyncModule.query(
-    "SELECT user_nid FROM room_member WHERE room_nid = ?1 AND membership IN (1, 2) AND user_nid IS NOT ?2 ORDER BY user_nid"
 )
 
 /// One candidate room.

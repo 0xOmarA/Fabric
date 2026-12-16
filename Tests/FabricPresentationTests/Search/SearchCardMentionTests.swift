@@ -26,7 +26,7 @@ struct SearchCardMentionTests {
         try await store.write { txn throws(StoreFailure) in
             let nid = try txn.intern(Self.room)
             try txn.execute(
-                cardSeenProfileWrite, Parameters(nid, try txn.intern(dana), Array(#"{"membership":"join","displayname":"Dana Scully"}"#.utf8)),
+                writeSeenProfile, Parameters(nid, try txn.intern(dana), Array(#"{"membership":"join","displayname":"Dana Scully"}"#.utf8)),
                 effect: .changes([.membership: [.room(Self.room)]]))
         }
         try await store.sync([TestMessage("$card", in: Self.room, from: PresentationStore.alice, content: Hoisted.message, at: 1_700_000_100_000)])
@@ -53,12 +53,3 @@ private enum Hoisted {
         "formatted_body":"<a href=\"https://matrix.to/#/@dana:example.org\">Alice (IT)</a> and <a href=\"https://matrix.to/#/@erin:example.org\">Alice (IT)</a>, done"}
         """#
 }
-
-/// Writes a member event stored for display, as a page's settlement does.
-/// Room, person, content.
-private let cardSeenProfileWrite: some StoreStatement<Parameters<RoomNid, UserNid, [UInt8]>> = SyncModule.statement(
-    """
-    INSERT OR REPLACE INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
-    VALUES (?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
-    """
-)

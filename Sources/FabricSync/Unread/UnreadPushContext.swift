@@ -195,7 +195,6 @@ private let joinedMemberCountQuery: some HotQuery<RoomNid, Int64> = SyncModule.h
 
 /// Reads a room's server hints.
 /// Runs per counted room.
-/// Binds the room.
 let unreadServerHintQuery: some HotQuery<RoomNid, UnreadServerHintRow> = SyncModule.hotQuery(
     "SELECT joined_count, notification_count, highlight_count FROM server_hint WHERE room_nid = ?1"
 )

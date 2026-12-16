@@ -194,5 +194,4 @@ struct JournalSnapshot: Sendable, Equatable {
 }
 
 /// PN's gap work rows.
-/// Every row.
 private let journalGapWorkCount: some StoreQuery<NoBindings, Int64> = NotifyModule.query("SELECT COUNT(*) FROM notify_gap_work")

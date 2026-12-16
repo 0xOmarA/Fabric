@@ -812,7 +812,6 @@ struct RoomFormsCompositionTests {
 }
 
 /// The queued `sync.setState` intents, in creation order.
-/// Every one.
 private let setStateIntents: some StoreQuery<NoBindings, [UInt8]> = WorkModule.query(
     "SELECT intent_id FROM intent WHERE kind = 'sync.setState' ORDER BY created_commit"
 )

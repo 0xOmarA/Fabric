@@ -170,7 +170,7 @@ struct SummaryFixture {
     private static func place(_ plan: PlannedRoom, in txn: inout WriteTransaction) throws(StoreFailure) {
         let room = plan.part.room
         let roomNid = try txn.intern(room)
-        try txn.execute(TestSummarySQL.mainSequence, roomNid, effect: .bookkeeping)
+        try txn.execute(insertMainSequence, roomNid, effect: .bookkeeping)
         for (event, major) in zip(plan.part.events, plan.majors) {
             let reference = try txn.intern(event.id, receivedIn: roomNid)
             let sender = try txn.intern(event.sender)

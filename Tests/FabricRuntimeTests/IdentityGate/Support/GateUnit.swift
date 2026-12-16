@@ -42,7 +42,7 @@ struct GateUnit {
         try await CryptoStore.write(writer) { txn throws(StoreFailure) in
             try RawBinding.insert(in: &txn)
             _ = try keys.createAccount(for: own, in: &txn)
-            try txn.execute(gateIntentWipe, NoBindings(), effect: .bookkeeping)
+            try txn.execute(clearSetupIntents, NoBindings(), effect: .bookkeeping)
         }
         return GateUnit(
             fixture: fixture, writer: writer, feed: feed, kinds: kinds, gate: IdentityGate(creator: creator), marker: marker,
@@ -146,10 +146,6 @@ enum MarkerText {
         .present(try JSONObject(json: try JSONDocument.parse(Array(text.utf8)).root))
     }
 }
-
-/// Deletes every intent, so a test starts from the account alone.
-/// The delete.
-private let gateIntentWipe: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent")
 
 /// Counts one kind's intents per state.
 /// Grouped by state.

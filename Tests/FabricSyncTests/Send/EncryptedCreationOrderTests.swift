@@ -290,7 +290,6 @@ struct EncryptedCreationOrderTests {
 }
 
 /// The steps of the room sends, oldest first.
-/// All of them.
 private let roomSendStepsProbe: some StoreQuery<NoBindings, String> = WorkModule.query(
     "SELECT step FROM intent WHERE kind = 'sync.sendRoomEvent' ORDER BY created_commit, rowid"
 )

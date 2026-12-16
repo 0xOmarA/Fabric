@@ -74,7 +74,6 @@ private let heldDirectWrite: some StoreStatement<Parameters<RoomNid, UserNid>> =
 )
 
 /// The inviter of one held room.
-/// Binds the room.
 private let heldDirectQuery: some StoreQuery<RoomNid, UserNid> = SyncModule.query("SELECT inviter_nid FROM direct_held WHERE room_nid = ?")
 
 /// Every held row.
@@ -85,5 +84,4 @@ private let heldDirectRowsQuery: some StoreQuery<NoBindings, HeldDirectChat> = S
 )
 
 /// Deletes one held row.
-/// Binds the room.
 private let heldDirectDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM direct_held WHERE room_nid = ?")

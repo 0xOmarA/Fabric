@@ -261,7 +261,6 @@ private let posterReceiptWrite: some StoreStatement<Parameters<RoomNid, UserNid,
 )
 
 /// Reads an event's item key.
-/// Binds the event.
 private let posterItemKeyQuery: some StoreQuery<EventNid, [UInt8]> = SyncModule.query(
     "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
 )

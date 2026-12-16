@@ -202,5 +202,4 @@ struct CryptoIngestTests {
 private let unitRepairIntentEnd: some StoreStatement<NoBindings> = WorkModule.statement("DELETE FROM intent WHERE kind = 'e2ee.repairChannel'")
 
 /// Ends every repair, as their intents' recording transactions do.
-/// Every row.
 private let unitRepairEnd: some StoreStatement<NoBindings> = E2EEModule.statement("UPDATE olm_repair SET intent_id = NULL")

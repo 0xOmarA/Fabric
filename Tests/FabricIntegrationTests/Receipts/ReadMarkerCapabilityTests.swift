@@ -94,8 +94,8 @@ struct ReadMarkerCapabilityTests {
             let reply = try await bob.sendThreadReply("in the thread", root: root, in: room)
             let main = try await bob.send("after the thread", in: room)
             try await Self.untilStored(surface, "Bob's messages") { snapshot throws(StoreFailure) in
-                let placedMain = try snapshot.query(placedEventProbe, main.rawValue).first ?? 0
-                let placedReply = try snapshot.query(placedEventProbe, reply.rawValue).first ?? 0
+                let placedMain = try snapshot.query(timelineItemCountByEventID, main.rawValue).first ?? 0
+                let placedReply = try snapshot.query(timelineItemCountByEventID, reply.rawValue).first ?? 0
                 return placedMain > 0 && placedReply > 0 ? true : nil
             }
             let commands = [
@@ -144,7 +144,7 @@ struct ReadMarkerCapabilityTests {
             try await otherDevice.join(room)
             let own = try await otherDevice.send("hello", in: room)
             try await Self.untilStored(surface, "the own message") { snapshot throws(StoreFailure) in
-                (try snapshot.query(placedEventProbe, own.rawValue).first ?? 0) > 0 ? true : nil
+                (try snapshot.query(timelineItemCountByEventID, own.rawValue).first ?? 0) > 0 ? true : nil
             }
             let before = await Self.seenByOfNewTimeline(over: surface, room: room, event: own)
 
@@ -198,12 +198,6 @@ enum CapabilityWaitError: Error {
     case stoppedWaiting(String)
 }
 
-/// How many timeline items place an event, by event ID.
-/// Binds the event ID.
-private let placedEventProbe: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
-)
-
 /// The event a room's stored `m.fully_read` names, once it is placed.
 /// Binds the room ID.
 private let resolvedFullyReadProbe: some StoreQuery<String, String> = SyncModule.query(
@@ -239,7 +233,6 @@ private let acknowledgedOutboxProbe: some StoreQuery<String, Int64> = SyncModule
 )
 
 /// How many `sync.publishMarker` intents failed for good.
-/// The count.
 private let failedMarkerIntentsProbe: some StoreQuery<NoBindings, Int64> = WorkModule.query(
     "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state = 5"
 )

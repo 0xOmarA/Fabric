@@ -14,7 +14,6 @@ enum WorkSQL {
     static let deleteWatch: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent_watch WHERE intent_id = ?")
 
     /// Reads every watch.
-    /// All rows.
     static let allWatches: some StoreQuery<NoBindings, WatchRow> = WorkModule.query("SELECT intent_id, scope, kind FROM intent_watch")
 
     /// Reads tombstones.

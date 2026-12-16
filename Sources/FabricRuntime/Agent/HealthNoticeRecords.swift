@@ -142,7 +142,6 @@ private let healthNoticeStatement: some StoreStatement<Parameters<String, Int64,
 )
 
 /// Reads of `health_notice`.
-/// Every row.
 private let healthNoticeQuery: some StoreQuery<NoBindings, HealthNoticeRow> = AgentModule.query(
     "SELECT scope, account_key, problem, shown FROM health_notice ORDER BY identifier"
 )

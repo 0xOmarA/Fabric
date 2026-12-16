@@ -31,7 +31,7 @@ enum ReplyOwner {
         let own = owner.own
         let creator = IntentCreator(kinds: owner.kinds)
         try await owner.write { txn throws(StoreFailure) in
-            guard try txn.query(replyBindingProbe, NoBindings()).isEmpty else {
+            guard try txn.query(bindingProbe, NoBindings()).isEmpty else {
                 return
             }
             try txn.execute(TestEncryptionSQL.insertBinding, NoBindings(), effect: .bookkeeping)
@@ -107,7 +107,3 @@ enum ReplyOwner {
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time), inbox: inbox, staging: staging)
     }
 }
-
-/// Whether the identity binding exists.
-/// Any row.
-private let replyBindingProbe: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")

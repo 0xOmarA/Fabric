@@ -225,7 +225,7 @@ private struct ReadinessUnit {
     /// The bootstrap intents that are live (pending or awaiting observation).
     func liveBootstraps() async throws -> Int64 {
         try await CryptoStore.read(try bound.fixture.readers()) { txn throws(StoreFailure) in
-            try txn.query(liveIntentCount, IdentityOperationsKind.id.rawValue).first ?? 0
+            try txn.query(unparkedIntentCountByKind, IdentityOperationsKind.id.rawValue).first ?? 0
         }
     }
 
@@ -295,10 +295,3 @@ private struct RecordingDriver: BootstrapItemDriver {
 /// Removes a settled intent's row, as the engine's pruning does.
 /// Binds the intent ID.
 private let prunedIntent: some StoreStatement<[UInt8]> = WorkModule.statement("DELETE FROM intent WHERE intent_id = ?")
-
-/// Counts the live intents of one kind.
-/// Pending or awaiting observation.
-/// Binds the kind.
-private let liveIntentCount: some StoreQuery<String, Int64> = WorkModule.query(
-    "SELECT count(*) FROM intent WHERE kind = ? AND state IN (1, 2)"
-)

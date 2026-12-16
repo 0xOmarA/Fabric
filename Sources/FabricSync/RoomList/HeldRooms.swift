@@ -158,7 +158,6 @@ package enum HeldRoomDrop: Sendable, Equatable {
 
 /// A room's hold (hot: per listed left or banned room).
 /// Per listed left or banned room.
-/// Binds the room.
 private let heldRoomRowQuery: some HotQuery<RoomNid, HeldRoom> = SyncModule.hotQuery(
     "SELECT h.kind, u.user_id, h.reason FROM held_room AS h JOIN user_ref AS u ON u.user_nid = h.sender_nid WHERE h.room_nid = ?"
 )
@@ -174,5 +173,4 @@ private let heldRoomUpsert: some StoreStatement<Parameters<RoomNid, HeldKind, Us
 )
 
 /// Deletes a room's hold.
-/// Binds the room.
 private let heldRoomDelete: some StoreStatement<RoomNid> = SyncModule.statement("DELETE FROM held_room WHERE room_nid = ?")

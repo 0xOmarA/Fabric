@@ -177,10 +177,12 @@ package enum ThreadOrder {
     }
 }
 
+/// Read the live gap sequence only for a joined room.
 private let threadHistoryRoom: some StoreQuery<RoomNid, Int64> = SyncModule.query(
     "SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1 AND own_membership = 1"
 )
 
+/// Find the newest gap in this thread's item order.
 private let threadHistoryGap: some StoreQuery<EventNid, Int64> = SyncModule.query(
     """
     SELECT i.gap_id FROM thread_item AS i JOIN thread_gap AS g ON g.gap_id = i.gap_id

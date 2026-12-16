@@ -177,7 +177,6 @@ extension PollFold {
 }
 
 /// Whether the account ignores one user (`ignored_user`, its primary key).
-/// Binds the user.
 private let ignoredMemberQuery: some StoreQuery<UserNid, Int64> = SyncModule.query("SELECT 1 FROM ignored_user WHERE user_nid = ?1")
 
 /// What the poll fold found.

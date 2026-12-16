@@ -89,6 +89,7 @@ package struct ActivitySavedView: Sendable, Equatable {
     private static let column = SealedColumn(module: .notify, table: "activity_view", column: "definition")
 }
 
+/// List saved views in sidebar order, including hidden views and excluding deleted ones.
 private let activitySavedViewRead: some StoreQuery<NoBindings, ActivitySavedViewRow> = NotifyModule.query(
     "SELECT view_id, definition, dense, hidden FROM activity_view WHERE deleted = 0 ORDER BY position, view_id"
 )
@@ -107,6 +108,7 @@ private struct ActivitySavedViewRow: Sendable, SQLRowDecodable {
     }
 }
 
+/// Append a new view or update the definition and display options of an existing view.
 private let activitySavedViewWrite: some StoreStatement<Parameters<String, SealedBlob, Int, Int>> = NotifyModule.statement(
     """
     INSERT INTO activity_view (view_id, position, definition, dense, hidden, deleted)
@@ -116,4 +118,5 @@ private let activitySavedViewWrite: some StoreStatement<Parameters<String, Seale
     """
 )
 
+/// Mark a view deleted while preserving its ID.
 private let activitySavedViewDelete: some StoreStatement<String> = NotifyModule.statement("UPDATE activity_view SET deleted = 1 WHERE view_id = ?1")

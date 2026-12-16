@@ -175,7 +175,6 @@ enum DigestQuery: StoreQuery {
 /// Digests and ledger entries across schema versions.
 enum TestMigrationSQL {
     /// Every digest in event order.
-    /// The rows.
     static let digests: some StoreQuery<NoBindings, DigestRow> = DigestV2Module.query(
         "SELECT event_nid, digest FROM event_digest ORDER BY event_nid"
     )

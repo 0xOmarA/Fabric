@@ -213,5 +213,4 @@ private enum ParityProbeModule: SchemaModule {
 private let parityProbeInsert: some StoreStatement<String> = ParityProbeModule.statement("INSERT INTO parity_row (label) VALUES (?1)")
 
 /// Every label, in insertion order.
-/// All of them.
 private let parityProbeLabels: some StoreQuery<NoBindings, String> = ParityProbeModule.query("SELECT label FROM parity_row ORDER BY id")

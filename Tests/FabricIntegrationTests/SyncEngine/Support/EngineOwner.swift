@@ -259,10 +259,6 @@ final class StopOnceHeld: RequestSender {
     }
 }
 
-/// Whether the identity binding exists.
-/// Any row.
-private let bindingProbe: some StoreQuery<NoBindings, Int64> = AccountModule.query("SELECT id FROM identity_binding")
-
 /// Whether the intents `EngineOwner.settleIntents` runs first await the observation of their effect for a window.
 enum ObservationWait: Sendable {
     /// They send at once.

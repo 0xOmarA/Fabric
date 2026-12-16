@@ -181,12 +181,6 @@ private let ownRowQuery: some StoreQuery<String, OwnRow> = SyncModule.query(
     "SELECT m.own_membership, m.live_state FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
 )
 
-/// Counts the live `sync.verifyOwnMembership` intents.
-/// Every live one.
-private let verificationIntentsQuery: some StoreQuery<NoBindings, Int64> = WorkModule.query(
-    "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)"
-)
-
 /// The commit that placed a message and the commit that last wrote its room's own membership.
 private struct JoinCommits: Sendable, SQLRowDecodable {
     /// `timeline_item.inserted_commit` of the message.

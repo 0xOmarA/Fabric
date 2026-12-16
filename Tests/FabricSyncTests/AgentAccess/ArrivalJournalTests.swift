@@ -237,5 +237,4 @@ final class SettableServerClock: HomeserverClock {
 }
 
 /// The journal's row count inside a write.
-/// Every row.
 private let arrivalCountProbe: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT COUNT(*) FROM access_arrival")

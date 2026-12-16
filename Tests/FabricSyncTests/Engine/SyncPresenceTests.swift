@@ -157,12 +157,6 @@ struct SyncPresenceTests {
     }
 }
 
-/// Writes the user's presence choice as the `sync.setPresence` import leaves it.
-/// Binds the choice.
-private let presenceChoiceWrite: some StoreStatement<Parameters<OwnPresence>> = SyncModule.statement(
-    "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)"
-)
-
 /// A session whose last input was `idle` ago, at every reading.
 private struct FixedIdle: InputIdleSource {
     /// The idle time.

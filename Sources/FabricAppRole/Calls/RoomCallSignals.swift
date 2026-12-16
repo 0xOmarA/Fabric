@@ -238,7 +238,7 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
 
     /// Where the send of `transaction` stands in `snapshot`.
     private static func state(of transaction: TransactionId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SendState {
-        if let linked = try snapshot.query(linkedEventQuery, transaction.rawValue).first,
+        if let linked = try snapshot.query(transactionEventQuery, transaction.rawValue).first,
             case .interned(let event) = try snapshot.identifier(of: linked)
         {
             return .delivered(event)
@@ -312,9 +312,8 @@ nonisolated private let outgoingPhaseQuery: some StoreQuery<String, OutgoingPhas
     "SELECT phase, event_nid, failure FROM outgoing WHERE txn_id = ?1"
 )
 
-/// The event the store linked to a transaction it reconciled.
-/// Binds the transaction ID.
-nonisolated private let linkedEventQuery: some StoreQuery<String, EventNid> = SyncModule.query("SELECT event_nid FROM event_txn WHERE txn_id = ?1")
+/// The event linked to a reconciled transaction ID.
+nonisolated let transactionEventQuery: some StoreQuery<String, EventNid> = SyncModule.query("SELECT event_nid FROM event_txn WHERE txn_id = ?1")
 
 /// A send's phase and its event once sent.
 nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {

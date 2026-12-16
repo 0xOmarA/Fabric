@@ -207,7 +207,6 @@ private struct SwitchState {
 }
 
 /// Every stored checklist row.
-/// All rows.
 private let bootstrapRowsProbe: some StoreQuery<NoBindings, BootstrapRow> = AccountModule.query(
     "SELECT item, state, intent_id FROM device_bootstrap ORDER BY item"
 )

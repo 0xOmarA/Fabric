@@ -32,7 +32,6 @@ enum ArrivalSQL {
 
     /// Whether an event has a row.
     /// Any row of the event.
-    /// Binds the event.
     static let event: some StoreQuery<EventNid, Int64> = SyncModule.query("SELECT 1 FROM access_arrival WHERE event_nid = ?1 LIMIT 1")
 
     /// The epoch row.
@@ -43,7 +42,6 @@ enum ArrivalSQL {
 
     /// An event's pending row.
     /// The row of an event flagged `decryption_pending` with no settle row of the event.
-    /// Binds the event.
     static let pending: some StoreQuery<EventNid, ArrivalPendingRow> = SyncModule.query(
         """
         SELECT seq, type, room_nid, sender_nid, state_key, flags FROM access_arrival AS a

@@ -317,25 +317,8 @@ private struct ThreadRequest: Sendable, Equatable {
     }
 }
 
-/// Every thread gap's rowid, oldest first.
-/// Every gap.
-/// Nothing.
-private let threadGapRows: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT gap_id FROM thread_gap ORDER BY gap_id")
-
 /// A thread gap's tokens.
 /// Binds the gap.
 private let threadGapTokensProbe: some StoreQuery<Int64, ThreadGapTokens> = SyncModule.query(
     "SELECT from_token, to_token FROM thread_gap WHERE gap_id = ?1"
-)
-
-/// A thread's items in order.
-/// Binds the root's event ID.
-/// The event ID, or `gap:<id>`.
-private let threadItemsProbe: some StoreQuery<String, String> = SyncModule.query(
-    """
-    SELECT COALESCE(er.event_id, 'gap:' || t.gap_id) FROM thread_item AS t
-    LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
-    WHERE t.root_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?1)
-    ORDER BY t.order_key
-    """
 )

@@ -220,5 +220,4 @@ private let ownMembershipCodeQuery: some StoreQuery<Parameters<String>, Int64> =
 )
 
 /// How many rooms the room list holds.
-/// Every one.
 private let listedRoomsQuery: some StoreQuery<NoBindings, Int64> = SyncModule.query("SELECT count(*) FROM room_list_entry")

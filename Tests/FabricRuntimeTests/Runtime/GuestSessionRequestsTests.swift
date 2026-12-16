@@ -83,7 +83,7 @@ struct GuestSessionRequestsTests {
             body: ["user_id": .string(session.world.guest.userId.rawValue), "reason": "bye"])
         let requests = session.world.guestRequests(from: start)
         let removedMembership = try await session.launch.owner().readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(sessionMembershipQuery, removed.rawValue).first
+            try snapshot.query(storedMembershipQuery, removed.rawValue).first
         }.value
         await session.end()
         let unlisted = try GuestRequestJudge.unlisted(requests, advertising: SpecVersion(major: 1, minor: 19))
@@ -109,13 +109,6 @@ struct GuestSessionRequestsTests {
         }.value
     }
 }
-
-/// A room's own membership in the guest's store.
-/// `room_meta.own_membership`, by room ID.
-/// Binds the room ID.
-private let sessionMembershipQuery: some StoreQuery<String, Int64> = SyncModule.query(
-    "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
-)
 
 /// A guest owned by a runtime and Bob, with rooms Bob made and the guest joined.
 struct GuestChat: Sendable {

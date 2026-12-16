@@ -891,14 +891,12 @@ private enum HistoryFetchTestFailure: Error {
 }
 
 /// Marks every gap of a room's main sequence as left by eviction (`timeline_gap.cause` 6).
-/// Binds the room.
 private let evictionGapWrite: some StoreStatement<RoomNid> = SyncModule.statement(
     "UPDATE timeline_gap SET cause = 6 WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1)"
 )
 
 /// Marks a room's member list partial, not loaded yet (`member_coverage` 1, `UnknownReason.notYetLoaded`), as a lazily
 /// loaded large room's is after its first sync.
-/// Binds the room.
 private let partialMembersWrite: some StoreStatement<RoomNid> = SyncModule.statement(
     "UPDATE room_meta SET member_coverage = 1, member_partial_reason = 1 WHERE room_nid = ?"
 )

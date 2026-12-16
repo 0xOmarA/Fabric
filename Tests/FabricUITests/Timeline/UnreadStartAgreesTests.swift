@@ -168,7 +168,6 @@ struct StartCase: Sendable, CustomStringConvertible {
 
 /// The main-sequence key of a placed event.
 /// A test's probe.
-/// Binds the event.
 private let eventKeyProbe: some StoreQuery<EventNid, OrderKey> = SyncModule.query(
     "SELECT order_key FROM timeline_item WHERE event_nid = ?1"
 )
