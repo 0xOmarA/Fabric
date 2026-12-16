@@ -10,6 +10,16 @@ import kit
 import matrix
 
 
+ATTACH = "role=AXButton;exact=Attach"
+ADD_PHOTOS = "More/Photos…"
+ADD_FILE = "Upload"
+
+
+def choose_attachment(app: kit.App, item: str) -> None:
+    """Use the menu the + button builds on press, including its More submenu."""
+    app.in_app_built_menu(ATTACH, item, "the composer Add menu")
+
+
 def choose_calendar_day(t: kit.Row, app: kit.App, calendar: str, day: date) -> None:
     """Press a named day through Accessibility, moving to the previous month if needed."""
     label = day.strftime("%A, %B %-d, %Y")

@@ -8,7 +8,7 @@ what the window exposes through Accessibility.
 
 Files are chosen through the suite bundle's file-panel stand-in (`PANEL_SETTING`), never through AppKit's open panel:
 before each choice the row puts exactly the files to choose into the stand-in's folder, and the app answers the Add
-menu's Photos… or Files… with the files in it. A bundle without the stand-in cannot have a file chosen without driving
+menu's More › Photos… or Upload with the files in it. A bundle without the stand-in cannot have a file chosen without driving
 the real open panel, which no row may do: the row then runs what needs no file (sign-in, the Add menu, a message sent
 while the server is stopped) and stops before anything opens a panel.
 """
@@ -37,7 +37,7 @@ import kit
 import nio_peers
 import matrix
 import steps
-from kit import AXDRIVE, Fail, Row, Server, row
+from kit import Fail, Row, Server, row
 
 # The suite-only environment setting of the file-panel stand-in (`FilePanels.folder`, `AppLaunchOptions`): a folder
 # whose files, sorted by name, answer an open request (a save request writes into it). When the bundle's code does not
@@ -418,52 +418,12 @@ def hook_present(bundle: Path) -> bool:
     return False
 
 
-def open_add_menu(t: Row, app: Any, item: Optional[str] = None) -> List[str]:
-    """Presses the composer's Add button and returns the titles of the menu it opens; with `item`, presses that item
-    while the menu is open. AppKit runs the menu inside the press, so the press runs in the background while the
-    menu is read from the app's children; a test copy is never the active app, and its menu closes by itself within
-    about two seconds, so the item is pressed as soon as it shows."""
-    press = subprocess.Popen([str(AXDRIVE), "press", str(app.pid), "role=AXButton;exact=Attach"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-    try:
-        def shown() -> List[str]:
-            return [n["title"] for n in app.tree(4) if n["role"] == "AXMenuItem" and n.get("title")]
-        titles = t.wait("the Add menu", shown, 20, interval=0.05)
-        if item is not None:
-            if item not in titles:
-                raise Fail(f"the Add menu offers {', '.join(titles)}, not {item}")
-            chosen = app.ax("press", f"role=AXMenuItem;exact={item}", check=False)
-            if chosen.returncode != 0:
-                raise Fail(f"pressing {item} in the Add menu: {chosen.stderr.strip()} (the menu closed first?)")
-        else:
-            app.ax("action", "role=AXMenu", "AXCancel", check=False)
-        return titles
-    finally:
-        try:
-            press.wait(30)
-        except subprocess.TimeoutExpired:
-            press.kill()
-
-
-def chooser(t: Row, files: List[Path]) -> Dict[str, str]:
-    """Makes `files` exactly what the next open request answers; returns the launch setting. The runner's
-    `Row.choose_files` where it has it, else the same by hand (the folder `choose` of the row's folder)."""
-    if hasattr(t, "choose_files"):
-        return t.choose_files(*files)
-    folder = t.folder / "choose"
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir()
-    for source in files:
-        shutil.copy2(source, folder / source.name)
-    return {PANEL_SETTING or "": str(folder)}
-
-
 def choose(t: Row, app: Any, item: str, files: List[Path]) -> None:
-    """Makes `files` the next answer, picks `item` (Photos… or Files…) from the Add menu and waits for a chip of each
+    """Makes `files` the next answer, picks `item` (More › Photos… or Upload) from the Add menu and waits for a chip of each
     file in the composer (a group described "<name>, <kind>, <size>"). The previous answer's files are gone from the
     folder by then, so the caller sends what it chose before choosing again."""
-    chooser(t, files)
-    open_add_menu(t, app, item)
+    t.choose_files(*files)
+    steps.choose_attachment(app, item)
     shown = t.wait(f"a chip of each of {', '.join(f.name for f in files)} in the composer after {item}",
                    lambda: (lambda c: c if all(any(d.startswith(f.name + ", ") for d in c) for f in files) else None)(
                        chips(app)), 30)
@@ -555,7 +515,7 @@ def c1(t: Row) -> None:
 def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: UploadProxy) -> None:
     files = make_files(t.folder / "files")
     present = hook_present(t.bundle)
-    app = t.launch(agent=False, extra_env=chooser(t, []) if present else {})
+    app = t.launch(agent=False, extra_env=t.choose_files() if present else {})
     steps.sign_in(t, app, proxy.url, alice)
     room = steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
     nio = NioPeer(t, bob)
@@ -588,12 +548,11 @@ def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: 
 
 
 def add_menu(t: Row, app: Any) -> None:
-    """The composer's Add button opens a menu of Photos… and Files…; the menu is dismissed without choosing, so no
-    panel opens."""
-    titles = open_add_menu(t, app)
-    t.wait("the Add menu to close", lambda: not [n for n in app.tree(4) if n["role"] == "AXMenuItem"], 15)
-    t.check("Photos…" in titles and "Files…" in titles,
-            f"the composer's Add button opens a menu of {', '.join(titles)}; dismissed it without choosing")
+    """Read the context menu without invoking the system chooser on older suite bundles."""
+    items = app.in_app_menu_items(steps.ATTACH, "the composer attachment context menu")
+    titles = [item["title"] for item in items if item.get("enabled") and not item.get("hidden")]
+    t.check("Photos…" in titles and "Upload from your computer" in titles,
+            f"attachment context menu offers {', '.join(titles)}")
 
 
 def try_again_offer(app: Any, body: str) -> Optional[Tuple[str, str]]:
@@ -678,10 +637,10 @@ def text_retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix
 
 def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
           files: Dict[str, Path]) -> None:
-    """Photos… takes the image and the video and Files… the text file and the audio, each pair sent with one Send;
+    """Photos… takes the image and the video and Upload the text file and the audio, each pair sent with one Send;
     each file is its own event with the right message type and details, and the server holds its bytes."""
     events: Dict[str, Dict[str, Any]] = {}
-    for item, pair in (("Photos…", ("image", "video")), ("Files…", ("file", "audio"))):
+    for item, pair in ((steps.ADD_PHOTOS, ("image", "video")), (steps.ADD_FILE, ("file", "audio"))):
         wanted = {files[kind].name for kind in pair}
         choose(t, app, item, [files[kind] for kind in pair])
         send(app)
@@ -771,7 +730,7 @@ def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.U
     source = files["progress.bin"]
     proxy.rate = SLOW
     try:
-        choose(t, app, "Files…", [source])
+        choose(t, app, steps.ADD_FILE, [source])
         send(app)
         first = t.wait(f"the upload pill for {source.name}", lambda: pill(app, source.name), 60)
         seen = [percent(first)]
@@ -804,7 +763,7 @@ def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
     source = files["retry.bin"]
     first_upload = proxy.count()
     proxy.rate = SLOW
-    choose(t, app, "Files…", [source])
+    choose(t, app, steps.ADD_FILE, [source])
     send(app)
     cut_at = LARGE // 4
     t.wait(f"a quarter of {source.name} through the proxy",
@@ -907,7 +866,7 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
     first_upload = proxy.count()
     proxy.rate = SLOW // 2
     try:
-        choose(t, app, "Files…", [source])
+        choose(t, app, steps.ADD_FILE, [source])
         send(app)
         t.wait(f"the upload pill for {source.name}", lambda: pill(app, source.name), 60)
         t.wait(f"{source.name} flowing through the proxy",

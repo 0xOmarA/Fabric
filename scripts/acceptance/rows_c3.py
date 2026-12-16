@@ -767,27 +767,8 @@ MediaSends_pasted = "Pasted Text.txt"  # the name the app gives text it sends as
 
 
 def attach(t: Row, app: kit.App, item: str, name: str) -> None:
-    """Opens the composer's Add menu and picks `item` (Photos… or Files…); the suite's chooser answers with the file
-    the row put there, which must then show as an attachment chip. Add's press returns AXError -25204 while its menu
-    tracks, so that answer is not a failure; the menu's item is pressed by its own path."""
-    app.ax("press", "role=AXButton;exact=Attach", check=False)
-    try:
-        menu_item = t.wait(f"the Add menu's {item} item", lambda: app.find(role="AXMenuItem", exact=item), 20)
-    except Fail:
-        # The menu of the previous attachment can still be closing; the second press opens it again.
-        t.note(f"Add's menu showed no {item} within 20 s; pressed Add once more")
-        app.ax("press", "role=AXButton;exact=Attach", check=False)
-        menu_item = t.wait(f"the Add menu's {item} item (second press)", lambda: app.find(role="AXMenuItem", exact=item), 30)
-    pressed = app.ax("press", f"path={menu_item['path']}", check=False)
-    try:
-        t.wait(f"the attachment chip of “{name}” (an element naming it, or its Remove button)",
-               lambda: app.find(label=name) or app.find(role="AXButton", label="Remove"), 60)
-    except Fail as failure:
-        tree = keep_tree(t, app, f"after-add-{item.rstrip('…').lower()}")
-        menus = [f"{n['role']} {n.get('title') or n.get('description')}" for n in tree
-                 if n["role"] in ("AXMenu", "AXMenuItem", "AXSheet")]
-        raise Fail(f"{failure}; pressing {menu_item['path']} {item} answered “{(pressed.stdout + pressed.stderr).strip()[:120]}” "
-                   f"(exit {pressed.returncode}); the window now holds {menus or 'no menu or sheet'}") from None
+    steps.choose_attachment(app, item)
+    t.wait(f"the attachment chip of “{name}”", lambda: app.find(label=name), 60)
 
 
 def check_sent(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, alice: matrix.User, room: str, body: str,
@@ -931,7 +912,7 @@ def file_kinds(t: Row, folder: Path, tag: str) -> List[tuple]:
     kinds = []
     hdr = folder / f"mac-hdr-{tag}.hdr"
     hdr.write_bytes(radiance_picture())
-    kinds.append((hdr, "Photos…", "a picture in a format Fabric cannot rewrite (Radiance HDR, as camera RAW)"))
+    kinds.append((hdr, steps.ADD_PHOTOS, "a picture in a format Fabric cannot rewrite (Radiance HDR, as camera RAW)"))
     wave = folder / f"kinds-source-{tag}.wav"
     rate = 44100
     wave.write_bytes(b"RIFF" + struct.pack("<I", 36 + 2 * rate) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, 2 * rate, 2, 16)
@@ -940,7 +921,7 @@ def file_kinds(t: Row, folder: Path, tag: str) -> List[tuple]:
     flac = folder / f"mac-flac-{tag}.flac"
     made = subprocess.run(["/usr/bin/afconvert", "-f", "flac", "-d", "flac", str(wave), str(flac)], capture_output=True, timeout=60)
     if made.returncode == 0:
-        kinds.append((flac, "Files…", "a FLAC recording"))
+        kinds.append((flac, steps.ADD_FILE, "a FLAC recording"))
     if FFMPEG is None:
         t.note("not checked: MKV, WebM, AVI, Ogg, an MP3 with ID3 tags and a video with chapters (ffmpeg is not on this Mac)")
         return kinds
@@ -963,7 +944,7 @@ def file_kinds(t: Row, folder: Path, tag: str) -> List[tuple]:
         made = subprocess.run([str(FFMPEG), "-hide_banner", "-loglevel", "error", "-y", *args, "-t", "1", str(out)],
                               capture_output=True, text=True, timeout=120)
         if made.returncode == 0 and out.exists():
-            kinds.append((out, "Files…", what))
+            kinds.append((out, steps.ADD_FILE, what))
         else:
             t.note(f"not checked: {what} (ffmpeg answered {made.returncode}: {made.stderr.strip()[-120:]})")
     return kinds
@@ -1168,19 +1149,19 @@ def c3(t: Row) -> None:
     sent_keys = [check_sent(t, app, nio, bob, alice, room, MediaSends_pasted, long_text.encode(), "file", problems)]
 
     # Mac -> nio: pictures carrying a planted location (a PNG with an eXIf chunk, a JPEG with an APP1 Exif block, as a
-    # phone writes one) through Add › Photos…, the same JPEG and a text file through Add › Files…, each answered by the
+    # phone writes one) through Add › Photos…, the same JPEG and a text file through Add › Upload, each answered by the
     # suite's chooser (FABRIC_SUITE_CHOOSE) instead of a panel.
-    # A picture chosen through Photos… or Files… goes out as a picture with its location removed (the lead's ruling,
-    # 2026-11-13): Files… is judged as a picture. The original bytes, location and all, may leave only by an explicit
+    # A picture chosen through More › Photos… or Upload goes out as a picture with its location removed (the lead's ruling,
+    # 2026-11-13): Upload is judged as a picture. The original bytes, location and all, may leave only by an explicit
     # Send as File choice on the attachment, which exists today only for long pasted text.
-    sends = [(my_picture, "Photos…", "picture"), (my_photo, "Photos…", "picture")]
-    sends += [(my_heic, "Photos…", "picture")] if heic_problem is None else []
-    sends += [(my_photo_as_file, "Files…", "picture"), (my_file, "Files…", "file")]
+    sends = [(my_picture, steps.ADD_PHOTOS, "picture"), (my_photo, steps.ADD_PHOTOS, "picture")]
+    sends += [(my_heic, steps.ADD_PHOTOS, "picture")] if heic_problem is None else []
+    sends += [(my_photo_as_file, steps.ADD_FILE, "picture"), (my_file, steps.ADD_FILE, "file")]
     # A video and a voice memo with a planted location (the lead, 2026-11-13): each goes out without it, or not at all.
-    sends += [(my_video, "Files…", "video")] + ([(my_memo, "Files…", "recording")] if memo_problem is None else [])
+    sends += [(my_video, steps.ADD_FILE, "video")] + ([(my_memo, steps.ADD_FILE, "recording")] if memo_problem is None else [])
     # A video whose subtitle track names the position (as drones write it): the check cannot read a subtitle track, so
     # the app refuses it and says why; nothing reaches nio (the lead, 2026-11-13).
-    sends += [(my_subtitled, "Files…", "refused video")]
+    sends += [(my_subtitled, steps.ADD_FILE, "refused video")]
     refused: List[str] = []
     for path, item, expect in sends:
         t.choose_files(path)

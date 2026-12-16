@@ -99,13 +99,7 @@ extension CapabilityApp {
 
     // MARK: Media
 
-    /// Chooses `files` from the composer's Add menu (Photos… when `photos`, else Files…), the system's open panel
-    /// answering with them, and settles until the composer shows their chips.
-    ///
-    /// The open panel is asked with the composer's `visual` flag, which decides what it lets the user pick: photos and
-    /// videos only for Photos…, any file for Files…. Every flag the chooser was asked with is recorded, and the attach
-    /// fails unless the composer asked once with `photos`' own flag, so a Photos… that offers every file type or a
-    /// Files… that offers only pictures cannot pass.
+    /// Check the picker filter as well as delivery. A photo chosen as a file must still lose location metadata.
     func attach(_ files: [URL], photos: Bool) async throws {
         let window = try window
         guard let composer = window.pane.composer else {
@@ -117,14 +111,21 @@ extension CapabilityApp {
             asked.visual.append(visual)
             chosen(files)
         }
-        let menu = surface.addMenu()
-        let title = photos ? "Photos…" : "Files…"
+        let add = surface.attachmentMenu()
+        let menu: NSMenu
+        if photos {
+            guard let more = add.item(withTitle: "More")?.submenu else { throw CapabilityFailure.noForm("More") }
+            menu = more
+        } else {
+            menu = add
+        }
+        let title = photos ? "Photos…" : "Upload"
         guard let item = menu.items.firstIndex(where: { $0.title == title }) else {
             throw CapabilityFailure.noForm("the Add menu's \(title) (\(menu.items.map(\.title)))")
         }
         await act { menu.performActionForItem(at: item) }
         guard asked.visual == [photos] else {
-            throw CapabilityFailure.chooser(photos ? "Photos…" : "Files…", asked: asked.visual)
+            throw CapabilityFailure.chooser(title, asked: asked.visual)
         }
         try await settle("the attachment chips") { composer.attachments.count == files.count }
     }

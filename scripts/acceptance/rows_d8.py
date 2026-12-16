@@ -532,27 +532,6 @@ def accept(t: Row, app: kit.App, name: str) -> None:
     app.press("role=AXButton;exact=Accept")
 
 
-def open_add_menu(t: Row, app: kit.App, item: str) -> None:
-    """Presses the composer's Add button and, while its menu shows, the item `item` (copied from rows_c1.py: AppKit
-    runs the menu inside the press, so the press runs in the background; a test copy is never the active app and its
-    menu closes by itself within about two seconds, so the item is pressed as soon as it shows)."""
-    press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), "role=AXButton;exact=Attach"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-    try:
-        titles = t.wait("the Add menu", lambda: [n["title"] for n in app.tree(4) if n["role"] == "AXMenuItem"
-                                                 and n.get("title")], 20, interval=0.05)
-        if item not in titles:
-            raise Fail(f"the Add menu offers {', '.join(titles)}, not {item}")
-        chosen = app.ax("press", f"role=AXMenuItem;exact={item}", check=False)
-        if chosen.returncode != 0:
-            raise Fail(f"pressing {item} in the Add menu: {chosen.stderr.strip()} (the menu closed first?)")
-    finally:
-        try:
-            press.wait(30)
-        except subprocess.TimeoutExpired:
-            press.kill()
-
-
 def chip(app: kit.App, name: str) -> Optional[Dict[str, Any]]:
     """The composer's attachment chip of `name`: a group labelled "<name>, <kind>, <size>"."""
     return next((n for n in app.tree() if n["role"] == "AXGroup" and n.get("description", "").startswith(name + ",")),
@@ -560,10 +539,10 @@ def chip(app: kit.App, name: str) -> Optional[Dict[str, Any]]:
 
 
 def attach(t: Row, app: kit.App, item: str, path: Path) -> str:
-    """Makes `path` the chooser stand-in's next answer (`FABRIC_SUITE_CHOOSE`, no system panel), picks `item` (Files… or
+    """Makes `path` the chooser stand-in's next answer (`FABRIC_SUITE_CHOOSE`, no system panel), picks `item` (Upload or
     Photos…) from the composer's Add menu, waits for its chip and sends."""
     t.choose_files(path)
-    open_add_menu(t, app, item)
+    steps.choose_attachment(app, item)
     shown = t.wait(f"the chip of {path.name} in the composer", lambda: chip(app, path.name), 30)
     app.press("role=AXButton;exact=Send")
     return f"Add › {item} answered by the chooser stand-in with {path.name} (chip “{shown['description']}”), Send"
@@ -858,9 +837,9 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
                    f"query and no byte of the file; served: {'; '.join(served)}; nio's attachment cipher gives the " \
                    f"file back"
         return body
-    parts.run("attachment (Files…)", attachment_case("Files…", attachment, marker.encode()))
+    parts.run("attachment (Upload)", attachment_case(steps.ADD_FILE, attachment, marker.encode()))
     picture = png(attachment.parent / f"holiday-photo-{tag()}.png")
-    parts.run("attachment (Photos…)", attachment_case("Photos…", picture, picture.read_bytes()[64:96]))
+    parts.run("attachment (Photos…)", attachment_case(steps.ADD_PHOTOS, picture, picture.read_bytes()[64:96]))
 
     def new_member() -> str:
         carol_peer = host.open(carol, device_name="carol's laptop")

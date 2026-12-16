@@ -122,7 +122,7 @@ struct StickerCapabilityTests {
             let inEncrypted = surface.addMenu().items.map(\.title)
 
             #expect(!inRefused.contains("Stickers"))
-            #expect(inRefused.contains("Files…"))
+            #expect(inRefused.contains("Upload from your computer"))
             #expect(inEncrypted.contains("Stickers"))
         }
     }

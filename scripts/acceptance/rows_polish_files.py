@@ -4,6 +4,7 @@ import time
 
 import backends
 import kit
+import steps
 import rows_c2 as media
 from rows_activity_inbox import capture
 from rows_polish_media import media_room, share
@@ -107,14 +108,13 @@ def cancelling_panels(t):
             capture(app, subject+"-restored")
             if trial == 1: launch(False)
 
-    add = "role=AXButton;exact=Attach"
     def add_file(first):
         if first:
-            app.in_app_menu(add, "Files…", "the composer Add menu")
+            steps.choose_attachment(app, steps.ADD_FILE)
             return
-        app.ax("watch-menu", "Files…", "attachment-menu", backend=backends.IN_APP)
+        app.ax("watch-menu", steps.ADD_FILE, "attachment-menu", backend=backends.IN_APP)
         keys(app, "role=AXWindow", "space")
-    panel_cycle("role=AXWindow", "attachment", add_file, add, after=("Attach",))
+    panel_cycle("role=AXWindow", "attachment", add_file, steps.ATTACH, after=("Attach",))
     files(app, t, image_name)
     app.press("role=AXButton;label="+image_name)
     parts = t.wait("the picture viewer", lambda: media.viewer_parts(app,image_name), 15)
