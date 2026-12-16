@@ -15,18 +15,15 @@ struct OpenAPISchemaTests {
         let examples = try SpecFixtures.examples().filter { example in
             example.kind == "request" || (example.status.map { (200..<300).contains($0) } ?? false)
         }
-        let reencoded = try examples.compactMap { example -> OpenAPICase? in
-            guard let round = try ExampleRoundTrips.roundTrip(for: example) else {
-                return nil
+        var originals: [OpenAPICase] = []
+        var reencoded: [OpenAPICase] = []
+        for example in examples {
+            guard let encoded = try example.roundTrip(SpecFixtures.view(of: example.value)) else { continue }
+            func sample(_ value: JSONValue) -> OpenAPICase {
+                OpenAPICase(operationId: example.operation.rawValue, kind: example.kind, status: example.status, value: value)
             }
-            return OpenAPICase(
-                operationId: example.operationId, kind: example.kind, status: example.status,
-                value: try round(try SpecFixtures.view(of: example.value)))
-        }
-        let originals = reencoded.map { entry in
-            OpenAPICase(
-                operationId: entry.operationId, kind: entry.kind, status: entry.status,
-                value: examples.first { $0.operationId == entry.operationId && $0.kind == entry.kind && $0.status == entry.status }?.value ?? .null)
+            originals.append(sample(example.value))
+            reencoded.append(sample(encoded))
         }
 
         // Act

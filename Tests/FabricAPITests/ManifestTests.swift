@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricJSON
+import FabricTestServer
 import Foundation
 import Testing
 
@@ -81,7 +82,7 @@ struct ManifestTests {
             #expect(entry.auth == auth.rawValue)
             #expect(entry.base == "absolute")
         }
-        #expect(EndpointCatalog.bodyKind(of: .submitValidationToken) == .json)
+        #expect(OperationID.submitValidationToken.models.bodyKind == .json)
     }
 
     /// `/versions` sends a token when the scope has one, as its `security` (`{}` or a token) and versions.yaml:37-40

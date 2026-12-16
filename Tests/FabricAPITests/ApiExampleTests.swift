@@ -15,12 +15,12 @@ struct ApiExampleTests {
         // Act
         let outcomes = try examples.map { example -> ExampleOutcome in
             let view = try SpecFixtures.view(of: example.value)
-            guard let round = try ExampleRoundTrips.roundTrip(for: example) else {
-                return ExampleOutcome(example: example, result: .noModel)
-            }
             let encoded: JSONValue
             do throws(JSONDecodingError) {
-                encoded = try round(view)
+                guard let value = try example.roundTrip(view) else {
+                    return ExampleOutcome(example: example, result: .noModel)
+                }
+                encoded = value
             } catch {
                 return ExampleOutcome(example: example, result: .decodeFailed(Self.summary(of: error)))
             }
@@ -32,7 +32,7 @@ struct ApiExampleTests {
         let failures = outcomes.filter { $0.result != .equal && $0.result != .noModel }
         #expect(examples.count >= 250, "only \(examples.count) examples were found")
         #expect(failures.isEmpty, "\(failures.map(\.description).joined(separator: "\n"))")
-        let withoutModel = outcomes.filter { $0.result == .noModel }.map { "\($0.example.operationId) \($0.example.kind) \($0.example.status ?? 0)" }
+        let withoutModel = outcomes.filter { $0.result == .noModel }.map { "\($0.example.operation.rawValue) \($0.example.kind) \($0.example.status ?? 0)" }
         #expect(withoutModel == Self.examplesWithoutModel, "\(withoutModel)")
     }
 
@@ -74,6 +74,6 @@ private struct ExampleOutcome: CustomStringConvertible {
 
     /// The operation, kind, status and what went wrong.
     var description: String {
-        "\(example.operationId) \(example.kind) \(example.status ?? 0) \(example.name): \(result)"
+        "\(example.operation.rawValue) \(example.kind) \(example.status ?? 0) \(example.name): \(result)"
     }
 }

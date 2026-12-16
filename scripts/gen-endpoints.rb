@@ -11,7 +11,8 @@
 #
 # Usage:
 #   scripts/gen-endpoints.rb [--spec DIR]                write Sources/FabricAPI/{Endpoints,Models,Generated}
-#                                                        and Tests/Fixtures/spec/*.json
+#                                                        plus the inventories in Sources/FabricTestServer/Generated,
+#                                                        Tests/FabricAPITests/Generated and Tests/Fixtures/spec/*.json
 #   scripts/gen-endpoints.rb [--spec DIR] --manifest     print manifest.json to standard output
 #   scripts/gen-endpoints.rb [--spec DIR] --error-codes  print error-codes.json to standard output
 #   scripts/gen-endpoints.rb [--spec DIR] --examples     print examples.json to standard output
@@ -192,7 +193,7 @@ DEFINITION_TYPES = {
 
 # Operations whose response is a hand-written type.
 RESPONSE_TYPES = {
-  'sync' => { type: 'RawResponseBody', decode: 'RawResponseBody(body: response.body)', round_trip: false },
+  'sync' => { type: 'RawResponseBody', decode: 'RawResponseBody(body: response.body)' },
   'getVersions' => { type: 'SupportedVersions' },
   'getCapabilities' => { type: 'ServerCapabilities' },
   'getConfig' => { type: 'MediaConfig' },
@@ -424,7 +425,7 @@ end
 # table above; `spec_id` is the `operationId` as the spec spells it.
 Operation = Struct.new(
   :id, :spec_id, :api, :type_name, :case_name, :file_stem, :file, :method, :base, :segments, :template, :summary,
-  :description, :deprecated, :added_in, :auth, :effect, :rate, :parameters, :raw,
+  :full_path, :deprecated, :added_in, :auth, :effect, :rate, :parameters, :raw,
   keyword_init: true
 )
 Parameter = Struct.new(:name, :location, :required, :schema, :file, :description, keyword_init: true)
@@ -434,12 +435,6 @@ BASES = [
   ['/_matrix/media/v1', 'mediaV1'], ['/.well-known/matrix', 'wellKnown'], ['/_matrix/client', 'clientUnversioned'],
   ['/_matrix/identity/v2', 'identityV2'], ['/_matrix/identity', 'identityUnversioned']
 ].freeze
-
-BASE_PREFIXES = {
-  'clientV3' => '/_matrix/client/v3', 'clientV1' => '/_matrix/client/v1', 'mediaV3' => '/_matrix/media/v3',
-  'mediaV1' => '/_matrix/media/v1', 'wellKnown' => '/.well-known/matrix', 'clientUnversioned' => '/_matrix/client',
-  'identityV2' => '/_matrix/identity/v2', 'identityUnversioned' => '/_matrix/identity'
-}.freeze
 
 class OperationReader
   def initialize(loader, api = CLIENT_SERVER_API)
@@ -479,7 +474,7 @@ class OperationReader
       id: id, spec_id: spec_id, api: @api, type_name: @api.type_prefix + upper_camel(spec_id), case_name: case_name,
       file_stem: stem, file: file, method: method,
       base: base, segments: segments_of(remainder, full), template: remainder, summary: raw['summary'],
-      description: raw['description'], deprecated: raw['deprecated'] ? true : false,
+      full_path: full, deprecated: raw['deprecated'] ? true : false,
       added_in: raw['x-addedInMatrixVersion'], raw: raw
     )
     op.auth = auth_of(id, raw['security'])
@@ -800,15 +795,11 @@ end
 # ---------------------------------------------------------------------------------------------------------
 
 # One stored property of an endpoint: a path, query or body parameter, or the timeout profile.
-Stored = Struct.new(
-  :name, :json_key, :kind, :type, :required, :doc, :default, :text_name, keyword_init: true
-)
-OperationPlan = Struct.new(
-  :operation, :stored, :body, :response, :request_codec, :response_codec, :example_response_status,
-  keyword_init: true
-)
+Stored = Struct.new(:name, :json_key, :kind, :type, :required, :doc, :default, keyword_init: true)
+OperationPlan = Struct.new(:operation, :stored, :body, :response, keyword_init: true)
 BodyPlan = Struct.new(:kind, :property, keyword_init: true)
-ResponsePlan = Struct.new(:kind, :type, :status, :decode, :round_trip, keyword_init: true)
+# A JSON response uses the model's decoder. Raw bytes and empty responses give a Swift expression instead.
+ResponsePlan = Struct.new(:type, :decode, keyword_init: true)
 
 class Planner
   def initialize(loader, resolver)
@@ -835,11 +826,9 @@ class Planner
   private
 
   def order(stored)
-    path = stored.select { |s| s.kind == :path }
-    query = stored.select { |s| s.kind == :query }
-    rest = stored.reject { |s| %i[path query].include?(s.kind) }
-    required_first = ->(list) { list.each_with_index.sort_by { |s, i| [s.required ? 0 : 1, i] }.map(&:first) }
-    path + required_first.call(query) + required_first.call(rest)
+    path, others = stored.partition { |s| s.kind == :path }
+    query, rest = others.partition { |s| s.kind == :query }
+    path + query.partition(&:required).flatten(1) + rest.partition(&:required).flatten(1)
   end
 
   def stored_of(op, param)
@@ -922,33 +911,25 @@ class Planner
     BodyPlan.new(kind: :json, property: property)
   end
 
+  EMPTY_RESPONSE = ResponsePlan.new(type: 'EmptyResponse', decode: 'EmptyResponse()').freeze
+
   def response_of(op)
     override = RESPONSE_TYPES[op.id]
-    if override
-      return ResponsePlan.new(
-        kind: :custom, type: SwiftType.new(kind: :prim, spelling: override[:type]), status: 200,
-        decode: override[:decode], round_trip: override.fetch(:round_trip, true)
-      )
-    end
+    return ResponsePlan.new(**override) if override
     if BINARY_RESPONSES.include?(op.id)
-      return ResponsePlan.new(
-        kind: :custom, type: SwiftType.new(kind: :prim, spelling: 'MediaContent'), status: 200,
-        decode: 'MediaContent(response: response)', round_trip: false
-      )
+      return ResponsePlan.new(type: 'MediaContent', decode: 'MediaContent(response: response)')
     end
     responses = op.raw['responses'] || {}
     code, node = responses.select { |c, _| c.to_s.start_with?('2') }.min_by { |c, _| c.to_s }
-    return ResponsePlan.new(kind: :empty, type: SwiftType.new(kind: :prim, spelling: 'EmptyResponse'), status: 200) unless code
+    return EMPTY_RESPONSE unless code
 
     resolved, file, = @loader.deref(node, op.file)
-    media = (resolved['content'] || {})['application/json']
-    unless media
-      return ResponsePlan.new(kind: :empty, type: SwiftType.new(kind: :prim, spelling: 'EmptyResponse'), status: code.to_i)
-    end
+    media = resolved.dig('content', 'application/json')
+    return EMPTY_RESPONSE unless media
 
     type = @resolver.resolve(media['schema'] || {}, file, hint: "#{op.type_name}Response", key: nil)
     @resolver.describe(type.spelling, "The `#{code}` response of `#{op.spec_id}`.")
-    ResponsePlan.new(kind: :json, type: type, status: code.to_i, round_trip: true)
+    ResponsePlan.new(type: type.spelling)
   end
 end
 
@@ -1154,7 +1135,7 @@ class SwiftEmitter
       out << ''
     end
     # SpecEndpoint supplies the defaults. Emit only the parts that vary by operation.
-    members = [endpoint_init(plan), endpoint_path(op), endpoint_query(plan), endpoint_body(plan),
+    members = [endpoint_init(plan), endpoint_path(plan), endpoint_query(plan), endpoint_body(plan),
                endpoint_timeout(plan), endpoint_decode(plan)]
     out << members.compact.join("\n\n")
     out << '}'
@@ -1163,8 +1144,7 @@ class SwiftEmitter
 
   def endpoint_doc(op)
     summary = sanitize_doc(op.summary || op.id)
-    full = "#{op.base_prefix}#{op.template}"
-    lines = [doc_lines(summary), '///', "/// `#{op.method} #{full}`"]
+    lines = [doc_lines(summary), '///', "/// `#{op.method} #{op.full_path}`"]
     lines << '///' << "/// Added in Matrix v#{op.added_in}." if op.added_in
     lines << '///' << '/// Deprecated by the specification.' if op.deprecated
     lines.join("\n")
@@ -1176,7 +1156,7 @@ class SwiftEmitter
 
   def endpoint_statics(plan)
     op = plan.operation
-    response = plan.response.type.spelling
+    response = plan.response.type
     [
       '    /// The decoded success response.',
       "    package typealias Response = #{response}",
@@ -1213,12 +1193,15 @@ class SwiftEmitter
     out.join("\n")
   end
 
-  def endpoint_path(op)
-    segments = op.segments.map do |kind, value|
+  def endpoint_path(plan)
+    parameters = plan.stored.select { |s| s.kind == :path }.to_h do |s|
+      [s.json_key, text_expression(s.type, esc(s.name))]
+    end
+    segments = plan.operation.segments.map do |kind, value|
       if kind == :literal
         ".literal(#{swift_string(value)})"
       else
-        ".parameter(#{@path_texts.fetch(value)})"
+        ".parameter(#{parameters.fetch(value)})"
       end
     end
     out = ['    /// The path built from the stored parameters, with parameters percent-encoded when rendered.']
@@ -1231,13 +1214,6 @@ class SwiftEmitter
     end
     out << '    }'
     out.join("\n")
-  end
-
-  # Registers how each path parameter becomes text before `endpoint_path` runs.
-  def prepare_paths(plan)
-    @path_texts = plan.stored.select { |s| s.kind == :path }.to_h do |s|
-      [s.json_key, text_expression(s.type, esc(s.name))]
-    end
   end
 
   def endpoint_query(plan)
@@ -1316,7 +1292,7 @@ class SwiftEmitter
   end
 
   def endpoint_decode(plan)
-    decode = plan.response.kind == :empty ? 'EmptyResponse()' : plan.response.decode
+    decode = plan.response.decode
     return unless decode
 
     [
@@ -1325,12 +1301,6 @@ class SwiftEmitter
       "        #{decode}",
       '    }'
     ].join("\n")
-  end
-end
-
-Operation.class_eval do
-  def base_prefix
-    BASE_PREFIXES.fetch(base)
   end
 end
 
@@ -1431,10 +1401,8 @@ end
 # ---------------------------------------------------------------------------------------------------------
 
 class CatalogEmitter
-  def initialize(plans, emitter, resolver)
+  def initialize(plans)
     @plans = plans
-    @emitter = emitter
-    @resolver = resolver
   end
 
   def operation_id
@@ -1444,7 +1412,7 @@ class CatalogEmitter
            'package enum OperationID: String, Sendable, Hashable, CaseIterable {']
     @plans.each do |plan|
       op = plan.operation
-      out << "    /// `#{op.method} #{op.base_prefix}#{op.template}`."
+      out << "    /// `#{op.method} #{op.full_path}`."
       out << (op.case_name == op.id ? "    case #{esc(op.case_name)}" : "    case #{esc(op.case_name)} = #{swift_string(op.id)}")
     end
     ABSOLUTE_OPERATIONS.each do |entry|
@@ -1472,77 +1440,42 @@ class CatalogEmitter
     "#{out.join("\n")}\n"
   end
 
+  # The guest and manifest tests need the inventory of endpoint types. The app never enumerates them.
   def catalog
-    out = ["package import FabricJSON\nimport FabricProtocol\n"]
-    out << '/// A function that decodes a spec example into the endpoint\'s model and encodes it again.'
-    out << 'package typealias ExampleRoundTrip = @Sendable (JSONView) throws(JSONDecodingError) -> JSONValue'
-    out << ''
-    out << '/// How the models of one operation decode and re-encode the examples of the specification.'
-    out << 'package struct ExampleCodec: Sendable {'
-    out << '    /// The request body model, or `nil` when the operation has no JSON request body.'
-    out << '    package let request: ExampleRoundTrip?'
-    out << '    /// The success response model, or `nil` when its body is not decoded into a model.'
-    out << '    package let response: ExampleRoundTrip?'
-    out << ''
-    out << '    /// A codec of the given round trips.'
-    out << '    package init(request: ExampleRoundTrip?, response: ExampleRoundTrip?) {'
-    out << '        self.request = request'
-    out << '        self.response = response'
-    out << '    }'
-    out << '}'
-    out << ''
-    out << '/// Every generated endpoint type and the codecs of their models.'
-    out << 'package enum EndpointCatalog {'
-    out << '    /// The endpoint type of every Client-Server operation of the specification, in `OperationID` order.'
+    out = ['package import FabricAPI', '', '/// The endpoint types in specification order.', 'package enum EndpointCatalog {']
+    out << '    /// Every Client-Server operation.'
     out << '    package static let specEndpoints: [any SpecEndpoint.Type] = ['
     @plans.each { |plan| out << "        #{plan.operation.type_name}.self," if plan.operation.api == CLIENT_SERVER_API }
     out << '    ]'
     out << ''
-    out << '    /// The endpoint type of every Identity Service API operation, in `OperationID` order.'
+    out << '    /// Every Identity Service operation.'
     out << '    package static let identityEndpoints: [any IdentityServiceEndpoint.Type] = ['
     @plans.each { |plan| out << "        #{plan.operation.type_name}.self," if plan.operation.api == IDENTITY_API }
     out << '    ]'
-    out << ''
-    out << '    /// The codec of the operation\'s models for the round trip of spec examples.'
-    out << '    package static func exampleCodec(for operation: OperationID) -> ExampleCodec {'
-    out << '        switch operation {'
-    @plans.each { |plan| out << codec_case(plan) }
-    ABSOLUTE_OPERATIONS.each { |entry| out << "        case .#{entry[:id]}: ExampleCodec(request: nil, response: nil)" }
-    out << '        }'
-    out << '    }'
-    out << ''
-    out << '    /// The kind of body the operation\'s endpoint type sends, so a check over every operation can hold the'
-    out << '    /// generated types to the spec\'s body rules (every `POST` and `PUT` but the logout pair sends a JSON object,'
-    out << '    /// client-server-api/_index.md:31-43) without building a request of each.'
-    out << '    package static func bodyKind(of operation: OperationID) -> RequestBodyKind {'
-    out << '        switch operation {'
-    @plans.each { |plan| out << "        case .#{esc(plan.operation.case_name)}: .#{BODY_KIND_CASES.fetch(plan.body.kind)}" }
-    ABSOLUTE_OPERATIONS.each { |entry| out << "        case .#{entry[:id]}: .#{entry[:body]}" }
-    out << '        }'
-    out << '    }'
     out << '}'
     "#{out.join("\n")}\n"
   end
 
-  # The `RequestBodyKind` case of each body plan kind.
   BODY_KIND_CASES = { none: 'none', empty_object: 'json', json: 'json', file: 'file' }.freeze
 
-  def codec_case(plan)
-    op = plan.operation
-    request =
-      if plan.body.kind == :json
-        type = plan.body.property.type.spelling
-        "{ (view: JSONView) throws(JSONDecodingError) -> JSONValue in try #{type}(json: view).jsonValue() }"
-      else
-        'nil'
-      end
-    response =
-      if plan.response.kind == :json || (plan.response.kind == :custom && plan.response.round_trip)
-        "{ (view: JSONView) throws(JSONDecodingError) -> JSONValue in try #{plan.response.type.spelling}(json: view).jsonValue() }"
-      else
-        'nil'
-      end
-    "        case .#{esc(op.case_name)}: ExampleCodec(request: #{request}, response: #{response})"
+  # One row per operation, including those with no JSON examples to round-trip.
+  def operation_models
+    out = ['import FabricAPI', 'import FabricJSON', 'import FabricProtocol', '', 'extension OperationID {',
+           '    /// The request body kind and JSON models of this operation.',
+           '    var models: OperationModels {', '        switch self {']
+    @plans.each do |plan|
+      kind = BODY_KIND_CASES.fetch(plan.body.kind)
+      request = plan.body.kind == :json ? "#{plan.body.property.type.spelling}.self" : 'nil'
+      response = plan.response.decode ? 'nil' : "#{plan.response.type}.self"
+      out << "        case .#{esc(plan.operation.case_name)}: OperationModels(bodyKind: .#{kind}, request: #{request}, response: #{response})"
+    end
+    ABSOLUTE_OPERATIONS.each do |entry|
+      out << "        case .#{entry[:id]}: OperationModels(bodyKind: .#{entry[:body]}, request: nil, response: nil)"
+    end
+    out << '        }'
+    out << '    }'
+    out << '}'
+    "#{out.join("\n")}\n"
   end
 
   def error_kind(codes)
@@ -1610,12 +1543,12 @@ class Generator
   def initialize(spec_dir)
     @loader = SpecLoader.new(spec_dir)
     @resolver = TypeResolver.new(@loader)
-    @operations = SPEC_APIS.flat_map { |api| OperationReader.new(@loader, api).read_all }
+    operations = SPEC_APIS.flat_map { |api| OperationReader.new(@loader, api).read_all }
     planner = Planner.new(@loader, @resolver)
-    @plans = @operations.map { |op| planner.plan(op) }
+    @plans = operations.map { |op| planner.plan(op) }
     @emitter = SwiftEmitter.new(@resolver)
     @fixtures = Fixtures.new(@loader, @plans)
-    @catalog = CatalogEmitter.new(@plans, @emitter, @resolver)
+    @catalog = CatalogEmitter.new(@plans)
   end
 
   def manifest
@@ -1633,10 +1566,19 @@ class Generator
   def write_all(root)
     sources = File.join(root, 'Sources/FabricAPI')
     %w[Endpoints Models Generated].each { |dir| FileUtils.rm_rf(File.join(sources, dir)) }
-    @plans.each { |plan| write_operation(sources, plan) }
-    write_shared(sources)
+    declarations = (@resolver.models.values + @resolver.enums.values).group_by(&:owner)
+    @plans.each do |plan|
+      op = plan.operation
+      folder = op.api.folder_prefix + upper_camel(op.file_stem)
+      parts = [@emitter.endpoint(plan)] + declarations.fetch(op.id, []).map { |decl| emit(decl) }
+      write_types(File.join(sources, 'Endpoints', folder, "#{op.type_name}.swift"), parts.join("\n\n"))
+    end
+    declarations.fetch(nil, []).each do |decl|
+      write_types(File.join(sources, 'Models', "#{decl.name}.swift"), emit(decl))
+    end
     write(File.join(sources, 'Generated/OperationID.swift'), @catalog.operation_id)
-    write(File.join(sources, 'Generated/EndpointCatalog.swift'), @catalog.catalog)
+    write(File.join(root, 'Sources/FabricTestServer/Generated/EndpointCatalog.swift'), @catalog.catalog)
+    write(File.join(root, 'Tests/FabricAPITests/Generated/OperationModels.swift'), @catalog.operation_models)
     write(File.join(sources, 'Generated/MatrixErrorKind.swift'), @catalog.error_kind(JSON.parse(error_codes)))
     fixtures = File.join(root, 'Tests/Fixtures/spec')
     write(File.join(fixtures, 'manifest.json'), "#{manifest}\n")
@@ -1654,26 +1596,12 @@ class Generator
     File.write(path, path.end_with?('.swift') ? GENERATED_HEADER + text : text)
   end
 
-  def write_operation(sources, plan)
-    op = plan.operation
-    @emitter.prepare_paths(plan)
-    parts = [@emitter.endpoint(plan)]
-    parts += @resolver.models.values.select { |m| m.owner == op.id }.map { |m| @emitter.model(m) }
-    parts += @resolver.enums.values.select { |e| e.owner == op.id }.map { |e| @emitter.enum(e) }
-    body = parts.join("\n\n")
-    folder = op.api.folder_prefix + upper_camel(op.file_stem)
-    write(File.join(sources, 'Endpoints', folder, "#{op.type_name}.swift"), "#{@emitter.imports(body)}\n\n#{body}\n")
+  def emit(decl)
+    decl.is_a?(Model) ? @emitter.model(decl) : @emitter.enum(decl)
   end
 
-  def write_shared(sources)
-    @resolver.models.values.select { |m| m.owner.nil? }.each do |model|
-      body = @emitter.model(model)
-      write(File.join(sources, 'Models', "#{model.name}.swift"), "#{@emitter.imports(body)}\n\n#{body}\n")
-    end
-    @resolver.enums.values.select { |e| e.owner.nil? }.each do |decl|
-      body = @emitter.enum(decl)
-      write(File.join(sources, 'Models', "#{decl.name}.swift"), "#{@emitter.imports(body)}\n\n#{body}\n")
-    end
+  def write_types(path, body)
+    write(path, "#{@emitter.imports(body)}\n\n#{body}\n")
   end
 end
 

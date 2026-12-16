@@ -104,7 +104,7 @@ enum SpecFixtures {
     /// One example of `examples.json`.
     struct Example {
         /// The spec `operationId`.
-        let operationId: String
+        let operation: OperationID
         /// `request` or `response`.
         let kind: String
         /// The status of a response example.
@@ -118,8 +118,10 @@ enum SpecFixtures {
     /// The examples of `examples.json`.
     static func examples() throws -> [Example] {
         try document("examples.json").root.elements().map { entry in
-            Example(
-                operationId: try entry.decode(String.self, at: "operationId"), kind: try entry.decode(String.self, at: "kind"),
+            let id = try entry.decode(String.self, at: "operationId")
+            guard let operation = OperationID(rawValue: id) else { throw FixtureError.malformed(id) }
+            return Example(
+                operation: operation, kind: try entry.decode(String.self, at: "kind"),
                 status: try entry.decodeOptional(Int.self, at: "status"), name: try entry.decode(String.self, at: "name"),
                 value: try entry.member("value").value())
         }

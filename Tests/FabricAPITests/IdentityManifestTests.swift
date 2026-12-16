@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricJSON
+import FabricTestServer
 import Foundation
 import Testing
 
@@ -62,7 +63,7 @@ struct IdentityManifestTests {
         let requirements = Dictionary(
             uniqueKeysWithValues: EndpointCatalog.identityEndpoints.map { ($0.operation.rawValue, $0.auth) })
         let bodiless = EndpointCatalog.identityEndpoints
-            .filter { ($0.method == .post || $0.method == .put) && EndpointCatalog.bodyKind(of: $0.operation) == .none }
+            .filter { ($0.method == .post || $0.method == .put) && $0.operation.models.bodyKind == .none }
             .map { $0.operation }
 
         // Assert

@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricNet
+import FabricTestServer
 import Foundation
 import Testing
 

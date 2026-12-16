@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestServer
 import Foundation
 import Testing
 
@@ -161,14 +162,14 @@ struct EndpointEncodingTests {
         let writes = EndpointCatalog.specEndpoints.filter { $0.method == .post || $0.method == .put }
 
         // Act
-        let bodiless = writes.map { $0.operation }.filter { EndpointCatalog.bodyKind(of: $0) == .none }
+        let bodiless = writes.map { $0.operation }.filter { $0.models.bodyKind == .none }
 
         // Assert
         #expect(writes.count > 60, "only \(writes.count) writes were found")
         #expect(bodiless.sorted { $0.rawValue < $1.rawValue } == [.logout, .logoutAll])
-        #expect(EndpointCatalog.bodyKind(of: .forgetRoom) == .json)
-        #expect(EndpointCatalog.bodyKind(of: .createContent) == .json)
-        #expect(EndpointCatalog.bodyKind(of: .uploadContent) == .file)
+        #expect(OperationID.forgetRoom.models.bodyKind == .json)
+        #expect(OperationID.createContent.models.bodyKind == .json)
+        #expect(OperationID.uploadContent.models.bodyKind == .file)
     }
 
     /// The catalog's body kind of an operation is the kind its endpoint type sends, for each kind of body:
@@ -214,7 +215,7 @@ struct EndpointEncodingTests {
 
     /// Whether the catalog names another body kind than the one `endpoint` sends.
     private static func bodyKindDisagrees(_ endpoint: some Endpoint) -> Bool {
-        EndpointCatalog.bodyKind(of: type(of: endpoint).operation) != endpoint.body.kind
+        type(of: endpoint).operation.models.bodyKind != endpoint.body.kind
     }
 
     /// The URL of a request on a homeserver is the base text, the encoded path and the query, and an
