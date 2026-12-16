@@ -343,7 +343,7 @@ struct CallsPane: View {
                     if facts.camera == .notAllowed {
                         // Slack's empty preview while the camera is blocked.
                         RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(nsColor: FabricColor.color(.fixed(.suggestionFill), contrast: contrast)))
+                            .fill(contrast.colour(.suggestionFill))
                             .frame(width: 440, height: 260)
                             .padding(.bottom, 6)
                             .accessibilityHidden(true)

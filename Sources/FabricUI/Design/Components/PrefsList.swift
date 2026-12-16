@@ -130,7 +130,7 @@ private struct PrefsListCard: View {
     /// The card owns edge insets, dividers, hit targets and the gap to its add action.
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsListCardMetrics.addGap) {
-            SettingsListCard(rows: list.items, id: \.id, colours: (colour(.cardBackground), colour(.hairline)),
+            SettingsListCard(rows: list.items, id: \.id, colours: (contrast.colour(.cardBackground), contrast.colour(.hairline)),
                              placeholder: PrefsEmptyWell(list.empty), row: row, remove: { $0.removal.map(removeButton) })
             if let add = list.add {
                 Button(add.title, action: add.action).buttonStyle(PrefsButtonStyle()).firstClick(add.reach).accessibilityLabel(add.title)
@@ -148,7 +148,7 @@ private struct PrefsListCard: View {
         case .text(let text):
             PrefsText(text, role: .prefsBody, colour: .fixed(.bodyText))
         case .placeholder:
-            FormRowPlaceholder(ink: colour(.skeleton)).accessibilityHidden(true)
+            FormRowPlaceholder(ink: contrast.colour(.skeleton)).accessibilityHidden(true)
         case .person(let person, let avatars):
             BlockedRow(person: person, avatars: avatars)
         case .contact(let address, let kind, let findMe, let model):
@@ -173,15 +173,10 @@ private struct PrefsListCard: View {
             if let title = removal.title {
                 PrefsText(title, role: .prefsBody, colour: .fixed(.bodyText)).fixedSize()
             } else {
-                SettingsListRemoveMark(image: FabricSymbol.image(SymbolUse(.xmark, SettingsListCardMetrics.removeGlyph)), ink: colour(.quietIconGlyph))
+                SettingsListRemoveMark(image: FabricSymbol.image(SymbolUse(.xmark, SettingsListCardMetrics.removeGlyph)), ink: contrast.colour(.quietIconGlyph))
             }
         }
         .buttonStyle(PrefsPlainButtonStyle()).help(removal.label).accessibilityLabel(removal.label)
-    }
-
-    /// Resolved semantic colour in this card's appearance.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 
     /// Keeps file information and independent recovery actions associated while the list reorders.

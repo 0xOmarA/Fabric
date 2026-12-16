@@ -95,7 +95,7 @@ struct DeviceRowLabel: View {
     /// The current device anatomy with the selection's coordinated inks.
     var body: some View {
         let nameColour: ColourRole = selected ? .prefsNavSelectedText : .bodyText
-        let text = colour(nameColour)
+        let text = contrast.colour(nameColour)
         let use = SymbolUse(row.glyph.symbolName, DeviceListMetrics.glyphSize, rendering: .hierarchical)
         let glyph = FabricSymbol.image(use, hierarchicalColour: FabricColor.color(.fixed(nameColour), contrast: contrast))
         let seal = row.isVerified ? FabricSymbol.image(SymbolUse(.checkmarkSealFill, DeviceListMetrics.sealSize)) : nil
@@ -105,13 +105,8 @@ struct DeviceRowLabel: View {
             detailFont: Font(FabricFont.font(size: DeviceListMetrics.detailSize, weight: .regular, design: .standard)),
             ink: .init(
                 name: text,
-                detail: selected ? SecurityDeviceLabel.selectedDetail(text) : colour(.metaText),
-                tile: selected ? SecurityDeviceLabel.selectedTile(text) : colour(.glyphTileFill),
-                seal: selected ? text : colour(.securityMark)))
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+                detail: selected ? SecurityDeviceLabel.selectedDetail(text) : contrast.colour(.metaText),
+                tile: selected ? SecurityDeviceLabel.selectedTile(text) : contrast.colour(.glyphTileFill),
+                seal: selected ? text : contrast.colour(.securityMark)))
     }
 }

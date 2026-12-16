@@ -162,7 +162,7 @@ struct SettingsColumnView: View {
         let pane = model.pane
         SettingsPaneLayout(
             identity: SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key),
-            header: accountHeader(for: pane), notice: authenticationNotice, surface: colour(.cardBackground), separator: colour(.hairline)
+            header: accountHeader(for: pane), notice: authenticationNotice, surface: contrast.colour(.cardBackground), separator: contrast.colour(.hairline)
         ) {
             content.pane(pane).rows
         }
@@ -185,10 +185,5 @@ struct SettingsColumnView: View {
             kind: .info, text: BannerText(title: SettingsCopy.authenticationWaitsForForm, body: ""),
             action: StateAction(title: SettingsCopy.showMainWindow) { model.showMainWindow?() }
         )
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }

@@ -94,8 +94,8 @@ struct SoftwareUpdatesPane: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         SettingsCardSurface(
             maximumWidth: PreferencesRows.measure,
-            fill: Color(nsColor: FabricColor.color(.fixed(.cardBackground), contrast: contrast)),
-            border: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))
+            fill: contrast.colour(.cardBackground),
+            border: contrast.colour(.hairline)
         ) {
             FormSectionBody(.fieldNotes, content: content)
         }
@@ -145,7 +145,7 @@ struct SoftwareUpdatesPane: View {
         }
         if case .downloading(let offer, let received) = snapshot.status {
             ProgressMeter(fraction: Double(received) / Double(offer.identity.size),
-                          track: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)),
+                          track: contrast.colour(.hairline),
                           fill: .accentColor, label: statusText)
         } else if snapshot.status == .checking {
             ProgressView().controlSize(.small).accessibilityHidden(true)

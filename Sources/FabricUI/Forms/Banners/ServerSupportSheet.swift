@@ -208,7 +208,7 @@ private struct ServerSupportSheet: View {
             SupportDirectoryContent(
                 phase: model.phase,
                 loading: SupportDirectoryLoadingLook(
-                    bars: FabricColor.color(.fixed(.skeleton), contrast: contrast), fill: tone(.cardBackground), edge: tone(.hairline)),
+                    bars: FabricColor.color(.fixed(.skeleton), contrast: contrast), fill: contrast.colour(.cardBackground), edge: contrast.colour(.hairline)),
                 notice: { notice }, cards: { cards })
         } footer: {
             Button("Done", action: close).buttonStyle(PrefsButtonStyle(.primary)).keyboardShortcut(.defaultAction)
@@ -257,9 +257,9 @@ private struct ServerSupportSheet: View {
         let email = contact.email.flatMap { ServerSupportListing.emailURL($0) != nil ? $0 : nil }
         let user = contact.user
         return SupportDirectoryCard(
-            title: role, titleInk: tone(.bodyText),
+            title: role, titleInk: contrast.colour(.bodyText),
             spoken: ([role] + [user?.rawValue, email].compactMap { $0 }).joined(separator: ", "),
-            fill: tone(.cardBackground), edge: tone(.hairline)
+            fill: contrast.colour(.cardBackground), edge: contrast.colour(.hairline)
         ) {
             if let user {
                 SupportDirectoryField {
@@ -296,8 +296,8 @@ private struct ServerSupportSheet: View {
     /// A page that is HTML over HTTPS is an action. Other addresses remain selectable text.
     private func pageCard(_ page: String, url: URL?) -> some View {
         SupportDirectoryCard(
-            title: "Support page", titleInk: tone(.bodyText), spoken: "Support page, \(url?.host ?? page)",
-            fill: tone(.cardBackground), edge: tone(.hairline)
+            title: "Support page", titleInk: contrast.colour(.bodyText), spoken: "Support page, \(url?.host ?? page)",
+            fill: contrast.colour(.cardBackground), edge: contrast.colour(.hairline)
         ) {
             SupportDirectoryField {
                 EmptyView()
@@ -309,11 +309,6 @@ private struct ServerSupportSheet: View {
                 }
             }
         }
-    }
-
-    /// Resolves existing card colours in the current contrast.
-    private func tone(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 
     /// Known role labels are stable and an unknown role uses the generic role name.

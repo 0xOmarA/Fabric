@@ -182,16 +182,11 @@ package struct PrefsFieldChrome: ViewModifier {
     /// The chrome around `content`.
     package func body(content: Content) -> some View {
         content.textFieldStyle(.plain).focusEffectDisabled().font(Font(large ? PrefsTextField.largeFont : FabricFont.font(.prefsBody)))
-            .foregroundStyle(colour(.bodyText))
+            .foregroundStyle(contrast.colour(.bodyText))
             .modifier(
                 TextFieldChrome(
-                    variant: large ? .large : .line, focused: focused, fill: colour(.cardBackground), outline: colour(.controlEdge),
-                    focus: colour(.link), haloWidth: Self.halo, haloOpacity: SlackFocus.haloOpacity))
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+                    variant: large ? .large : .line, focused: focused, fill: contrast.colour(.cardBackground), outline: contrast.colour(.controlEdge),
+                    focus: contrast.colour(.link), haloWidth: Self.halo, haloOpacity: SlackFocus.haloOpacity))
     }
 }
 
@@ -328,8 +323,8 @@ package struct PrefsTextArea: View {
         PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused, lines: lines...maxLines, submit: commit)
             .modifier(
                 TextFieldChrome(
-                    variant: .area, focused: focused, fill: colour(.cardBackground), outline: colour(.controlEdge),
-                    focus: colour(.link), haloWidth: SlackFocus.halo, haloOpacity: SlackFocus.haloOpacity))
+                    variant: .area, focused: focused, fill: contrast.colour(.cardBackground), outline: contrast.colour(.controlEdge),
+                    focus: contrast.colour(.link), haloWidth: SlackFocus.halo, haloOpacity: SlackFocus.haloOpacity))
             .onChange(of: focused) { _, isFocused in
                 if !isFocused {
                     commit()
@@ -337,11 +332,6 @@ package struct PrefsTextArea: View {
                 focusChanged(isFocused)
             }
             .accessibilityLabel(label)
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 
@@ -631,15 +621,10 @@ struct PrefsCloseButtonStyle: ButtonStyle {
         PrefsStatefulButton(configuration: configuration) { state, contrast in
             let geometry = SettingsButtonGeometry.icon
             configuration.label
-                .foregroundStyle(Self.colour(state == .rest ? .bodyIconGlyph : .listButtonText, contrast: contrast))
+                .foregroundStyle(contrast.colour(state == .rest ? .bodyIconGlyph : .listButtonText))
                 .background(ButtonBackground(geometry: geometry, fill: PrefsButtonLook.colour(of: .modalClose, in: state, contrast: contrast)))
                 .contentShape(geometry.hitShape)
         }
-    }
-
-    /// `role` in `contrast`.
-    private static func colour(_ role: ColourRole, contrast: ContrastSetting) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 
@@ -692,7 +677,7 @@ struct PrefsChoiceTile<Mark: View>: View {
     /// A glyph mark drawn at `side` in the label's colour.
     static func glyph(_ glyph: IconOutline, side: CGFloat, contrast: ContrastSetting) -> some View {
         Image(nsImage: glyph.image(side: side)).renderingMode(.template)
-            .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText), contrast: contrast)))
+            .foregroundStyle(contrast.colour(.bodyText))
     }
 }
 
@@ -712,12 +697,12 @@ private struct PrefsChoiceTileStyle: ButtonStyle {
             configuration.label
                 .contentShape(RoundedRectangle(cornerRadius: radius))
                 .overlay {
-                    RoundedRectangle(cornerRadius: radius).strokeBorder(Color(nsColor: FabricColor.color(.fixed(edge), contrast: contrast)), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: radius).strokeBorder(contrast.colour(edge), lineWidth: 1)
                 }
                 .overlay {
                     if chosen {
                         RoundedRectangle(cornerRadius: radius + 1)
-                            .strokeBorder(Color(nsColor: FabricColor.color(.fixed(.choiceTileRing), contrast: contrast)), lineWidth: ringWidth)
+                            .strokeBorder(contrast.colour(.choiceTileRing), lineWidth: ringWidth)
                             .padding(-1)
                     }
                 }

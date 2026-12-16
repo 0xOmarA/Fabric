@@ -221,7 +221,7 @@ private struct ThemeSwatch: View {
                 stops: [.init(color: Color(nsColor: first.color), location: 0.2), .init(color: Color(nsColor: second.color), location: 0.8)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
             .padding(1)
-            .overlay(Circle().strokeBorder(Color(nsColor: FabricColor.color(.fixed(.searchCardEdge), contrast: contrast)), lineWidth: 1))
+            .overlay(Circle().strokeBorder(contrast.colour(.searchCardEdge), lineWidth: 1))
             .frame(width: 40, height: 40)
             .accessibilityHidden(true)
     }

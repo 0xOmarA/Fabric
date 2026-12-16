@@ -391,16 +391,16 @@ package struct PrefsKeyCap: View {
         case .pill:
             FormShortcutKey(
                 key, font: FabricFont.font(size: FormShortcutKey.fontSize, weight: .regular, design: .standard),
-                colours: (colour(.bodyText), colour(.reactionFill), colour(.hairline)))
+                colours: (contrast.colour(.bodyText), contrast.colour(.reactionFill), contrast.colour(.hairline)))
         case .panel:
             FormShortcutKey(
                 Self.panelName(key), font: FabricFont.font(size: Self.panelPoints(key), weight: .regular, design: .standard),
-                colours: (colour(.nameText), colour(.suggestionKeycap), .clear),
+                colours: (contrast.colour(.nameText), contrast.colour(.suggestionKeycap), .clear),
                 shape: FormShortcutKey.Shape(horizontalInset: 8, verticalInset: 0, radius: 4, minWidth: 28, minHeight: 28, edged: false))
         case .hint:
             FormShortcutKey(
                 key, font: FabricFont.font(size: 13, weight: .regular, design: .standard),
-                colours: (colour(.nameText), colour(.suggestionKeycap), .clear),
+                colours: (contrast.colour(.nameText), contrast.colour(.suggestionKeycap), .clear),
                 shape: FormShortcutKey.Shape(horizontalInset: 4, verticalInset: 0, radius: 4, minWidth: 20, minHeight: 19, edged: false))
         }
     }
@@ -417,11 +417,6 @@ package struct PrefsKeyCap: View {
         case "▲", "▼", "◀", "▶": 9
         default: 15
         }
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 
@@ -450,8 +445,8 @@ package struct PrefsEmptyWell: View {
     package var body: some View {
         SettingsEmptyList(
             mark: FabricSymbol.image(Self.symbol),
-            ink: Color(nsColor: FabricColor.color(.fixed(.bodyText), contrast: contrast)),
-            fill: Color(nsColor: FabricColor.color(.fixed(.prefsEmptyFill), contrast: contrast))
+            ink: contrast.colour(.bodyText),
+            fill: contrast.colour(.prefsEmptyFill)
         ) {
             PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText))
         }

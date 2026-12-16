@@ -224,7 +224,7 @@ struct SettingsModalHeader: View {
 
     /// The header.
     var body: some View {
-        FormTitleBar(style: .settings, surface: colour(.cardBackground), separator: colour(.searchCardEdge)) {
+        FormTitleBar(style: .settings, surface: contrast.colour(.cardBackground), separator: contrast.colour(.searchCardEdge)) {
             HStack(spacing: FabricMetric[.space12]) {
                 if let back {
                     Button(action: back) {
@@ -247,11 +247,6 @@ struct SettingsModalHeader: View {
                                  ink: nil, style: PrefsCloseButtonStyle(), side: FormTitleBarStyle.settingsCloseTarget, close: close)
             .disabled(!closeEnabled)
         }
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 

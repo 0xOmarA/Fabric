@@ -57,14 +57,14 @@ struct VerifyThisMacSheet: View {
         FormSheet(VerifyThisMacCopy.title, size: .standard, close: close) {
             VStack(alignment: .leading, spacing: MethodChoiceRowMetrics.gap) {
                 PrefsText(VerifyThisMacCopy.sentence, role: .prefsHelp, colour: .fixed(.metaText))
-                DeviceListFrame(fill: colour(.cardBackground), border: colour(.hairline)) {
+                DeviceListFrame(fill: contrast.colour(.cardBackground), border: contrast.colour(.hairline)) {
                     if choices.anotherDevice {
                         VerifyMethodRow(symbol: .laptopcomputer, title: SetupCopy.useAnotherDevice, detail: VerifyThisMacCopy.anotherDeviceDetail) {
                             choose(.anotherDevice)
                         }
                     }
                     if choices.anotherDevice && choices.recoveryKey {
-                        DeviceListFrame<EmptyView>.separator(colour(.hairline))
+                        DeviceListFrame<EmptyView>.separator(contrast.colour(.hairline))
                     }
                     if choices.recoveryKey {
                         VerifyMethodRow(symbol: .keyFill, title: SetupCopy.useRecoveryKey, detail: VerifyThisMacCopy.recoveryKeyDetail) {
@@ -78,11 +78,6 @@ struct VerifyThisMacSheet: View {
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(AccountFormCopy.cancel)
         }
-    }
-
-    /// `role` in the sheet's contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 
@@ -126,7 +121,7 @@ private struct VerifyMethodRow: View {
     private func glyph(_ name: SymbolName, size: CGFloat, role: ColourRole) -> some View {
         Image(nsImage: FabricSymbol.image(SymbolUse(name, size)) ?? NSImage())
             .renderingMode(.template)
-            .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast)))
+            .foregroundStyle(contrast.colour(role))
             .accessibilityHidden(true)
     }
 }

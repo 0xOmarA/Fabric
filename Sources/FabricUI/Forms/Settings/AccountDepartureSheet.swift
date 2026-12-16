@@ -204,19 +204,14 @@ private struct DepartureWarningCard: View {
 
     /// The card.
     var body: some View {
-        FormFeedbackLine(.warningCard, fill: colour(.bannerWarningFill)) {
+        FormFeedbackLine(.warningCard, fill: contrast.colour(.bannerWarningFill)) {
             FormFeedbackLine<EmptyView, EmptyView, EmptyView>.warningGlyph(
-                FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, FormFeedbackStyle.warningGlyph)), tint: colour(.bannerWarningGlyph))
+                FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, FormFeedbackStyle.warningGlyph)), tint: contrast.colour(.bannerWarningGlyph))
         } words: {
             PrefsText(sentence, role: .bannerBody, colour: .fixed(.bodyText)).fixedSize(horizontal: false, vertical: true)
         } action: {
             EmptyView()
         }
-    }
-
-    /// Resolves the warning roles in the chosen contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 

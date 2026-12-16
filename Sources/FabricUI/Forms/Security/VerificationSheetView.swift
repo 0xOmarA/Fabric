@@ -92,7 +92,7 @@ struct VerificationSheetView: View {
         let mark = Self.endMark(of: result)
         return FormFeedbackLine(.progress) {
             FormFeedbackLine<EmptyView, EmptyView, EmptyView>.warningGlyph(
-                FabricSymbol.image(SymbolUse(mark.symbol, FormFeedbackStyle.progressSide)), tint: colour(mark.ink))
+                FabricSymbol.image(SymbolUse(mark.symbol, FormFeedbackStyle.progressSide)), tint: contrast.colour(mark.ink))
         } words: {
             instruction(sentence)
         } action: {
@@ -160,10 +160,10 @@ struct VerificationSheetView: View {
                 PersonPictureHost(.generated(user), size: size)
             }
         case .ownDevice:
-            VerificationDeviceTile(fill: colour(.glyphTileFill)) {
+            VerificationDeviceTile(fill: contrast.colour(.glyphTileFill)) {
                 let symbol = DeviceGlyph(name: subject.name).symbolName
                 VerificationContentMetrics.deviceGlyph(
-                    FabricSymbol.image(SymbolUse(symbol, VerificationContentMetrics.deviceGlyphSide, .regular)), ink: colour(.bodyText))
+                    FabricSymbol.image(SymbolUse(symbol, VerificationContentMetrics.deviceGlyphSide, .regular)), ink: contrast.colour(.bodyText))
             }
         }
     }
@@ -175,7 +175,7 @@ struct VerificationSheetView: View {
             if model.state.camera == .scanning {
                 CameraScanView(cameras: cameras, found: { model.scanned($0) }, failed: { model.cameraFailed($0) })
             } else if let code = choices.shownCode {
-                FabricComponents.QRCodeImage(bytes: code, label: VerificationCopy.qrLabel, edge: colour(.hairline))
+                FabricComponents.QRCodeImage(bytes: code, label: VerificationCopy.qrLabel, edge: contrast.colour(.hairline))
                     .frame(maxWidth: .infinity)
             }
         case .comparing(let comparison):
@@ -186,11 +186,6 @@ struct VerificationSheetView: View {
         }
     }
 
-    /// Resolves a design role for the containing sheet's appearance and contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
-    }
-
     /// The symbols with their names, or the numbers.
     private func comparisonView(_ comparison: VerificationComparison) -> some View {
         let base = FabricFont.font(.sasEmojiName)
@@ -199,7 +194,7 @@ struct VerificationSheetView: View {
         return VerificationComparisonCard(
             symbols: comparison.symbols.map { VerificationCodeSymbol($0.emoji, name: $0.name) },
             numbers: comparison.numbers, method: $method,
-            fill: colour(.codeBlockFill), edge: colour(.codeBlockEdge), meta: colour(.metaText),
+            fill: contrast.colour(.codeBlockFill), edge: contrast.colour(.codeBlockEdge), meta: contrast.colour(.metaText),
             caption: Font(caption as CTFont), columnWidth: max(64, longest + 2), digits: Font(FabricFont.font(.sasNumber) as CTFont))
     }
 

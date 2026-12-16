@@ -2,6 +2,7 @@ package import AppKit
 package import FabricMedia
 internal import FabricCore
 internal import FabricPresentation
+internal import SwiftUI
 
 /// The accessibility display settings Fabric's own drawing follows (DESIGN.md 2.1, 2.9, 2.10, C42): the four display
 /// options and Auto-play animated images.
@@ -92,8 +93,12 @@ nonisolated package enum ContrastSetting: Sendable, Hashable, CaseIterable {
     case increased
 }
 
-/// Reading the contrast back from one of the four appearances.
 extension ContrastSetting {
+    /// Resolve a fixed role for SwiftUI with the same contrast as AppKit.
+    func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: self))
+    }
+
     /// The contrast an appearance of the four belongs to: a view handed a `DesignAppearance` (the gallery's and the
     /// states' factories) gives its own colours, and the controls it builds, the same contrast.
     package init(_ appearance: DesignAppearance) {

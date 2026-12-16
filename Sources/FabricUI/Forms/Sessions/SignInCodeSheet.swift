@@ -75,8 +75,8 @@ package struct SignInCodeSheet: View {
         case .showing(let token, let remaining):
             SecretCodeCard(
                 code: token.revealForDisplay(),
-                fill: Color(nsColor: FabricColor.color(.fixed(.prefsEmptyFill), contrast: contrast)),
-                ink: Color(nsColor: FabricColor.color(.fixed(.bodyText), contrast: contrast))
+                fill: contrast.colour(.prefsEmptyFill),
+                ink: contrast.colour(.bodyText)
             ) {
                 Button(SignInCodeWords.copy) {
                     if case .showing(let current, _) = presentation.model.state.activity {

@@ -213,7 +213,7 @@ package struct SyncOverviewRows: View {
                 PrefsText(SyncPageCopy.overall(overview), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 if !overview.allDone, overview.activity != .off {
                     ProgressMeter(
-                        fraction: overview.fraction, height: ProgressMeterMetrics.pageHeight, track: colour(.hairline), fill: colour(.accent),
+                        fraction: overview.fraction, height: ProgressMeterMetrics.pageHeight, track: contrast.colour(.hairline), fill: contrast.colour(.accent),
                         label: SyncPageCopy.section)
                 }
             }
@@ -252,11 +252,6 @@ package struct SyncOverviewRows: View {
                 }
             }
         }
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 

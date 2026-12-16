@@ -134,7 +134,7 @@ package struct ShortcutHelpView: View {
     private func heading(_ title: String, first: Bool) -> some View {
         Text(title)
             .font(Font(FabricFont.font(size: 18, weight: .black, design: .standard)))
-            .foregroundStyle(colour(.bodyText))
+            .foregroundStyle(contrast.colour(.bodyText))
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: Metrics.headingLine, alignment: .leading)
             .padding(.bottom, Metrics.headingBottom)
@@ -175,19 +175,16 @@ package struct ShortcutHelpView: View {
 
     /// `text` in the row ink, each case-insensitive occurrence of `words` in Slack's match colours.
     static func title(_ text: String, marking words: String, contrast: ContrastSetting) -> AttributedString {
-        func colour(_ role: ColourRole) -> Color {
-            Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
-        }
         var shown = AttributedString(text)
-        shown.foregroundColor = colour(.bodyText)
+        shown.foregroundColor = contrast.colour(.bodyText)
         guard !words.isEmpty else {
             return shown
         }
         var start = text.startIndex
         while let found = text.range(of: words, options: [.caseInsensitive, .diacriticInsensitive], range: start..<text.endIndex) {
             if let marked = Range(found, in: shown) {
-                shown[marked].foregroundColor = colour(.searchMatchText)
-                shown[marked].backgroundColor = colour(.searchMatchFill)
+                shown[marked].foregroundColor = contrast.colour(.searchMatchText)
+                shown[marked].backgroundColor = contrast.colour(.searchMatchFill)
             }
             start = found.upperBound
         }
@@ -196,7 +193,7 @@ package struct ShortcutHelpView: View {
 
     /// The panel's rule.
     private var rule: some View {
-        Rectangle().fill(colour(.shortcutRule)).frame(height: Metrics.rule)
+        Rectangle().fill(contrast.colour(.shortcutRule)).frame(height: Metrics.rule)
     }
 
     /// A row's keys as caps, its shortcuts joined by "or"; "Unassigned" for none.
@@ -234,10 +231,5 @@ package struct ShortcutHelpView: View {
                 PrefsKeyCap(key, size: .panel).padding(.horizontal, Metrics.capMargin)
             }
         }
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }

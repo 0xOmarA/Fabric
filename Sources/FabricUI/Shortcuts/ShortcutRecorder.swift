@@ -35,7 +35,7 @@ struct ShortcutRecorder: View {
         })
         .background {
             RoundedRectangle(cornerRadius: 5)
-                .fill(Color(nsColor: FabricColor.color(.fixed(hovered ? .iconButtonHover : .suggestionKeycap), contrast: contrast)))
+                .fill(contrast.colour(hovered ? .iconButtonHover : .suggestionKeycap))
         }
         .prefsPointer { hovered = $0 }
         .help(L10n.shortcutsRecord())

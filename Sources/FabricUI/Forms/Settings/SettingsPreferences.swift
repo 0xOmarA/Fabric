@@ -268,7 +268,7 @@ struct PrefsErrorLine: View {
     /// Applies the Settings notice's copy, measured symbol and optional native retry.
     var body: some View {
         InlineNoticeField(
-            tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast)),
+            tint: contrast.colour(.metaText),
             symbol: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage(), retry: retryButton
         ) {
             PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))

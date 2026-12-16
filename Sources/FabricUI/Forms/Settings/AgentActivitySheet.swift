@@ -431,7 +431,7 @@ package struct AgentActivitySheet: View {
                 FormActivityTable(
                     headings: [AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action,
                                AgentActivityCopy.conversation, AgentActivityCopy.result],
-                    rows: entries, rule: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)), hasMore: more,
+                    rows: entries, rule: contrast.colour(.hairline), hasMore: more,
                     values: values, accessibleRow: { AgentActivityCopy.spoken($0, locale: locale) },
                     open: { entry in entry.place.map { place in { model.perform(.showInConversation(place)) } } },
                     openTitle: AgentActivityCopy.showInConversation, showsAccount: AgentActivityCopy.showsAccount(listed)

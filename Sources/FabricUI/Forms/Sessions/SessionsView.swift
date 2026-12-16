@@ -253,9 +253,9 @@ struct SessionsView: View {
         switch (model.state.activity, model.state.listing) {
         case (_, .loading):
             devicesFrame {
-                DeviceListFrame<EmptyView>.skeleton(deviceColour(.skeleton))
-                DeviceListFrame<EmptyView>.separator(deviceColour(.hairline))
-                DeviceListFrame<EmptyView>.skeleton(deviceColour(.skeleton))
+                DeviceListFrame<EmptyView>.skeleton(contrast.colour(.skeleton))
+                DeviceListFrame<EmptyView>.separator(contrast.colour(.hairline))
+                DeviceListFrame<EmptyView>.skeleton(contrast.colour(.skeleton))
             }
             .accessibilityHidden(true)
             PrefsStatusLine(SessionsCopy.loading)
@@ -313,7 +313,7 @@ struct SessionsView: View {
                         row(session, chosen: session.id == current)
                         if index + 1 < sessions.count {
                             DeviceListFrame<EmptyView>.separator(
-                                deviceColour(.hairline), bySelection: session.id == current || sessions[index + 1].id == current)
+                                contrast.colour(.hairline), bySelection: session.id == current || sessions[index + 1].id == current)
                         }
                     }
                 }
@@ -333,12 +333,7 @@ struct SessionsView: View {
 
     /// Draws the current read state in the shared device list card.
     private func devicesFrame<Content: View>(@ViewBuilder rows: () -> Content) -> some View {
-        DeviceListFrame(fill: deviceColour(.cardBackground), border: deviceColour(.hairline), content: rows)
-    }
-
-    /// Resolves an ink for the Devices card in the current contrast.
-    private func deviceColour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+        DeviceListFrame(fill: contrast.colour(.cardBackground), border: contrast.colour(.hairline), content: rows)
     }
 
     /// One device as 3.14.13 draws it (`DeviceRowLabel`): its tile, its name over "This Mac" or when it was last seen,

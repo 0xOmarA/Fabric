@@ -110,7 +110,7 @@ package struct PrefsSectionStack<Content: View>: View {
 
     /// Applies the Settings hairline to the kit's section stack.
     package var body: some View {
-        FormSectionStack(ink: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))) { content }
+        FormSectionStack(ink: contrast.colour(.hairline)) { content }
     }
 }
 
@@ -127,7 +127,7 @@ package struct PrefsSectionDivider: View {
 
     /// The hairline.
     package var body: some View {
-        FormSectionBreak(ink: Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast)))
+        FormSectionBreak(ink: contrast.colour(.hairline))
     }
 }
 

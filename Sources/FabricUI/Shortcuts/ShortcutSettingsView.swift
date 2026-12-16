@@ -74,12 +74,12 @@ package struct ShortcutSettingsView: View {
     }
 
     private var rule: some View {
-        Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.shortcutRule), contrast: contrast))).frame(height: 1)
+        Rectangle().fill(contrast.colour(.shortcutRule)).frame(height: 1)
     }
 
     private func glyph(_ icon: IconOutline) -> some View {
         Image(nsImage: icon.image(side: 16)).renderingMode(.template)
-            .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.quietIconGlyph), contrast: contrast)))
+            .foregroundStyle(contrast.colour(.quietIconGlyph))
     }
 
     private func clearButton(_ label: String, action: @escaping () -> Void) -> some View {

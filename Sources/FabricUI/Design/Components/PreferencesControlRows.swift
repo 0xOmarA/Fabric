@@ -275,7 +275,7 @@ package struct PrefsFieldRow: View {
 
     /// The field's refusal treatment. Its icon stays out of the accessibility tree.
     private func errorLine(_ error: String) -> some View {
-        InlineNoticeField(tint: Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))) {
+        InlineNoticeField(tint: contrast.colour(.metaText)) {
             PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
     }
@@ -388,7 +388,7 @@ package struct PrefsButtonStyle: ButtonStyle {
         let disabledPrimary = !enabled && kind == .primary
         return label
             .font(Font(FabricFont.font(.prefsSectionTitle)))
-            .foregroundStyle(colour(disabledPrimary ? .primaryDisabledText : kind == .standard ? .listButtonText : .onPrimary, contrast: contrast))
+            .foregroundStyle(contrast.colour(disabledPrimary ? .primaryDisabledText : kind == .standard ? .listButtonText : .onPrimary))
             .lineLimit(1)
             .padding(.horizontal, padding)
             .frame(minWidth: minimumWidth)
@@ -414,11 +414,6 @@ package struct PrefsButtonStyle: ButtonStyle {
         case .primary: PrefsButtonLook.colour(of: .green, in: state, contrast: contrast)
         case .destructive: PrefsButtonLook.colour(of: .destructive, in: enabled ? state : .rest, contrast: contrast)
         }
-    }
-
-    /// `role` in `contrast`.
-    private static func colour(_ role: ColourRole, contrast: ContrastSetting) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 
@@ -553,17 +548,12 @@ package struct PrefsExampleCard<Content: View, Accessory: View>: View {
 
     /// The caption and the card.
     package var body: some View {
-        SettingsExampleCard(maximumWidth: PreferencesRows.measure, fill: colour(.cardBackground), border: colour(.hairline)) {
+        SettingsExampleCard(maximumWidth: PreferencesRows.measure, fill: contrast.colour(.cardBackground), border: contrast.colour(.hairline)) {
             PrefsText(caption, role: .prefsCaption, colour: .fixed(.metaText))
         } content: {
             content
         } accessory: {
             accessory
         }
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }

@@ -55,11 +55,11 @@ package struct FormSheet<Content: View, Footer: View>: View {
 
     /// The shared shell hosted with the application's native controls.
     package var body: some View {
-        SheetShell(title, size: size, surface: colour(.cardBackground), leading: leading, bodyFit: bodyFit, fitsWidth: fitsWidth) {
+        SheetShell(title, size: size, surface: contrast.colour(.cardBackground), leading: leading, bodyFit: bodyFit, fitsWidth: fitsWidth) {
             PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText))
         } close: {
             FormTitleCloseButton(closeLabel, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
-                                 ink: colour(.quietIconGlyph), style: PrefsPlainButtonStyle(), close: close)
+                                 ink: contrast.colour(.quietIconGlyph), style: PrefsPlainButtonStyle(), close: close)
             .firstClick(size == .verification ? .others : .onlyHere)
             .keyboardShortcut(size == .verification ? .cancelAction : nil)
             .disabled(!allowsClose)
@@ -72,15 +72,10 @@ package struct FormSheet<Content: View, Footer: View>: View {
         } footer: {
             footer
         }
-        .sheetEdge(colour(.cardRim), width: scheme == .dark ? 1 : 0.5)
+        .sheetEdge(contrast.colour(.cardRim), width: scheme == .dark ? 1 : 0.5)
         .interactiveDismissDisabled(!allowsClose)
         .background {
             if !shortcuts.isEmpty { FormSheetShortcutHost(actions: shortcuts).frame(width: 0, height: 0) }
         }
-    }
-
-    /// Resolves the dialog's existing colour roles at its display contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
