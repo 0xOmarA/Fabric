@@ -2030,3 +2030,18 @@ enum JoinPillRefusal {
     /// The call rule refuses joining for now.
     case notNow
 }
+
+/// Keeps the account portrait request alive for the lifetime of this menu item.
+nonisolated private final class AccountPhotoMenuItem: NSMenuItem {
+    /// The picture demand for as long as the item lives.
+    @MainActor private var picture: PersonPicture?
+
+    /// Binds the menu to the account's own picture.
+    @MainActor func show(person user: UserId, photo: MxcUri?, from source: (any RoomAvatarImages)?, side: CGFloat) {
+        let size = PersonPictureSize.avatar(side)
+        let picture = PersonPicture()
+        picture.changed = { [weak self] state in self?.image = state.menuImage(size: size) }
+        self.picture = picture
+        picture.show(user, photo: photo, from: source, size: size)
+    }
+}

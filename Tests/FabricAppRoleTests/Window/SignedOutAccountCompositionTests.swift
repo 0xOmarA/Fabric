@@ -256,9 +256,7 @@ struct SignedOutAccountCompositionTests {
         #expect(sheets.1)
     }
 
-    /// The Dock's Show All Mentions and an account menu that still lists a removed account (it was built before the
-    /// window heard the removal) are refused for it and said: the window stays on the first account, Mentions is not
-    /// chosen, and the refused menu choice counts as no account switch.
+    /// An old Not Delivered item and an account switcher opened before removal must both refuse the departed account.
     @Test func theDockAndAStaleAccountMenuRefuseARemovedAccount() async throws {
         // Arrange
         let open = try await Self.launchWithSecretMessage()
@@ -266,9 +264,10 @@ struct SignedOutAccountCompositionTests {
         let rows = window.signedInAccounts
         try await Self.retireTheSecondAccount(in: open)
         let switches = window.statistics.accountSwitches
+        let tab = window.shell.rail.chosenTab
 
         // Act
-        window.showMentions(of: AppScene.secondAccount)
+        window.showUndelivered(WindowAccountSwitchTests.others[0], of: AppScene.secondAccount, message: nil, navigation: window.startNavigation())
         await open.scene.settle { window.statistics.signedOutRefusals == 1 }
         window.signedInAccounts = rows
         let item = try #require(window.accountMenu().items.first { $0.representedObject as? String == AppScene.secondAccount.rawValue })
@@ -280,14 +279,13 @@ struct SignedOutAccountCompositionTests {
 
         // Assert
         #expect(shown.0 == open.account.key)
-        #expect(shown.1 != .mentions)
+        #expect(shown.1 == tab)
         #expect(shown.2 == switches)
         #expect(open.scene.prompts.informations == [AppCopy.accountNotSignedIn, AppCopy.accountNotSignedIn])
     }
 
-    /// While the window still shows an account it has heard leave (before it moves to the next one), a room, a profile
-    /// and Show All Mentions of that account are refused and said, and none of them changes the window: its room stays,
-    /// the inspector shows no profile and Mentions is not chosen.
+    /// A room, profile or undelivered event cannot open on an account the window still shows after its removal.
+    /// Wait for the profile refusal before opening the Dock item, which supersedes any lookup still in flight.
     @Test func theShownAccountIsRefusedOnceTheWindowHeardItLeave() async throws {
         // Arrange
         let open = try await Self.launchWithSecretMessage()
@@ -296,12 +294,15 @@ struct SignedOutAccountCompositionTests {
         let first = try #require(window.signedInAccounts.first { $0.key == open.account.key })
         window.navigate(to: .room(second, .room(WindowAccountSwitchTests.others[0]), via: []))
         await open.scene.settle { window.session?.surface.key == second && window.shownFacts?.room == WindowAccountSwitchTests.others[0] }
+        let tab = window.shell.rail.chosenTab
 
         // Act
         window.signedInAccounts = [first]
         window.navigate(to: .room(second, .room(WindowAccountSwitchTests.others[1]), via: []))
         window.navigate(to: .user(second, AppScene.alice))
-        window.showMentions(of: second)
+        await open.scene.settle { window.statistics.signedOutRefusals == 2 }
+        let failed = DockUndeliveredMessage(target: .event(try EventId("$failed:fabric.test")), thread: .main)
+        window.showUndelivered(WindowAccountSwitchTests.others[1], of: second, message: failed, navigation: window.startNavigation())
         await open.scene.settle { window.statistics.signedOutRefusals == 3 }
         await open.commandsSettled()
         let shown = (window.session?.surface.key, window.session?.shownRoom, window.inspector.content, window.shell.rail.chosenTab)
@@ -311,7 +312,7 @@ struct SignedOutAccountCompositionTests {
         #expect(shown.0 == second)
         #expect(shown.1 == WindowAccountSwitchTests.others[0])
         #expect(shown.2 != .profile(AppScene.alice))
-        #expect(shown.3 != .mentions)
+        #expect(shown.3 == tab)
         #expect(open.scene.prompts.informations == Array(repeating: AppCopy.accountNotSignedIn, count: 3))
     }
 

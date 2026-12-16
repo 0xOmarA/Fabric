@@ -110,8 +110,7 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         return true
     }
 
-    /// The Dock menu (DESIGN.md 3.28.2): Not Delivered while a message is not delivered, Mentions with Show All Mentions,
-    /// and New Message, built from the Dock's last read of every account's store.
+    /// Not Delivered and New Message, built from the Dock's last read of each account.
     package func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         autoreleasepool {
             composition.dock?.menu()

@@ -102,8 +102,8 @@ screen mentions/mentions-loading.* Mentions while its first read is pending, pas
 screen mentions/mentions-failed.* Mentions whose local read failed, with Try Again
 screen mentions/mentions-older-failed.* Mentions whose older mentions failed on the server, the end line with its retry
 screen mentions/mentions-history-unread.* Mentions over messages this Mac cannot decrypt: the end line says older encrypted messages are still to be read here
-screen dock-menu/dock-menu.* The Dock menu: Not Delivered and Mentions at their cap of five, Show All Mentions, New Message
-screen dock-menu/dock-menu-accounts.* The Dock menu's account submenu, an unreadable account dimmed with its reason
+screen dock-menu/dock-menu.* Five recent Not Delivered conversations with their accounts and New Message
+screen dock-menu/dock-menu-accounts.* The Dock menu when accounts cannot be read and New Message is disabled
 screen s32/design-review.* Design Review with its message box at the smallest (11 pt) and the largest (30 pt) text step
 screen s32/design-review-thread.* Its thread in the right card at the smallest and the largest text step
 screen s3/shell-reduce-transparency.*,s3/shell-reduce-motion.*,s3/shell-differentiate-without-colour.* The main window under Reduce Transparency, Reduce Motion and Differentiate Without Colour, each alone

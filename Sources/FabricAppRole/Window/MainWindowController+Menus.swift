@@ -42,11 +42,8 @@ extension MainWindowController {
         openMenus.removeAll { $0.menu == nil || $0.menu === menu }
     }
 
-    /// The accounts `menu` may name: every signed-in account for the account tile's menu and the Dock menu (and its
-    /// Show All Mentions submenu); for a menu that opened in the Settings window, the account of an account's pane,
-    /// every signed-in account for the panes that list or choose among the accounts (Notifications and Privacy &
-    /// Security with their Account pop-up, Agents, Storage, Sync) and none for the panes of the Mac's own settings; otherwise
-    /// the account the window shows.
+    /// The Dock, account switcher and multi-account settings can all name every signed-in account.
+    /// Other menus belong to the account on screen or, for Mac-wide settings, to no account.
     func accountsNamed(by menu: NSMenu) -> [AccountKey] {
         if menu.identifier == Self.accountMenuIdentifier || menu.identifier == DockMenuBuilder.menuIdentifier {
             return signedInAccounts.map(\.key)

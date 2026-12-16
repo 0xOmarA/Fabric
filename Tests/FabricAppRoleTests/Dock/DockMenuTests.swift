@@ -12,24 +12,25 @@ struct DockMenuTests {
     static let personal = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// The second account.
     static let work = try! AccountKey("fedcba9876543210fedcba9876543210")
-    /// Its user.
-    static let me = try! UserId("@me:example.org")
-    /// The second account's user.
-    static let ada = try! UserId("@ada:work.example")
 
-    /// Highlights are available in Activity and do not populate the Dock menu, even across accounts.
-    @Test func highlightsDoNotCreateADockMenuSection() {
+    /// Identical titles in different accounts still route to the selected failure.
+    @Test func choosingAFailedConversationUsesItsAccount() throws {
         // Arrange
-        let facts = DockMenuFacts(
-            accounts: [
-                Self.account(Self.personal, Self.me, "Omar", mentions: [Self.conversation(Self.personal, "Book Club", recency: 10)]),
-                Self.account(Self.work, Self.ada, "Ada", mentions: [Self.conversation(Self.work, "Design", recency: 20)]),
-            ], newMessageEnabled: true)
+        let room = Self.conversation(Self.work, "Plans", recency: 10)
+        let facts = DockMenuFacts(accounts: [
+            DockAccount(key: Self.personal, name: "Personal", undelivered: [Self.conversation(Self.personal, "Plans", recency: 11)]),
+            DockAccount(key: Self.work, name: "Work", undelivered: [room]),
+        ], newMessageEnabled: true)
+        var opened: [(AccountKey, RoomId)] = []
+        let menu = DockMenuBuilder.menu(facts, open: { opened.append(($0, $1)) }, newMessage: {})
+
         // Act
-        let titles = Self.titles(Self.menu(facts))
+        let item = try #require(menu.items.first { $0.subtitle == "Work" })
+        _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
 
         // Assert
-        #expect(titles == ["New Message"])
+        #expect(opened.count == 1)
+        #expect(opened.first?.0 == Self.work && opened.first?.1 == room.room)
     }
 
     /// While a readable account holds an undelivered message the menu starts with the "Not Delivered" header and up to
@@ -39,18 +40,16 @@ struct DockMenuTests {
         let failed = (0..<6).map { index in Self.conversation(Self.personal, "Failed \(index)", recency: Int64(index)) }
         let facts = DockMenuFacts(
             accounts: [
-                Self.account(Self.personal, Self.me, "Omar", undelivered: failed),
+                DockAccount(key: Self.personal, name: "Omar", undelivered: failed),
                 DockAccount(
-                    key: Self.work, user: Self.ada, name: "@ada:work.example", standing: .locked,
-                    mentions: [Self.conversation(Self.work, "Secret", recency: 99)], undelivered: [Self.conversation(Self.work, "Hidden", recency: 99)]),
+                    key: Self.work, name: "@ada:work.example", standing: .locked,
+                    undelivered: [Self.conversation(Self.work, "Hidden", recency: 99)]),
             ], newMessageEnabled: true)
         let unreadable = DockMenuFacts(
             accounts: [
-                DockAccount(
-                    key: Self.personal, user: Self.me, name: "@me:example.org", standing: .storeUnavailable,
-                    mentions: [Self.conversation(Self.personal, "Kept", recency: 1)], undelivered: [])
+                DockAccount(key: Self.personal, name: "@me:example.org", standing: .storeUnavailable),
             ], newMessageEnabled: false)
-        let quiet = DockMenuFacts(accounts: [Self.account(Self.personal, Self.me, "Omar")], newMessageEnabled: true)
+        let quiet = DockMenuFacts(accounts: [DockAccount(key: Self.personal, name: "Omar")], newMessageEnabled: true)
 
         // Act
         let menu = Self.menu(facts)
@@ -79,19 +78,19 @@ struct DockMenuTests {
         let old = (0..<5).reversed().map { index in Self.conversation(Self.personal, "Old \(index)", recency: 90_000 + Int64(index)) }
         let fresh = Self.conversation(Self.work, "Fresh", recency: 500)
         let failedAgain = [Self.conversation(Self.personal, "Old 0", recency: 90_100)] + old.dropLast()
-        let unreadable = DockAccount(key: Self.personal, user: Self.me, name: "Omar", standing: .storeUnavailable, mentions: [], undelivered: [])
+        let unreadable = DockAccount(key: Self.personal, name: "Omar", standing: .storeUnavailable)
 
         // Act
-        let first = order.stamp([Self.account(Self.personal, Self.me, "Omar", undelivered: old), Self.account(Self.work, Self.ada, "Ada")])
+        let first = order.stamp([DockAccount(key: Self.personal, name: "Omar", undelivered: old), DockAccount(key: Self.work, name: "Ada")])
         let second = order.stamp([
-            Self.account(Self.personal, Self.me, "Omar", undelivered: old), Self.account(Self.work, Self.ada, "Ada", undelivered: [fresh]),
+            DockAccount(key: Self.personal, name: "Omar", undelivered: old), DockAccount(key: Self.work, name: "Ada", undelivered: [fresh]),
         ])
         let third = order.stamp([
-            Self.account(Self.personal, Self.me, "Omar", undelivered: failedAgain), Self.account(Self.work, Self.ada, "Ada", undelivered: [fresh]),
+            DockAccount(key: Self.personal, name: "Omar", undelivered: failedAgain), DockAccount(key: Self.work, name: "Ada", undelivered: [fresh]),
         ])
-        _ = order.stamp([unreadable, Self.account(Self.work, Self.ada, "Ada", undelivered: [fresh])])
+        _ = order.stamp([unreadable, DockAccount(key: Self.work, name: "Ada", undelivered: [fresh])])
         let readableAgain = order.stamp([
-            Self.account(Self.personal, Self.me, "Omar", undelivered: failedAgain), Self.account(Self.work, Self.ada, "Ada", undelivered: [fresh]),
+            DockAccount(key: Self.personal, name: "Omar", undelivered: failedAgain), DockAccount(key: Self.work, name: "Ada", undelivered: [fresh]),
         ])
 
         // Assert
@@ -108,7 +107,7 @@ struct DockMenuTests {
     @Test func aConversationBackFromBelowTheFiveStaysBelowNewerFailures() {
         // Arrange
         let six = (1...6).map { index in Self.conversation(Self.personal, "C\(index)", recency: Int64(index * 10)) }
-        let read = { (numbers: [Int]) in [Self.account(Self.personal, Self.me, "Omar", undelivered: numbers.map { six[$0 - 1] })] }
+        let read = { (numbers: [Int]) in [DockAccount(key: Self.personal, name: "Omar", undelivered: numbers.map { six[$0 - 1] })] }
         let listed = Self.conversation(Self.personal, "Listed", recency: 50)
         let late = Self.conversation(Self.personal, "Late", recency: 40)
         var sent = DockFailureOrder()
@@ -121,8 +120,8 @@ struct DockMenuTests {
         _ = pushed.stamp(read([5, 4, 3, 2, 1]))
         let afterSixth = pushed.stamp(read([6, 5, 4, 3, 2]))
         let afterSixthSent = pushed.stamp(read([5, 4, 3, 2, 1]))
-        _ = fresh.stamp([Self.account(Self.personal, Self.me, "Omar", undelivered: [listed])])
-        let failedSince = fresh.stamp([Self.account(Self.personal, Self.me, "Omar", undelivered: [listed, late])])
+        _ = fresh.stamp([DockAccount(key: Self.personal, name: "Omar", undelivered: [listed])])
+        let failedSince = fresh.stamp([DockAccount(key: Self.personal, name: "Omar", undelivered: [listed, late])])
 
         // Assert
         #expect(Self.notDelivered(afterTryAgain) == ["C5", "C4", "C3", "C2", "C1"])
@@ -141,33 +140,33 @@ struct DockMenuTests {
 
         // Act
         let read = order.stamp([
-            Self.account(Self.personal, Self.me, "Omar", undelivered: personal), Self.account(Self.work, Self.ada, "Ada", undelivered: work),
+            DockAccount(key: Self.personal, name: "Omar", undelivered: personal), DockAccount(key: Self.work, name: "Ada", undelivered: work),
         ])
 
         // Assert
         #expect(Self.notDelivered(read) == ["Mine 0", "Work 0", "Mine 1", "Work 1", "Mine 2"])
     }
 
-    /// VoiceOver announces a failed conversation and its account in a menu covering multiple accounts.
-    @Test func dockMenuItemsAreAnnounced() {
+    /// AppKit uses the native title, subtitle and enabled state when announcing these items.
+    @Test func dockRowsNameTheirAccountOnlyWhenNeeded() throws {
         // Arrange
-        let undelivered = [Self.conversation(Self.personal, "Family", recency: 1)]
-        let personal = Self.account(Self.personal, Self.me, "Personal", undelivered: undelivered)
-        let several = DockAccount(key: Self.work, user: Self.ada, name: "Work", standing: .locked, mentions: [], undelivered: [])
-        let one = DockMenuFacts(accounts: [personal], newMessageEnabled: false)
-        let two = DockMenuFacts(accounts: [personal, several], newMessageEnabled: true)
+        let failed = Self.conversation(Self.personal, "Family", recency: 1)
+        let personal = DockAccount(key: Self.personal, name: "Personal", undelivered: [failed])
+        let work = DockAccount(key: Self.work, name: "Work", standing: .locked)
 
         // Act
-        let single = Self.menu(one).items.filter { !$0.isSeparatorItem }.map(DockMenuAnnouncement.text)
-        let multiple = Self.menu(two).items.filter { !$0.isSeparatorItem }.map(DockMenuAnnouncement.text)
+        let single = Self.menu(DockMenuFacts(accounts: [personal], newMessageEnabled: false))
+        let both = Self.menu(DockMenuFacts(accounts: [personal, work], newMessageEnabled: true))
 
         // Assert
-        #expect(single == ["Not Delivered", "Family", "New Message, dimmed"])
-        #expect(multiple == ["Not Delivered", "Family, Personal", "New Message"])
+        let title = try #require(single.items.first { $0.title == "Family" })
+        #expect(title.subtitle == nil)
+        #expect(both.items.first { $0.title == "Family" }?.subtitle == "Personal")
+        #expect(single.items.last?.isEnabled == false && both.items.last?.isEnabled == true)
     }
 
-    /// With no account signed in the Mentions section is absent: New Message alone, disabled.
-    @Test func dockMenuWithoutAnAccountHasNoMentionsSection() throws {
+    /// A signed-out menu contains only a disabled New Message.
+    @Test func signedOutMenuDisablesNewMessage() throws {
         // Arrange
         let facts = DockMenuFacts(accounts: [], newMessageEnabled: false)
 
@@ -181,19 +180,12 @@ struct DockMenuTests {
 
     /// The menu of `facts`, with actions that do nothing.
     static func menu(_ facts: DockMenuFacts) -> NSMenu {
-        DockMenuBuilder.menu(
-            DockMenuContent.entries(facts), actions: DockMenuActions(open: { _, _, _ in }, showMentions: { _ in }, newMessage: {}),
-            locale: Locale(identifier: "en_US"))
+        DockMenuBuilder.menu(facts, open: { _, _ in }, newMessage: {})
     }
 
     /// The titles of the Not Delivered section's conversations in the menu of `accounts`.
     static func notDelivered(_ accounts: [DockAccount]) -> [String] {
-        DockMenuContent.entries(DockMenuFacts(accounts: accounts, newMessageEnabled: true)).compactMap { entry in
-            guard case .conversation(let conversation, section: .notDelivered, _) = entry else {
-                return nil
-            }
-            return conversation.name
-        }
+        DockMenuFacts(accounts: accounts, newMessageEnabled: true).undelivered.map(\.name)
     }
 
     /// The items' titles, headers in brackets and separators as "---".
@@ -204,13 +196,6 @@ struct DockMenuTests {
             }
             return item.isSectionHeader ? "[\(item.title)]" : item.title
         }
-    }
-
-    /// A readable account.
-    static func account(
-        _ key: AccountKey, _ user: UserId, _ name: String, mentions: [DockConversation] = [], undelivered: [DockConversation] = []
-    ) -> DockAccount {
-        DockAccount(key: key, user: user, name: name, standing: .readable, mentions: mentions, undelivered: undelivered)
     }
 
     /// A conversation named `name` of `account`.

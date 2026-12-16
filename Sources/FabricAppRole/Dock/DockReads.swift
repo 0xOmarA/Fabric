@@ -7,10 +7,8 @@ internal import FabricSync
 internal import FabricUI
 package import Foundation
 
-/// What the Dock reads of one account's store, in one reader snapshot (PN 1.11.2, DESIGN.md 3.28): the badge's rooms,
-/// the conversations with highlight records (the stored history's highlight kind, never a record that only notifies;
-/// decision 16, answer 17), the conversations whose send queue holds a blocked or failed message (3.11's red phases,
-/// the fact the row's failed preview reads), and the account's own display name.
+/// One snapshot for the badge, the account's name and its most recent failed sends.
+/// Highlights count towards the badge through the same room totals as the sidebar.
 ///
 /// ```swift
 /// let read = try await DockReads.read(user: me, account: key, readers: pool, locale: locale)
@@ -18,16 +16,11 @@ package import Foundation
 nonisolated package enum DockReads {
     /// One snapshot of `readers`' store.
     package static func read(user: UserId, account: AccountKey, readers: ReaderPool, locale: Locale) async throws(StoreFailure) -> DockAccountRead {
-        let limit = try DockMenuContent.pageRows.limit()
+        let limit = try PageRows(clamping: DockMenuFacts.sectionLimit).limit()
         return try await readers.read { snapshot throws(StoreFailure) -> DockAccountRead in
             let rows = try snapshot.query(DockBadgeQuery.rooms, NoBindings())
             let hidden = try NotificationRulesReading.roomsWithAlertsHidden(rows.compactMap(\.joinedRoom), account: user, in: snapshot)
             let badge = rows.map { $0.room(alertsHidden: hidden) }
-            let mentions = try NotificationHistory.conversationsWithHighlights(limit: limit, in: snapshot).map { conversation throws(StoreFailure) in
-                DockConversation(
-                    account: account, room: conversation.room, name: try name(of: conversation.room, locale: locale, in: snapshot),
-                    recency: conversation.latest.milliseconds)
-            }
             let failed = try snapshot.query(DockUndeliveredQuery.newest, DockUndeliveredQuery.bindings(limit: limit))
             let undelivered = try failed.map { row throws(StoreFailure) in
                 DockConversation(account: account, room: row.room, name: try name(of: row.room, locale: locale, in: snapshot), recency: row.position)
@@ -37,7 +30,7 @@ nonisolated package enum DockReads {
                 case .named(let text): RoomListText.title(.plain(text), locale: locale)
                 case .unnamed: nil
                 }
-            return DockAccountRead(name: own, badge: badge, mentions: mentions, undelivered: undelivered)
+            return DockAccountRead(name: own, badge: badge, undelivered: undelivered)
         }.value
     }
 
@@ -70,8 +63,6 @@ nonisolated package struct DockAccountRead: Sendable, Equatable {
     package let name: String?
     /// Every listed room as the badge reads it.
     package let badge: [BadgeRoom]
-    /// Up to five conversations with highlight records, newest highlight first.
-    package let mentions: [DockConversation]
     /// Up to five conversations holding a message that was not delivered, newest failure first.
     package let undelivered: [DockConversation]
 }

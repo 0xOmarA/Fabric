@@ -20,10 +20,8 @@ import Testing
 /// The Dock through the production composition (DESIGN.md 3.28, PN 1.11.2): the badge and the menu read the signed-in
 /// account's store, and the menu's items act on the main window.
 ///
-/// Weaker oracle than the row's tuwunel checks: the highlight and notify records are written as the notify ledger writes
-/// them (`notify_history` rows), not decided from pushed events, and the Mentions view's own list is W14.4's, so the
-/// check stops at the rail's Mentions tab being chosen. A scene signs in one account, so the menu's two-account cases
-/// are DockMenuTests' over the menu's facts.
+/// The in-memory homeserver supplies notifications and send failures. The menu tests also
+/// exercise ordering across multiple accounts and the actions attached to their rows.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DockCompositionTests {
@@ -42,7 +40,7 @@ struct DockCompositionTests {
         let dock = try #require(open.composition.dock)
 
         // Act
-        await open.scene.settle { dock.badge == .activity && dock.accounts.first?.mentions.count == 2 }
+        await open.scene.settle { dock.badge == .activity }
         let shown = (dock.tile as? RecordedDockTile)?.shown
         let menu = dock.menu()
         await open.close()
@@ -64,7 +62,6 @@ struct DockCompositionTests {
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
         let session = open.session
         let rail = open.window.shell.rail
-        let account = open.account.key
         await open.scene.settle { !session.rail.displayed.isEmpty }
         var steps: [RailStep] = []
         var rings: [RoomId?] = []
@@ -81,7 +78,7 @@ struct DockCompositionTests {
         session.rail.click(Self.space)
         await Self.showsRows(open)
         step()
-        open.window.showMentions(of: account)
+        open.window.perform(.mentions)
         await Self.showsRows(open)
         step()
         rail.onTab(.home)
@@ -98,7 +95,7 @@ struct DockCompositionTests {
         rail.onTab(.home)
         await Self.showsRows(open)
         step()
-        open.window.showMentions(of: account)
+        open.window.perform(.mentions)
         session.selectSpace(.one)
         rail.onTab(.directMessages)
         rail.onTab(.home)
@@ -137,7 +134,7 @@ struct DockCompositionTests {
         let fromDirect = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
         session.rail.click(Self.space)
         await Self.showsRows(open)
-        open.window.showMentions(of: open.account.key)
+        open.window.perform(.mentions)
         open.window.router.perform(.showMessagesScope, sender: nil)
         await Self.showsRows(open)
         let fromMentions = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
@@ -177,7 +174,7 @@ struct DockCompositionTests {
         rail.onTab(.directMessages)
         await Self.showsRows(open)
         let inDirect = (ring: session.rail.chosen, tab: rail.chosenTab)
-        open.window.showMentions(of: open.account.key)
+        open.window.perform(.mentions)
         await Self.showsRows(open)
         let inMentions = (ring: session.rail.chosen, tab: rail.chosenTab)
         rail.onTab(.directMessages)

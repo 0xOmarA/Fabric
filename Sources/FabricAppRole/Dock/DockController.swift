@@ -99,15 +99,9 @@ package final class DockController {
     /// The Dock menu from the last read.
     package func menu() -> NSMenu {
         let facts = DockMenuFacts(accounts: accounts, newMessageEnabled: window?.canPerform(.newMessage) ?? false, accountsReadable: accountsReadable)
-        let actions = DockMenuActions(
-            open: { [weak self] account, room, section in self?.open(room, of: account, from: section) },
-            showMentions: { [weak self] account in self?.showMentions(of: account) },
+        return DockMenuBuilder.menu(
+            facts, open: { [weak self] account, room in self?.open(room, of: account) },
             newMessage: { [weak self] in self?.newMessage() })
-        let sessions = window?.openedSessions() ?? []
-        return DockMenuBuilder.menu(DockMenuContent.entries(facts), actions: actions, locale: locale) { key in
-            let session = sessions.first { $0.surface.key == key }
-            return (session?.ownPhoto, session?.avatars)
-        }
     }
 
     /// Reads until no change arrived during the last read.
@@ -178,39 +172,31 @@ package final class DockController {
     private func read(_ row: RegisteredAccount) async -> (DockAccount, [BadgeRoom]) {
         let user = row.userId
         if case .restricted(.locked, _) = process.restrictions.restriction(of: row.key) {
-            return (DockAccount(key: row.key, user: user, name: user.rawValue, standing: .locked, mentions: [], undelivered: []), [])
+            return (DockAccount(key: row.key, name: user.rawValue, standing: .locked), [])
         }
         guard case .readers(let readers) = await process.runtime.accounts.readers(for: row.key) else {
-            return (DockAccount(key: row.key, user: user, name: user.rawValue, standing: .storeUnavailable, mentions: [], undelivered: []), [])
+            return (DockAccount(key: row.key, name: user.rawValue, standing: .storeUnavailable), [])
         }
         do {
             let found = try await DockReads.read(user: user, account: row.key, readers: readers, locale: locale)
-            let account = DockAccount(
-                key: row.key, user: user, name: found.name ?? user.rawValue, standing: .readable, mentions: found.mentions, undelivered: found.undelivered)
+            let account = DockAccount(key: row.key, name: found.name ?? user.rawValue, undelivered: found.undelivered)
             return (account, found.badge)
         } catch {
             Log.ui.error("the Dock could not read an account's store: \(cases: error)")
-            return (DockAccount(key: row.key, user: user, name: user.rawValue, standing: .storeUnavailable, mentions: [], undelivered: []), [])
+            return (DockAccount(key: row.key, name: user.rawValue, standing: .storeUnavailable), [])
         }
     }
 
-    /// Activates Fabric and opens `room` of `account` in the main window, switching its account first when needed; from
-    /// Not Delivered, at the conversation's oldest message still not delivered, read from the account's store.
-    private func open(_ room: RoomId, of account: AccountKey, from section: DockSection) {
+    /// Open the oldest undelivered message in this conversation unless another navigation wins the race.
+    private func open(_ room: RoomId, of account: AccountKey) {
         window?.parts.activator.activateForDestination()
         window?.bringForward()
-        switch section {
-        case .mentions:
-            window?.navigate(to: .room(account, .room(room), via: []))
-        case .notDelivered:
-            let process = self.process
-            // The press is the window's newest navigation now; a destination chosen while the store is read wins.
-            let navigation = window?.startNavigation()
-            tasks.spawn { [weak self] in
-                let message = await Self.oldestUndelivered(in: room, of: account, process: process)
-                if let navigation {
-                    self?.window?.showUndelivered(room, of: account, message: message, navigation: navigation)
-                }
+        let process = self.process
+        let navigation = window?.startNavigation()
+        tasks.spawn { [weak self] in
+            let message = await Self.oldestUndelivered(in: room, of: account, process: process)
+            if let navigation {
+                self?.window?.showUndelivered(room, of: account, message: message, navigation: navigation)
             }
         }
     }
@@ -226,12 +212,6 @@ package final class DockController {
             Log.ui.error("the Dock could not read a conversation's undelivered messages: \(cases: error)")
             return nil
         }
-    }
-
-    /// Activates Fabric, brings the main window forward and opens `account`'s Mentions view.
-    private func showMentions(of account: AccountKey) {
-        window?.parts.activator.activateForDestination()
-        window?.showMentions(of: account)
     }
 
     /// Starts a new message in the main window, as File › New Message does.
