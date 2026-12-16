@@ -1,6 +1,6 @@
 # L49 Unloggable secrets (BB 7.3, F14): every type of a shipped module that holds a key, a token or another secret
 # fails to compile in a log line. The rule runs scripts/check-unloggable.sh over the symbol graphs of the debug build
-# (the same graphs and build as L6: `--symbol-graphs`, or the incremental build of `--graph-build`) and that build's
+# (`--symbol-graphs`, or the incremental build of `--graph-build`) and that build's
 # modules: the script takes the list of holders from the graphs, compiles a logging snippet for each one a snippet can
 # name, and judges the others by their printable conformances. Each failure is a finding at the type's declaration.
 #
@@ -41,7 +41,6 @@ return {
                 if (-f "$root/Package.swift") {
                     my @swift = ('swift', 'build', '--package-path', $root, @{ $context->{build_args} });
                     if (!defined $context->{symbol_graphs}) {
-                        # The build L6 runs too; SwiftPM serialises the two on the build folder's lock.
                         my $build = $tools->run([@swift], merge => 1);
                         return { stage => 'build', result => $build } unless $build->{ok};
                     }

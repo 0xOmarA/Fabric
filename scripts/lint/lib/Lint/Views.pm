@@ -1,7 +1,4 @@
-# Views of one source file that the lint rules match their patterns against (BB 1.7). Each view keeps the file's line
-# numbers, so a hit on line n of a view is a finding on line n of the file. The views were ported from the awk and
-# sed programs of the former scripts/lint.sh, with the same state machines and the same quirks, because the engine's
-# findings must equal the old script's byte for byte (scripts/lint/parity.sh). Files are handled as bytes: every
+# Lint views keep each match on its original line. Files are handled as bytes. Every
 # character these machines react to is ASCII, and a UTF-8 sequence never contains an ASCII byte.
 package Lint::Views;
 

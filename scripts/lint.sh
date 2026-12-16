@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fabric lint rules (BB 1.7). Any finding fails the run.
 #
-# Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...] [--skip-rules L6,...] [--changed] [--base REV]
+# Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...] [--skip-rules L49,...] [--changed] [--base REV]
 #                        [--rule-dir DIR] [--symbol-graphs DIR] [--package-json FILE]
 #        scripts/lint.sh --list-rules
 #
@@ -10,13 +10,10 @@
 #   --rules LIST    comma separated rule ids to run (default: all); an unknown id is a usage error
 #   --skip-rules LIST
 #                   comma separated rule ids not to run out of those selected; scripts/test.sh lints every rule but
-#                   L6 before its build and `--rules L6 --symbol-graphs` after it
+#                   L49 before its build and runs L49 afterwards
 #   --symbol-graphs DIR
-#                   L6 and L49 read the symbol graphs the debug build wrote into DIR (scripts/lib/swift-flags.sh) instead of
-#                   building first; a Sources target without its graph is an internal error. Without this option a
-#                   run that selects L6 first runs that incremental build (`swift build` with the options of
-#                   scripts/lib/swift-flags.sh, in FABRIC_SCRATCH_PATH or the root's `.build`) and reads the graphs
-#                   it writes into the root's `.build/symbolgraphs` (Package.swift)
+#                   use the graphs and modules of an existing debug build for L49. Otherwise L49
+#                   runs the incremental debug build before checking the graphs.
 #   --package-json FILE
 #                   L1 judges imports against this package description (the output of `swift package dump-package`)
 #                   instead of dumping the root's manifest; lint's own tests hand in checked-in descriptions
@@ -34,7 +31,7 @@
 # `path[:symbol]  # reason` per line; an entry without a reason or that lifts no finding is itself a finding.
 #
 # Environment: FABRIC_SWIFTPM_CACHE (SwiftPM cache folder), FABRIC_SCRATCH_PATH (SwiftPM build folder, also of the
-# standalone L6 build; for the script's own repository `.build/b` when unset), FABRIC_LINT_TMP_ROOT (the folder of the run folders instead of .build/lint-tmp; lint's own tests).
+# standalone L49 build; for the script's own repository `.build/b` when unset), FABRIC_LINT_TMP_ROOT (the folder of the run folders instead of .build/lint-tmp; lint's own tests).
 #
 # Exit status: 0 clean, 1 findings, 64 bad arguments, 70 internal error. A tool that fails (swift, jq, git, a
 # worker of the engine, an unreadable file) is an internal error and never reads as "nothing found". The engine
@@ -55,7 +52,7 @@ RULES="all"
 # Options the engine takes as they are.
 ENGINE_ARGS=()
 SWIFTPM_CACHE="${FABRIC_SWIFTPM_CACHE:-$SCRIPT_DIR/../.tools/swiftpm-cache}"
-# Build folder for the rules that run SwiftPM (L1 dumps the package, L6 without --symbol-graphs builds and reads the
+# Build folder for the rules that run SwiftPM (L1 dumps the package, L49 without --symbol-graphs builds and reads the
 # symbol graphs the build writes); FABRIC_SCRATCH_PATH keeps parallel checkouts and verifiers from colliding on
 # `.build`. It belongs to this repository only: a --root elsewhere (a fixture, a copy) builds in its own `.build`,
 # never in a folder another package or a running `swift test` holds the lock of.
@@ -92,13 +89,8 @@ if [[ ${#SCRATCH_ARGS[@]} -eq 0 && "$ROOT" == "$OWN_ROOT" ]]; then
     SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
 fi
 
-# L6 or L49 selected without --symbol-graphs: the engine runs the debug build of scripts/test.sh (same options, same
-# build folder, so neither invalidates the other) and reads the graphs it writes. Only the root's own build folder is
-# used, as above. L49 also needs that build's options with --symbol-graphs, to ask SwiftPM where the modules are.
-graph_rule_selected() {
-    [[ ( "$RULES" == all || ",$RULES," == *,$1,* ) && ",$SKIPPED," != *,$1,* ]]
-}
-if graph_rule_selected L6 || graph_rule_selected L49; then
+# L49 needs the debug build options even with --symbol-graphs to locate the module directory.
+if [[ ( "$RULES" == all || ",$RULES," == *,L49,* ) && ",$SKIPPED," != *,L49,* ]]; then
     # shellcheck source=lib/swift-flags.sh
     source "$SCRIPT_DIR/lib/swift-flags.sh" || { echo "lint: internal error: cannot read scripts/lib/swift-flags.sh" >&2; exit 70; }
     BUILD_FOLDER=""

@@ -41,7 +41,7 @@ struct RunnerBuildScopeTests {
         ])
     }
 
-    /// `all` builds the whole package with every test target, as lint's L6 reads the symbol graphs of every module.
+    /// `all` builds the whole package with every test target, as lint's L49 reads the symbol graphs of every module.
     @Test func allBuildsEverything() async throws {
         let repository = try await RunnerStandIns()
         let bin = try UnitBundles.make(in: repository, named: SideBySide.bundles)

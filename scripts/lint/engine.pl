@@ -6,10 +6,9 @@
 #   folders excluded by their root-relative path, in byte order.
 # - Each file is read once, by one of a fixed number of forked workers, which builds only the views the file's
 #   rules need (scripts/lint/lib/Lint/Views.pm) and hands the file to every rule that examines it.
-# - The few external tools (swift package, swift format, jq, git) start before the scan, run beside it, and are
+# - The few external tools (swift package, swift format, git) start before the scan, run beside it, and are
 #   collected after it. Their number depends on the rules selected, never on the number of files.
-# - Findings are records sorted into the order the former bash script printed them in, so the output is
-#   byte-identical to it (scripts/lint/parity.sh).
+# - Sort findings after all workers finish so scheduling cannot change their order.
 #
 # Every failure of the machinery (a worker that dies, a file that cannot be read, a tool that fails, a rule that
 # examined no file while its folder holds Swift files) is an internal error: exit 70, never "clean". The stderr
@@ -199,47 +198,6 @@ sub run {
     return { ok => 1, status => $status, out => $out, err => $err };
 }
 
-# run_parallel(\@argvs, okmax => N): runs every command at once and waits for all of them; the results, in the order
-# of the commands, are those of run(). A job uses it for independent commands of one stage (L6's jq calls).
-sub run_parallel {
-    my ($self, $argvs, %options) = @_;
-    my $okmax = $options{okmax} // 0;
-    my (@results, %index_of);
-    for my $index (0 .. $#$argvs) {
-        my $argv = $argvs->[$index];
-        my $step = ++$self->{step};
-        my $out = "$self->{work}/tool.$self->{job}.$step.out";
-        my $err = "$self->{work}/tool.$self->{job}.$step.err";
-        $self->{started}++;
-        $results[$index] = { ok => 0, status => -1, out => $out, err => $err, argv => $argv };
-        my $pid = fork;
-        if (!defined $pid) {
-            push @{ $self->{errors} }, ["cannot start $argv->[0]: $!", ''];
-            next;
-        }
-        if ($pid == 0) {
-            open(STDOUT, '>', $out) or POSIX::_exit(126);
-            open(STDERR, '>', $err) or POSIX::_exit(126);
-            { no warnings 'exec'; exec { $argv->[0] } @$argv; }
-            POSIX::_exit(127);
-        }
-        $index_of{$pid} = $index;
-    }
-    for my $pid (keys %index_of) {
-        waitpid($pid, 0);
-        my $result = $results[ $index_of{$pid} ];
-        my $status = ($? & 127) ? 128 + ($? & 127) : $? >> 8;
-        $result->{status} = $status;
-        if ($status > $okmax || !-f $result->{out} || !-f $result->{err}) {
-            push @{ $self->{errors} }, ["$result->{argv}[0] exited with status $status (limit $okmax)", Lint::slurp($result->{err}) // ''];
-            next;
-        }
-        $result->{ok} = 1;
-    }
-    delete $_->{argv} for @results;
-    return @results;
-}
-
 # ---------------------------------------------------------------------------------------------------------------
 package main;
 
@@ -296,8 +254,7 @@ if ($opt{rules} eq 'all') {
     usage_error("unknown rule " . join(', ', @unknown) . "; known rules: " . join(' ', map { $_->{id} } @all_rules)) if @unknown;
     @rules = grep { $wanted{ $_->{id} } } @all_rules;
 }
-# --skip-rules LIST: the selected rules but these; scripts/test.sh lints every rule but L6 before its build and L6 on
-# the build's symbol graphs after it. An unknown id is a usage error, as in --rules.
+# Reject unknown exclusions just as we reject unknown selections.
 if ($opt{skip_rules} ne '') {
     my %skipped = map { $_ => 1 } grep { $_ ne '' } split /,/, $opt{skip_rules};
     my %known = map { $_->{id} => 1 } @all_rules;

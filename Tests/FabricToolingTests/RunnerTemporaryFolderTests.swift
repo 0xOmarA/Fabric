@@ -8,7 +8,7 @@ import Testing
 /// run's start.
 @Suite(.scratchDirectory)
 struct RunnerTemporaryFolderTests {
-    /// Every tool the run starts (in `all`: lint without L6, the build, the bin-path query, lint's L6 on the build's
+    /// Every tool the run starts (in `all`: lint without L49, the build, the bin-path query, lint's L49 on the build's
     /// symbol graphs and the nine `swift test` calls)
     /// sees the same existing run folder inside the throwaway repository and inherits the run folder's lock, and the
     /// folder is gone once the run ended. The selection arguments of each `swift test` call are exactly the ones

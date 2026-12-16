@@ -124,8 +124,8 @@
 #                or the one shard `--shard NAME` names; a caller's --filter without --shard splits the target across processes by test file
 #                when direct launches are available. Not part of `all`, since the whole matrix renders for minutes
 #                (DESIGN.md 5.1)
-#   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L6
-#                and L49 before the build; L6 and L49 on the symbol graphs and modules of the build right after it). `report` is not part of it
+#   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L49
+#                before the build, then L49 on the symbol graphs and modules of the build right after it). `report` is not part of it
 #   cost         each test's own duration: the named suite, or every suite of `all` but
 #                lint, each run serially; `cost design` measures one shard of the design suite (`--shard NAME`, the
 #                scene shard when none is named), the figure DESIGN.md 5.1 asks for; each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
@@ -184,7 +184,7 @@
 # Dispatch-only subcommands (outside `swift test` and outside `all`, the scripts belong to later packages;
 # profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):
 #   lint           `scripts/lint.sh` alone, with the run's temporary folder and build folder; the runner builds
-#                  nothing (lint.sh's L6 runs the incremental debug build it reads the symbol graphs of); extra
+#                  nothing (lint.sh's L49 runs the incremental debug build it reads the symbol graphs of); extra
 #                  arguments after `--` go to lint.sh (`-- --rules L14`). `all` and `lint` are the only runs that
 #                  lint: a suite run (a one-test --filter run above all) checks tests, not the sources' rules. There is no `bench` and no `long` suite: the FabricBench
 #                  scenarios run in `report`, and asking for either is refused as an unknown suite
@@ -1478,8 +1478,7 @@ MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.
 "$FABRIC_PYTHON" -I "$SCRIPT_DIR/mcp-spec.py" "$TOOLS/mcp-spec" || fail "the pinned MCP schemas are not available in $TOOLS/mcp-spec"
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
 
-# A run that lints and then builds lints in two halves: every rule but L6 and L49 before the build (seconds, so a finding
-# stops the run before minutes of compiling), and L6 and L49 right after the build, on the symbol graphs that build wrote
+# Check source rules before the expensive build. L49 needs the resulting modules and graphs.
 # LINT_AFTER_BUILD says the second half is due.
 LINT_AFTER_BUILD=0
 LINT_SECONDS=""
@@ -1487,7 +1486,7 @@ LINT_SECONDS=""
 case "$SUITE" in
     all)
         lint_started="$(runner_clock "lint start")"
-        "$SCRIPT_DIR/lint.sh" --skip-rules L6,L49 || fail "lint failed"
+        "$SCRIPT_DIR/lint.sh" --skip-rules L49 || fail "lint failed"
         LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
         LINT_AFTER_BUILD=1 ;;
     lint)
@@ -1543,7 +1542,7 @@ trap cleanup EXIT
 
 # 3. Build, with the flags of scripts/lib/swift-flags.sh: the Testing macros plugin with the Command Line Tools
 # selected (BB F16) and the build folder. The build writes the symbol graph of every Sources module into
-# SYMBOL_GRAPHS (Package.swift), which lint's L6 reads after it.
+# SYMBOL_GRAPHS (Package.swift), which lint's L49 reads after it.
 # shellcheck source=lib/swift-flags.sh
 source "$SCRIPT_DIR/lib/swift-flags.sh" || fail "cannot read scripts/lib/swift-flags.sh"
 SYMBOL_GRAPHS="$(fabric_symbol_graph_folder "$REPO_ROOT")"
@@ -1620,11 +1619,10 @@ if [[ "$SUITE" != report ]]; then
     esac
 fi
 
-# The second half of the run's lint (see section 1): L6 and L49 on the symbol graphs the build above just wrote (L49
-# also compiles against that build's modules).
+# Check loggability against the modules just built.
 if [[ $LINT_AFTER_BUILD -eq 1 ]]; then
     lint_started="$(runner_clock "lint start")"
-    "$SCRIPT_DIR/lint.sh" --rules L6,L49 --symbol-graphs "$SYMBOL_GRAPHS" || fail "lint failed (L6, L49)"
+    "$SCRIPT_DIR/lint.sh" --rules L49 --symbol-graphs "$SYMBOL_GRAPHS" || fail "lint failed (L49)"
     LINT_SECONDS=$((${LINT_SECONDS:-0} + $(runner_clock "lint end") - lint_started))
 fi
 

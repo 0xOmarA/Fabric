@@ -55,7 +55,6 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
         "L45": ["bad-focus", "bad-global-input", "bad-xcui", "good", "real-pointer-exception", "real-pointer-unchecked"],
         "L47": ["bad", "good"],
         "L48": ["bad", "good"],
-        "L50": ["bad", "good", "good-no-list"],
         "L52": ["bad", "good"],
     ]
 
@@ -81,7 +80,7 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
     /// a manifest or builds a module: `package.json` (an excerpt of `swift package dump-package`: the package name,
     /// tools version and each target's name, type and dependencies) goes to `--package-json` for L1, and the folder
     /// `symbolgraphs` (the graphs `swiftc` wrote with the `-emit-symbol-graph` swift settings of Package.swift) to
-    /// `--symbol-graphs` for L6. A graph names its sources by absolute URI, so the checked-in copies hold `@ROOT@`
+    /// `--symbol-graphs` for L49. A graph names its sources by absolute URI, so the checked-in copies hold `@ROOT@`
     /// for the fixture root, which this replaces with the copy's resolved path.
     static func inputArguments(root: URL) throws -> [String] {
         let manager = FileManager.default
@@ -181,7 +180,7 @@ struct LintFixtureTests {
         #expect(result.standardError.contains("lint: unknown rule L404"))
     }
 
-    /// `--skip-rules` takes rules out of the selection (scripts/test.sh lints every rule but L6 before its build), so
+    /// `--skip-rules` takes rules out of the selection (scripts/test.sh lints every rule but L49 before its build), so
     /// a skipped rule's violation is not reported while the rules left are still run.
     @Test func lintLeavesOutTheRulesItIsToldToSkip() async throws {
         let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
@@ -207,11 +206,11 @@ struct LintFixtureTests {
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
         let result = try await Tooling.run(
-            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4", "--skip-rules", "L6x"])
+            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4", "--skip-rules", "L49x"])
 
         #expect(result.status == 64)
         #expect(result.standardOutput.isEmpty)
-        #expect(result.standardError.contains("lint: unknown rule L6x"))
+        #expect(result.standardError.contains("lint: unknown rule L49x"))
     }
 
     /// A misspelt option must fail with the usage status instead of silently linting the whole repository.

@@ -1,2 +1,0 @@
-# Test folders that moved.
-Tests/OldTests/Rooms  Tests/NewTests/Rooms

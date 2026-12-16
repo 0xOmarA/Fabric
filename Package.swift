@@ -250,13 +250,9 @@ require(
     !closure(of: "FabricHostKit").contains("FabricUI"),
     "FabricHostKit reaches FabricUI; the test host drives the sign-in and session models of FabricPresentation")  // G11
 
-/// Every debug build of a Sources target writes the target's symbol graph (private symbols and extension blocks
-/// included, synthesised members left out) into `.build/symbolgraphs` of the package, where lint's L6 reads them
-/// right after the build instead of building again (BB 1.7; `scripts/lib/swift-flags.sh` names the folder). The
-/// flags live here rather than on the command line so that every debug build, the runner's and a bare `swift build`
-/// alike, compiles with the same flags and never invalidates the other's work, and so that test targets stay
-/// without them: their module emission skips function bodies, and the compiler then crashes emitting the symbol of a
-/// local function.
+/// L49 checks the debug build's types, including private members. Keep these flags on the manifest so
+/// the runner and standalone builds can share their outputs. Omit test targets, where skipping function
+/// bodies can crash the compiler as it emits symbols for local functions.
 let symbolGraphSettings: [SwiftSetting] = [
     .unsafeFlags(
         [

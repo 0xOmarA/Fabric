@@ -20,11 +20,11 @@ struct RunnerPreflightTests {
         #expect(try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.count == 1)
     }
 
-    /// `all` lints the whole tree in two halves with the run's build folder: every rule but L6 and L49 before the build, and
-    /// L6 and L49 on the symbol graphs of that build
+    /// `all` lints the whole tree in two halves with the run's build folder: every rule but L49 before the build, and
+    /// L49 on the symbol graphs of that build
     /// (the package's `.build/symbolgraphs`) right after it, before any suite; it runs the seven suites (`locale` once
     /// per locale) and leaves the release report out: neither its release build nor `scripts/bench.sh` runs.
-    @Test func allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut() async throws {
+    @Test func allRunChecksLoggabilityAfterTheBuildAndLeavesTheBenchOut() async throws {
         let repository = try await RunnerStandIns()
         let folder = repository.scratch.appending(path: "build-here").path()
         var root = repository.repositoryRoot.resolvingSymlinksInPath().path(percentEncoded: false)
@@ -37,8 +37,8 @@ struct RunnerPreflightTests {
 
         #expect(result.status == 0, "\(result.standardError)")
         #expect(try repository.lines(of: repository.lintLog) == [
-            "\(folder)\t--skip-rules L6,L49",
-            "\(folder)\t--rules L6,L49 --symbol-graphs \(root)/.build/symbolgraphs",
+            "\(folder)\t--skip-rules L49",
+            "\(folder)\t--rules L49 --symbol-graphs \(root)/.build/symbolgraphs",
         ])
         #expect(Array(tools.prefix(4)) == ["lint", "swift", "swift", "lint"])
         #expect(calls.filter { $0.hasPrefix("test ") }.count == 9)
@@ -46,20 +46,20 @@ struct RunnerPreflightTests {
         #expect(try repository.lines(of: repository.benchLog).isEmpty)
     }
 
-    /// An L6 finding fails the run like any other lint finding: when only the second lint (`--rules L6,L49` on the
-    /// graphs of the build) fails, the run ends with `lint failed (L6, L49)` before any suite's `swift test` starts.
-    @Test func allRunFailsBeforeAnySuiteWhenOnlyTheL6LintAfterTheBuildFails() async throws {
+    /// A loggability finding fails the run like any other lint finding: when only the second lint (`--rules L49` on the
+    /// graphs of the build) fails, the run ends with `lint failed (L49)` before any suite's `swift test` starts.
+    @Test func allRunStopsBeforeSuitesWhenLoggabilityFails() async throws {
         let repository = try await RunnerStandIns()
-        let environment = repository.environment.merging(["FAKE_LINT_L6_STATUS": "1"]) { _, new in new }
+        let environment = repository.environment.merging(["FAKE_LINT_L49_STATUS": "1"]) { _, new in new }
 
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
         let lintCalls = try repository.lines(of: repository.lintLog)
         let tests = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
 
         #expect(result.status == 1)
-        #expect(result.standardError.contains("test.sh: lint failed (L6, L49)\n"))
+        #expect(result.standardError.contains("test.sh: lint failed (L49)\n"))
         #expect(lintCalls.count == 2)
-        #expect(lintCalls.last?.contains("\t--rules L6,L49 --symbol-graphs ") == true)
+        #expect(lintCalls.last?.contains("\t--rules L49 --symbol-graphs ") == true)
         #expect(tests.isEmpty)
     }
 

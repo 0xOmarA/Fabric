@@ -1,11 +1,5 @@
-# The debug build that scripts/test.sh and scripts/lint.sh share (BB 1.7, L6). Sourced, never run.
-#
-# Every debug build of a Sources target writes the target's symbol graph into the package's `.build/symbolgraphs`
-# (the `-emit-symbol-graph` flags are swift settings of Package.swift, so a bare `swift build` writes them too and no
-# build invalidates another's work). Lint's L6 reads the graphs there right after the build instead of building
-# again and extracting them module by module: scripts/test.sh calls `lint.sh --rules L6 --symbol-graphs` after its
-# build, and a standalone `scripts/lint.sh` that selects L6 runs the same incremental build with the same options
-# first. The compiler rewrites the graph of a module whose content changed and leaves the others, which are current.
+# Shared flags keep the incremental debug build valid across swift build, the test runner and lint.
+# L49 reads the compiler's symbol graphs and checks loggability against the same build's modules.
 
 # The Swift Testing macros plugin, which the Command Line Tools' compiler does not find on its own (BB F16).
 FABRIC_TESTING_MACROS="/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib"
