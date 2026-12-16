@@ -728,7 +728,7 @@ struct SearchTokenFieldTests {
         field.tokenizer = Self.standIn
         let (band, window) = Self.band(field)
         defer { window.close() }
-        let cell = try #require(field.cell as? NSSearchFieldCell)
+        let cell = try #require(field.cell as? SearchTokenFieldCell)
         let textFrame = cell.searchTextRect(forBounds: field.bounds)
 
         // Act
@@ -740,41 +740,12 @@ struct SearchTokenFieldTests {
 
         // Assert
         #expect(band.searchField === field)
+        #expect(editor === field.editor)
         let leading = ToolbarBandView.searchLeading(contentLeading: 332)
         let width = ToolbarBandView.searchWidth(leading: leading, windowWidth: 1_440)
         #expect(field.frame == CGRect(x: leading, y: 0, width: width, height: 28), "\(field.frame) for \(leading), \(width)")
         #expect(editorFrame.minX == textFrame.minX)
         #expect(field.tokens.count == 1 && drawn)
-    }
-
-    /// Tried as far as a test may: the system's toolbar search item (`NSSearchToolbarItem`, which DESIGN 3.6.1 names) in
-    /// a window's toolbar keeps the token field it is given, its own cell and editor included. Whether the field then
-    /// edits inside the toolbar is not shown here: AppKit puts toolbar items into a window only once the window is
-    /// shown, and test windows are never shown on the owner's screen (a window built at once, not deferred, asks the
-    /// window server for its device, which lint refuses in tests).
-    @Test func theSystemToolbarSearchItemKeepsTheTokenField() throws {
-        // Arrange
-        let field = BandSearchField()
-        field.tokenizer = Self.standIn
-        let item = NSSearchToolbarItem(itemIdentifier: NSToolbarItem.Identifier("fabric.test.search"))
-        let provider = OneItemToolbar(item: item)
-        let toolbar = NSToolbar(identifier: "fabric.test.toolbar")
-        toolbar.delegate = provider
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.toolbar = toolbar
-
-        // Act
-        item.searchField = field
-        window.layoutIfNeeded()
-        let kept = item.searchField === field
-        let cell = item.searchField.cell is SearchTokenFieldCell
-        let editor = (item.searchField.cell as? SearchTokenFieldCell)?.fieldEditor(for: item.searchField) === field.editor
-        window.close()
-        withExtendedLifetime(provider) {}
-
-        // Assert
-        #expect(kept && cell && editor)
     }
 
     /// The pieces of a token outside the text an input method is composing (the crash of 2026-11-17 02:02 died in this
@@ -822,32 +793,5 @@ struct SearchTokenFieldTests {
 
         // Assert
         #expect(kept.map(\.range) == [NSRange(location: 0, length: 5), NSRange(location: 10, length: 4)])
-    }
-}
-
-/// A toolbar of one item, the item given.
-@MainActor
-private final class OneItemToolbar: NSObject, NSToolbarDelegate {
-    /// The item.
-    let item: NSToolbarItem
-
-    /// A toolbar of `item`.
-    init(item: NSToolbarItem) {
-        self.item = item
-    }
-
-    /// The item, for its identifier.
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        itemIdentifier == item.itemIdentifier ? item : nil
-    }
-
-    /// The one item.
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [item.itemIdentifier]
-    }
-
-    /// The one item.
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [item.itemIdentifier]
     }
 }

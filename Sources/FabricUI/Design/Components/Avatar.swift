@@ -501,8 +501,7 @@ package final class FacepileView: PortraitPileView {
 extension AvatarContent {
     /// The one place a generated picture is chosen and drawn (C28): a person's default avatar from their user ID alone, a
     /// room's monogram from its room ID and name, a person not known yet as the neutral `skeleton` tile; a photo as it
-    /// is. Every view and menu that draws a person or a room without a photo goes through here
-    /// (`GeneratedPictureInventoryTests` fails on any other caller of the palettes or renderers).
+    /// is. Keep the ID stable across views and menus so the same person always has the same colour.
     @MainActor
     package func image(side: CGFloat, locale: Locale = .current) -> NSImage {
         switch self {

@@ -87,8 +87,7 @@ struct FocusCoordinatorTests {
 
     /// ⌘G makes the toolbar's search field first responder inside the shortcut's handler (DESIGN.md 3.3.6, 3.6,
     /// CR-W14-5), so the twenty keys typed right after it all reach the field, in order, and none reaches the composer
-    /// that had focus. The fixture's field stands in for the toolbar's `NSSearchToolbarItem` field, which lays out only
-    /// in a shown window.
+    /// that had focus.
     @Test func commandGFocusesTheToolbarSearchFieldInsideTheShortcut() throws {
         // Arrange
         let fixture = FocusWindow()

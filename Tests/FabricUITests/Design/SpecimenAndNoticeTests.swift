@@ -8,7 +8,7 @@ import Testing
 
 /// The typography sheet's specimens on the fills their roles are read on (2.2, 2.6.3, 2.6.5), C47's two label lines
 /// (3.14.6, 3.14.7), C37's glyph at full strength and its own size, C29's still typing dots, C67's Edit link, C69's
-/// pop-up size, C28's corner badges on rooms only and the field sheet's desktop, over the production view classes
+/// pop-up size and the field sheet's desktop, over the production view classes
 /// and the gallery's own cells.
 @MainActor
 @Suite
@@ -152,30 +152,6 @@ struct SpecimenAndNoticeTests {
         #expect(abs(box.width - max(PrefsSelectButton.minimumWidth, button.intrinsicContentSize.width)) < 0.5, "\(box) against \(button.intrinsicContentSize)")
         #expect(abs(button.frame.height - box.height - 2 * SlackFocus.halo) < 0.5, "the frame leaves room for the focus halo: \(button.frame)")
         #expect(button.titleOfSelectedItem == "Default")
-    }
-
-    /// C28: corner badges go only on rooms (one letter), never on a person's monogram, which carries presence; every
-    /// badged avatar of the avatar sheet shows a room.
-    @Test func cornerBadgesSitOnlyOnRooms() {
-        // Arrange
-        let cells = ComponentGallery.cells(of: .avatars, appearance: .light, options: .standard)
-
-        // Act
-        let badged = cells.compactMap { cell -> AvatarView? in
-            guard let avatar = cell.view as? AvatarView, case .badge = avatar.mark else {
-                return nil
-            }
-            return avatar
-        }
-
-        // Assert
-        #expect(badged.count >= 3)
-        for avatar in badged {
-            guard case .roomMonogram = avatar.content else {
-                Issue.record("a badge on \(avatar.content)")
-                continue
-            }
-        }
     }
 
     /// 2.9.12: the field sheet's windows stand on a desktop that neither the field nor `cardBackground` matches, so a

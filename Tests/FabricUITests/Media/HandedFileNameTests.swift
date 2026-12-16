@@ -74,7 +74,8 @@ struct HandedFileNameTests {
         let document = FilesDocumentItem()
         document.configure(entry, day: "Today", files: rig.repository, limit: 0, onOpen: {})
         let series = try #require(QuickLookSeries(entries: [entry], index: 0))
-        let preview = try #require(QuickLookSeriesWindowController(series: series, open: { _ in .failure(.interrupted) }, onClose: { _ in }))
+        let controller = QuickLookSeriesWindowController(series: series, open: { _ in .failure(.interrupted) }, onClose: { _ in })
+        let preview = try #require(controller)
         let previewTitle = preview.window?.title
         preview.window?.close()
 
