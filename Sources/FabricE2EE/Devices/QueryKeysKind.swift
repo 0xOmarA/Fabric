@@ -53,15 +53,9 @@ package struct QueryKeysKind: IndependentIntentKind, ReplayableIntentKind {
     /// stored, and every check would ask again at once, without end. None outside an owner.
     private let clock: (any HomeserverClock)?
 
-    /// A full account's kind querying for `device` through `sender`, asking `/keys/changes` after a stream restart;
-    /// nothing learns of its answers.
-    package init(device: OwnDevice, sender: any RequestSender) {
-        self.init(device: device, sender: sender, changes: .serverChanges)
-    }
-
     /// A kind querying for `device` through `sender`, learning a stream restart's changes from `changes`; nothing
     /// learns of its answers.
-    package init(device: OwnDevice, sender: any RequestSender, changes: KeyChangeSource) {
+    package init(device: OwnDevice, sender: any RequestSender, changes: KeyChangeSource = .serverChanges) {
         self.init(device: device, sender: sender, changes: changes, answers: UnheardListAnswers())
     }
 

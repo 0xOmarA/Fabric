@@ -19,15 +19,9 @@ extension AgentStatusStore {
     /// How many closed rows are kept.
     package static let retainedClosedAccessSteps = 1_024
 
-    /// Inserts `step` unless a row of its id exists, keeps the newest closed rows, and answers the row now stored for
-    /// the id: `step`, or the row that was there.
-    package func insertAccessStep(_ step: AccessStepRow) async throws(StoreFailure) -> AccessStepRow {
-        try await insertAccessStep(step, display: nil)
-    }
-
-    /// Inserts `step` as `insertAccessStep(_:)` does and, when the row is new, its sealed `display` for the app's ask
-    /// card in the same transaction; closed steps' displays go with their rows.
-    package func insertAccessStep(_ step: AccessStepRow, display: SealedBlob?) async throws(StoreFailure) -> AccessStepRow {
+    /// Insert a step and its optional sealed display atomically unless the ID already exists. Return the stored step and trim closed
+    /// history.
+    package func insertAccessStep(_ step: AccessStepRow, display: SealedBlob? = nil) async throws(StoreFailure) -> AccessStepRow {
         let bindings = Parameters(
             step.id.bytes, step.client.bytes, Array(step.account.rawValue.utf8), step.kind.rawValue, step.tool.rawValue, step.arguments.bytes,
             step.command.bytes, step.state.rawValue, step.body.bytes, step.expiresAt.milliseconds)

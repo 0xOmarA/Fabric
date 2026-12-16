@@ -119,13 +119,8 @@ package struct DeactivateAccountOperation: SessionEndingOperation {
     /// Which identity server the homeserver unbinds the account's addresses from.
     package let identityServer: UnbindTarget
 
-    /// Deactivates the account with `erasure`, unbinding the addresses from the identity servers they were bound with.
-    package init(erasure: ContentErasure) {
-        self.init(erasure: erasure, identityServer: .remembered)
-    }
-
-    /// Deactivates the account with `erasure`, unbinding the addresses from `identityServer`.
-    package init(erasure: ContentErasure, identityServer: UnbindTarget) {
+    /// Deactivate the account with `erasure` and unbind its addresses from the specified or remembered identity server.
+    package init(erasure: ContentErasure, identityServer: UnbindTarget = .remembered) {
         self.erasure = erasure
         self.identityServer = identityServer
     }

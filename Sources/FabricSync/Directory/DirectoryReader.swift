@@ -23,13 +23,8 @@ package struct DirectoryReader: Sendable {
     /// Where the server's versions come from, for the reads only some servers serve (the room summary).
     let versions: DirectoryVersions
 
-    /// A reader sending for `device` through `sender`, asking the server's `/versions` when a gated read needs it.
-    package init(device: OwnDevice, sender: any RequestSender) {
-        self.init(device: device, sender: sender, versions: .askServer)
-    }
-
     /// A reader sending for `device` through `sender` that learns the server's versions from `versions`.
-    package init(device: OwnDevice, sender: any RequestSender, versions: DirectoryVersions) {
+    package init(device: OwnDevice, sender: any RequestSender, versions: DirectoryVersions = .askServer) {
         self.device = device
         self.sender = sender
         self.versions = versions

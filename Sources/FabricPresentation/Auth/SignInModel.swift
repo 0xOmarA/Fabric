@@ -76,7 +76,7 @@ package final class SignInModel: StateModel<SignInState> {
     /// clock of `time`, which has no default so every composition says whose time the probes' waits run on
     /// (docs/TESTING.md 2, "Clock"), and reading a typed number as dialled from `region` until the pop-up says
     /// otherwise.
-    package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, time: TimeSource, region: PhoneRegion?) {
+    package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, time: TimeSource, region: PhoneRegion? = nil) {
         self.backend = backend
         self.accounts = accounts
         self.deviceName = deviceName
@@ -87,11 +87,6 @@ package final class SignInModel: StateModel<SignInState> {
         settles(on: tasks)
         settles(on: creations)
         settles(on: pictureFetches)
-    }
-
-    /// A sheet whose pop-up starts with no region selected, for the forms that never read a number.
-    package convenience init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, time: TimeSource) {
-        self.init(backend: backend, accounts: accounts, deviceName: deviceName, time: time, region: nil)
     }
 
     /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones,

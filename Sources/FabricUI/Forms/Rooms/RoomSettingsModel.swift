@@ -310,7 +310,7 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// `capabilities` (a full account's unless said otherwise) on `server`, which an account limit's line names ("your
     /// server" when it is not given).
     package init(
-        room: RoomId, settings: RoomSettings, joinRules: [JoinRuleKind], editor: any RoomSettingsEditing,
+        room: RoomId, settings: RoomSettings, joinRules: [JoinRuleKind] = [.invite, .publicRoom, .knock], editor: any RoomSettingsEditing,
         capabilities: LiveCapabilities = LiveCapabilities(.member), server: String = "", time: TimeSource
     ) {
         self.room = room
@@ -338,17 +338,6 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
             let allowed = await editor.photoAllowed(in: room)
             self?.photoOffered = allowed
         }
-    }
-
-    /// A form for `room` showing `settings` that offers the three rules every form offered before join rules followed
-    /// the room's version (invite, public and knock); the window builds its forms with the version's list instead.
-    package convenience init(
-        room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        server: String = "", time: TimeSource
-    ) {
-        self.init(
-            room: room, settings: settings, joinRules: [.invite, .publicRoom, .knock], editor: editor, capabilities: capabilities, server: server,
-            time: time)
     }
 
     /// Whether the account may change the room's settings now (ES 1.4.7's `changeRoomSettings`): the view shows the

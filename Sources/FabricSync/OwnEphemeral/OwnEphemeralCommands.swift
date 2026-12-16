@@ -59,14 +59,9 @@ package struct SetPresenceCommand: CommandPayload {
     package let status: PresenceStatusChoice
 
     /// A command choosing `presence` and doing `status` to the status message.
-    package init(presence: OwnPresence, status: PresenceStatusChoice) {
+    package init(presence: OwnPresence, status: PresenceStatusChoice = .unchanged) {
         self.presence = presence
         self.status = status
-    }
-
-    /// A command choosing `presence` that leaves the status message as it is.
-    package init(presence: OwnPresence) {
-        self.init(presence: presence, status: .unchanged)
     }
 
     /// A command that does `status` to the status message and keeps the presence the outbox holds when it is imported.

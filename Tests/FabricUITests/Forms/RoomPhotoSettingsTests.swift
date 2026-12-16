@@ -109,7 +109,7 @@ struct RoomPhotoSettingsTests {
             RoomSettingResult(change: .removePhoto, outcome: .refused(.notPermitted(.belowLevel(RequiredLevel(source: .send(wireType: "m.room.avatar"), level: 50))))),
         ]
 
-        let lines = results.map(RoomCopy.result)
+        let lines = results.map { RoomCopy.result($0) }
 
         #expect(lines[0].hasPrefix("Photo: This photo is larger than the server allows"))
         #expect(lines[1] == "Photo: Choose a photo or another image.")

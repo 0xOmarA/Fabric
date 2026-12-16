@@ -69,13 +69,8 @@ package actor TurnCredentialCache: IceServerSource {
     /// Whether the account asks for TURN credentials at all.
     private let requests: TurnRequests
 
-    /// A full account's cache for `account`, fetching through `sender`.
-    package init(sender: any RequestSender, account: AccountKey, time: TimeSource) {
-        self.init(sender: sender, account: account, time: time, requests: .asked)
-    }
-
-    /// A cache that asks as `requests` says.
-    package init(sender: any RequestSender, account: AccountKey, time: TimeSource, requests: TurnRequests) {
+    /// Fetch TURN credentials for `account` when permitted by `requests`.
+    package init(sender: any RequestSender, account: AccountKey, time: TimeSource, requests: TurnRequests = .asked) {
         self.sender = sender
         self.account = account
         clock = OpenedClock.continuous(of: time)

@@ -39,16 +39,11 @@ package struct StateSnapshotSteps: Sendable {
     /// The bounds of one chunk.
     private let limits: SnapshotChunkLimits
 
-    /// Steps of `account`'s store at `paths`, reading through `sender`.
-    package init(sender: any RequestSender, account: AccountKey, readers: ReaderPool, paths: AccountPaths, ingest: RoomStateIngest) {
-        self.init(sender: sender, account: account, readers: readers, paths: paths, ingest: ingest, limits: .standard)
-    }
-
     /// Steps with explicit chunk bounds (production keeps `standard`; a test lowers them to see several chunks in a
     /// small room).
     package init(
         sender: any RequestSender, account: AccountKey, readers: ReaderPool, paths: AccountPaths, ingest: RoomStateIngest,
-        limits: SnapshotChunkLimits
+        limits: SnapshotChunkLimits = .standard
     ) {
         self.sender = sender
         scope = .account(account)

@@ -54,13 +54,8 @@ package struct RedactKind: ReplayableIntentKind {
     /// Which endpoint carries the redaction.
     private let route: RedactionRoute
 
-    /// A full account's kind sending for `device` through `sender`.
-    package init(device: OwnDevice, sender: any RequestSender) {
-        self.init(device: device, sender: sender, route: .redactEndpoint)
-    }
-
-    /// A kind sending along `route`.
-    package init(device: OwnDevice, sender: any RequestSender, route: RedactionRoute) {
+    /// Send a redaction via the selected route. Full accounts use the redaction endpoint.
+    package init(device: OwnDevice, sender: any RequestSender, route: RedactionRoute = .redactEndpoint) {
         self.device = device
         self.sender = sender
         self.route = route

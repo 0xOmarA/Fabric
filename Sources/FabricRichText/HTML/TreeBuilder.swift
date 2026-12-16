@@ -694,14 +694,9 @@ private struct Builder {
         append(.text(text), into: visible ? fosterTarget : nil)
     }
 
-    /// Appends a node to the innermost open element or the fragment.
-    private mutating func append(_ node: HTMLNode) {
-        append(node, into: nil)
-    }
-
     /// Appends a node to the open element at stack index `parent` (-1 for the fragment), or to the innermost open
     /// element when `parent` is nil.
-    private mutating func append(_ node: HTMLNode, into parent: Int?) {
+    private mutating func append(_ node: HTMLNode, into parent: Int? = nil) {
         let index = parent ?? stack.count - 1
         if index < 0 {
             Self.append(node, to: &root)

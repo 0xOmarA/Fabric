@@ -46,15 +46,10 @@ struct AccessRecordingTests {
     }
 
     /// A converse probe call named `request` running `plan`.
-    private static func converse(_ request: String, plan: String, line: UInt64 = 1) throws -> ToolCall {
+    private static func converse(_ request: String, plan: String = "acts_converse", line: UInt64 = 1) throws -> ToolCall {
         try AccessWorld.call(
             "probe_converse", #"{"account":"@alice:example.org","plan":"\#(plan)","label":"a","client_request_id":"\#(request)","wait_seconds":0}"#,
             line: line)
-    }
-
-    /// A converse probe call named `request` that sends one command.
-    private static func converse(_ request: String, line: UInt64 = 1) throws -> ToolCall {
-        try converse(request, plan: "acts_converse", line: line)
     }
 
     /// AA-T9's `client_not_approved` leg: the first unapproved call records the request row (the measured identity and

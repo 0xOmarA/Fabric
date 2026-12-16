@@ -74,14 +74,8 @@ struct CatchUpScript {
     /// The other members of the bootstrap room.
     static let bootstrapMembers = 4
 
-    /// Answers `nil` with the skeleton, and the bootstrap chunks with the bootstrap room's members and every other
-    /// room's creation state; the catch-up is answered once the skeleton is applied (`answerCatchUp(on:)`).
-    func install(on server: ScriptedSyncServer) {
-        install(on: server, extraRooms: 0)
-    }
-
-    /// Answers as `install(on:)`, with `extraRooms` more ordinary rooms in the skeleton that the catch-up never names.
-    func install(on server: ScriptedSyncServer, extraRooms: Int) {
+    /// Script the skeleton, bootstrap and catch-up responses. `extraRooms` adds rooms absent from the catch-up.
+    func install(on server: ScriptedSyncServer, extraRooms: Int = 0) {
         let me = LocalEngine.me.rawValue
         let others = (0..<extraRooms).map { "!other\($0):example.org" }
         let skeletonRooms = (rooms + others + [bootstrapRoom]).map { room in

@@ -57,14 +57,8 @@ package struct LoadMembersKind: IndependentIntentKind, ReplayableIntentKind {
     /// The wait of `awaitParts`.
     private let parts: StatePartsWait
 
-    /// A kind reading through `sender` for `account`, spilling under `paths`, waiting through `parts`, in parts of the
-    /// standard bounds.
-    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths, parts: StatePartsWait) {
-        self.init(sender: sender, account: account, paths: paths, parts: parts, limits: .standard)
-    }
-
-    /// A kind with explicit part bounds (tests exercise several parts with few members).
-    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths, parts: StatePartsWait, limits: SnapshotChunkLimits) {
+    /// Load members for `account` through `sender`, spilling under `paths`. Tests can lower `limits` to exercise multiple parts.
+    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths, parts: StatePartsWait, limits: SnapshotChunkLimits = .standard) {
         self.sender = sender
         scope = .account(account)
         self.paths = paths

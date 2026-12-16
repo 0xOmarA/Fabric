@@ -102,20 +102,10 @@ package struct NewIdentityBinding: Sendable {
     /// How the identity gate starts.
     package let gate: InitialGate
 
-    /// A member store's binding, whose gate starts pending.
+    /// Bind this store to the device and host, awaiting the server marker unless a gate is supplied.
     package init(
         storeID: StoreID, userId: UserId, deviceId: DeviceId, hostUUID: HostUUID, keyCheck: KeyCheck,
-        bootSession: BootSessionUUID, build: BuildNumber
-    ) {
-        self.init(
-            storeID: storeID, userId: userId, deviceId: deviceId, hostUUID: hostUUID, keyCheck: keyCheck, bootSession: bootSession,
-            build: build, gate: .pendingServerMarker)
-    }
-
-    /// A binding from all its parts.
-    package init(
-        storeID: StoreID, userId: UserId, deviceId: DeviceId, hostUUID: HostUUID, keyCheck: KeyCheck,
-        bootSession: BootSessionUUID, build: BuildNumber, gate: InitialGate
+        bootSession: BootSessionUUID, build: BuildNumber, gate: InitialGate = .pendingServerMarker
     ) {
         self.storeID = storeID
         self.userId = userId

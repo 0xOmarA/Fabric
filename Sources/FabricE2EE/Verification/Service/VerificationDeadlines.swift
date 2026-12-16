@@ -53,17 +53,10 @@ package actor VerificationDeadlines {
     /// Who is told where the timer parks.
     private let observation: DeadlineObservation
 
-    /// A timer over `service`'s flows, committing through `writer`, reading through `readers`, woken by `feed`
-    /// and sleeping on `time.continuous`, that tells nobody where it parks (the account runtime's).
-    package init(service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource) {
-        self.init(service: service, writer: writer, readers: readers, feed: feed, time: time, observation: .unobserved)
-    }
-
-    /// A timer as `init(service:writer:readers:feed:time:)` builds it that tells `observation` where it parks before
-    /// each park (tests).
+    /// Watch the service's verification deadlines on `time.continuous`. A test can observe each park.
     package init(
         service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource,
-        observation: DeadlineObservation
+        observation: DeadlineObservation = .unobserved
     ) {
         self.service = service
         self.writer = writer

@@ -25,14 +25,8 @@ package struct OwnEphemeralImport: Sendable {
     /// Whether typing and presence are published.
     let publication: EphemeralPublication
 
-    /// A full account's import creating intents of `kinds` (which must register `PublishTypingKind` and
-    /// `PublishPresenceKind`).
-    package init(kinds: IntentKindRegistry) {
-        self.init(kinds: kinds, publication: .published)
-    }
-
-    /// The import publishing or dropping as `publication` says.
-    package init(kinds: IntentKindRegistry, publication: EphemeralPublication) {
+    /// Choose whether to publish typing and presence changes or drop them for a guest.
+    package init(kinds: IntentKindRegistry, publication: EphemeralPublication = .published) {
         creator = IntentCreator(kinds: kinds)
         self.publication = publication
     }

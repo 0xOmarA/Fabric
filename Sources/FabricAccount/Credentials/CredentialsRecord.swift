@@ -130,13 +130,8 @@ package struct NewCredentials: Sendable, Equatable {
     /// Which operations the token may carry (EI 1.36).
     package let access: TokenAccess
 
-    /// Credentials of a full account's sign-in.
-    package init(api: CredentialAPI, tokens: IssuedTokens) {
-        self.init(api: api, tokens: tokens, access: .member)
-    }
-
     /// Credentials of a sign-in whose token has `access`.
-    package init(api: CredentialAPI, tokens: IssuedTokens, access: TokenAccess) {
+    package init(api: CredentialAPI, tokens: IssuedTokens, access: TokenAccess = .member) {
         self.api = api
         self.tokens = tokens
         self.access = access

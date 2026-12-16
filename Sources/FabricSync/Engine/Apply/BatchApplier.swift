@@ -40,15 +40,9 @@ package struct BatchApplier: Sendable {
     /// Creates the refreshes global account data asks for (an unignore, DC 9.9).
     private let creator: IntentCreator
 
-    /// An applier for `account`'s store, whose intents (repairs, refreshes, sender lookups, EI's queries) are created
-    /// through `kinds`, and whose in-room verification events go to `verification` (EI 1.24).
-    package init(account: UserId, crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry) {
-        self.init(account: account, crypto: crypto, verification: verification, kinds: kinds, acceptance: .listedInAccountData)
-    }
-
     /// An applier whose accepted direct invites stay direct as `acceptance` says (a guest holds them, DC 9.10).
     package init(
-        account: UserId, crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry, acceptance: DirectAcceptance
+        account: UserId, crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry, acceptance: DirectAcceptance = .listedInAccountData
     ) {
         self.account = account
         self.crypto = crypto

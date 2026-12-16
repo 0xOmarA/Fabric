@@ -36,19 +36,10 @@ package struct DecryptionService: Sendable {
     /// Waiting events one transaction decrypts inline, across every key it imports (backbone 2.3, EI 1.20).
     package let inlineBudget: DecryptionBudget
 
-    /// A service for `device`, creating key requests through `creator` (whose registry holds `RequestKeyKind`)
-    /// and reading other subsystems through `sources`.
+    /// Create key requests through `creator` under `policy`. Register `RequestKeyKind` first. Guests ask no devices for keys (EI
+    /// 1.22, 1.36).
     package init(
-        device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, cache: MegolmRatchetCache = MegolmRatchetCache(),
-        meter: DecryptionMeter = DecryptionMeter(), inlineBudget: DecryptionBudget = .standard
-    ) {
-        self.init(
-            device: device, creator: creator, sources: sources, requests: .ownDevices, cache: cache, meter: meter, inlineBudget: inlineBudget)
-    }
-
-    /// A service for `device` that asks for keys as `requests` says (a guest asks nobody, EI 1.22, 1.36).
-    package init(
-        device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, requests policy: KeyRequestPolicy,
+        device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, requests policy: KeyRequestPolicy = .ownDevices,
         cache: MegolmRatchetCache = MegolmRatchetCache(), meter: DecryptionMeter = DecryptionMeter(),
         inlineBudget: DecryptionBudget = .standard
     ) {

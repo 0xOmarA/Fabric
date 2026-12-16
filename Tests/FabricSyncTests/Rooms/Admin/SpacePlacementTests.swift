@@ -53,7 +53,7 @@ struct SpacePlacementTests {
     /// names the parent half that was not; an existing child's `order` and `suggested` are kept.
     @Test func placementWithoutPowerInTheChildWritesOnlyTheChildAndSaysSo() async throws {
         let harness = try await AdminHarness.make()
-        let existing = try AdminRooms.state("m.space.child", Self.room.rawValue, #"{"via":["gone.org"],"order":"k","suggested":true}"#, in: Self.space)
+        let existing = try AdminRooms.state("m.space.child", key: Self.room.rawValue, #"{"via":["gone.org"],"order":"k","suggested":true}"#, in: Self.space)
         try await AdminRooms.join(harness, Self.space, type: "m.space", power: AdminRooms.bothAdmin, extra: [existing])
         try await AdminRooms.join(harness, Self.room)
 
@@ -119,7 +119,7 @@ struct SpacePlacementTests {
     /// A room that already names another space as its canonical parent gets a parent event that is not canonical.
     @Test func secondPlacementNeverWritesASecondCanonicalParent() async throws {
         let harness = try await AdminHarness.make()
-        let claim = try AdminRooms.state("m.space.parent", Self.otherSpace.rawValue, #"{"via":["example.org"],"canonical":true}"#, in: Self.room)
+        let claim = try AdminRooms.state("m.space.parent", key: Self.otherSpace.rawValue, #"{"via":["example.org"],"canonical":true}"#, in: Self.room)
         try await AdminRooms.join(harness, Self.space, type: "m.space", power: AdminRooms.bothAdmin)
         try await AdminRooms.join(harness, Self.room, power: AdminRooms.bothAdmin, extra: [claim])
 
@@ -137,7 +137,7 @@ struct SpacePlacementTests {
     /// the room holds one; a room without one gets only the child removal.
     @Test func removingClearsTheChildAndTheStoredParent() async throws {
         let harness = try await AdminHarness.make()
-        let claim = try AdminRooms.state("m.space.parent", Self.space.rawValue, #"{"via":["example.org"],"canonical":true}"#, in: Self.room)
+        let claim = try AdminRooms.state("m.space.parent", key: Self.space.rawValue, #"{"via":["example.org"],"canonical":true}"#, in: Self.room)
         try await AdminRooms.join(harness, Self.space, type: "m.space", power: AdminRooms.bothAdmin)
         try await AdminRooms.join(harness, Self.room, power: AdminRooms.bothAdmin, extra: [claim])
         try await AdminRooms.join(harness, AdminHarness.other, power: AdminRooms.bothAdmin)
@@ -160,8 +160,8 @@ struct SpacePlacementTests {
     /// own parent event: nothing is planned.
     @Test func removingBelowTheSpacesChildLevelIsRefusedBeforeQueueing() async throws {
         let harness = try await AdminHarness.make()
-        let listed = try AdminRooms.state("m.space.child", Self.room.rawValue, #"{"via":["example.org"]}"#, in: Self.space)
-        let claim = try AdminRooms.state("m.space.parent", Self.space.rawValue, #"{"via":["example.org"],"canonical":true}"#, in: Self.room)
+        let listed = try AdminRooms.state("m.space.child", key: Self.room.rawValue, #"{"via":["example.org"]}"#, in: Self.space)
+        let claim = try AdminRooms.state("m.space.parent", key: Self.space.rawValue, #"{"via":["example.org"],"canonical":true}"#, in: Self.room)
         try await AdminRooms.join(harness, Self.space, type: "m.space", extra: [listed])
         try await AdminRooms.join(harness, Self.room, power: AdminRooms.bothAdmin, extra: [claim])
 

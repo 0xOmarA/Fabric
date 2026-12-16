@@ -624,7 +624,7 @@ package final class RoomSettingsTabController: ProgrammaticViewController {
                 }
             }
             let heldByEditor = (editSheet as? SettingsEditSheet)?.ownsSave == true
-            show(settings, failure: heldByEditor ? nil : failed.map(RoomCopy.result))
+            show(settings, failure: heldByEditor ? nil : failed.map { RoomCopy.result($0) })
         }
         guard entered else {
             return

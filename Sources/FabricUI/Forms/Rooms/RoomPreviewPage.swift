@@ -640,14 +640,8 @@ package enum RoomPreviewJoinAttempt: Equatable {
     /// a Try Again, since the same request would be refused again (DESIGN 3.21.3, C-303).
     case refusedForLimit(String, page: URL)
 
-    /// The refusal of `refusal`: a room's access rule, a ban or a guest refusal offers no Try Again, since the same
-    /// request would be refused again; a failure to reach the room does. An account limit says "your server".
-    package static func refused(_ refusal: JoinRefusal) -> RoomPreviewJoinAttempt {
-        refused(refusal, server: "")
-    }
-
-    /// `refused(_:)`, an account limit naming `server`, the account's, with its page when the server gave one.
-    package static func refused(_ refusal: JoinRefusal, server: String) -> RoomPreviewJoinAttempt {
+    /// A refusal for access, a ban or guest restrictions cannot be retried. Include the server's account-limit page when available.
+    package static func refused(_ refusal: JoinRefusal, server: String = "") -> RoomPreviewJoinAttempt {
         let text = GuestCopy.joinRefusal(refusal, server: server)
         if case .notGuestSpecific = refusal.guest, let page = RoomAdminCopy.limitPage(RoomAdminFailure(refusal.reason, limit: refusal.limit)) {
             return .refusedForLimit(text, page: page)

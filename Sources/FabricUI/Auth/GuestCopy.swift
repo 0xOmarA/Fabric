@@ -27,14 +27,8 @@ nonisolated package enum GuestCopy {
         }
     }
 
-    /// The sentence of a join the server refused: the guest's when ES 1.4.7 words one, otherwise the member's for the
-    /// intent's end (a member's refusal of an invite-only room or a ban included); an account limit says "your server".
-    package static func joinRefusal(_ refusal: JoinRefusal) -> String {
-        joinRefusal(refusal, server: "")
-    }
-
-    /// `joinRefusal(_:)`, an account limit naming `server`, the account's, where the caller knows it.
-    package static func joinRefusal(_ refusal: JoinRefusal, server: String) -> String {
+    /// Describe a refused join using the guest explanation when available. Name `server` on account limits when known.
+    package static func joinRefusal(_ refusal: JoinRefusal, server: String = "") -> String {
         joinFailure(refusal.guest) ?? RoomAdminCopy.failure(RoomAdminFailure(refusal.reason, limit: refusal.limit), server: server)
     }
 

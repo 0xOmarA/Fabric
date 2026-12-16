@@ -42,12 +42,7 @@ enum AdminRooms {
     }
 
     /// A state event of `room` under `key` with a unique ID.
-    static func state(_ type: String, _ key: String, _ content: String, in room: RoomId) throws -> Decoded<TimelineEvent> {
+    static func state(_ type: String, key: String = "", _ content: String, in room: RoomId) throws -> Decoded<TimelineEvent> {
         try RoomEvents.state(type, key, content, id: "$\(type)-\(key)-\(room.rawValue)", in: room)
-    }
-
-    /// A state event of `room` under the empty key with a unique ID.
-    static func state(_ type: String, _ content: String, in room: RoomId) throws -> Decoded<TimelineEvent> {
-        try state(type, "", content, in: room)
     }
 }

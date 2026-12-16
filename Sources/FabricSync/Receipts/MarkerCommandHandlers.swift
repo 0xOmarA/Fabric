@@ -32,13 +32,8 @@ package struct MarkerImport: Sendable {
     /// Whether the markers are published.
     let publication: MarkerPublication
 
-    /// A full account's import for `account`, creating intents of `kinds` (which must register `PublishMarkerKind`).
-    package init(account: UserId, kinds: IntentKindRegistry) {
-        self.init(account: account, kinds: kinds, publication: .published)
-    }
-
     /// The import for `account` whose markers are published or held as `publication` says.
-    package init(account: UserId, kinds: IntentKindRegistry, publication: MarkerPublication) {
+    package init(account: UserId, kinds: IntentKindRegistry, publication: MarkerPublication = .published) {
         self.account = account
         creator = IntentCreator(kinds: kinds)
         self.publication = publication

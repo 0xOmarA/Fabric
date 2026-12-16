@@ -27,14 +27,9 @@ package struct ValidationTokens: Sendable {
     /// What a request does while the Mac is offline.
     private let whenOffline: OfflineBehavior
 
-    /// Requests through `sender` that wait for a network path (the signed-in settings sheet).
-    package init(sender: any RequestSender) {
-        self.init(sender: sender, whenOffline: .waitForPath)
-    }
-
     /// Requests through `sender` that behave as `whenOffline` says; the sign-in sheet's password reset fails at
     /// once offline, like every sign-in request, so the sheet never hangs.
-    package init(sender: any RequestSender, whenOffline: OfflineBehavior) {
+    package init(sender: any RequestSender, whenOffline: OfflineBehavior = .waitForPath) {
         self.sender = sender
         self.whenOffline = whenOffline
     }

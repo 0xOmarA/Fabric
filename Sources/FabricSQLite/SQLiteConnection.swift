@@ -33,11 +33,6 @@ internal import SQLite3
     /// Where this connection and its statements are counted (backbone 6.4).
     private let counting: SQLiteCounting
 
-    /// Opens the database file at `path` on the process's default VFS, counted in `counting`.
-    package convenience init(path: String, mode: SQLiteOpenMode, counting: SQLiteCounting = .uncounted) throws(SQLiteFailure) {
-        try self.init(path: path, mode: mode, fileSystem: .processDefault, counting: counting)
-    }
-
     /// Opens the database file at `path` on `fileSystem`.
     ///
     /// In a debug build of a process that runs tests, the test VFS is installed as the default before the first
@@ -45,7 +40,7 @@ internal import SQLite3
     /// and reports its syncs to the sync ledger. The connection counts itself in `counting` once it is open, until
     /// `close()` or its deinit, and every statement from its prepare until its finalisation.
     package init(
-        path: String, mode: SQLiteOpenMode, fileSystem: SQLiteFileSystem, counting: SQLiteCounting = .uncounted
+        path: String, mode: SQLiteOpenMode, fileSystem: SQLiteFileSystem = .processDefault, counting: SQLiteCounting = .uncounted
     ) throws(SQLiteFailure) {
         self.counting = counting
         #if DEBUG

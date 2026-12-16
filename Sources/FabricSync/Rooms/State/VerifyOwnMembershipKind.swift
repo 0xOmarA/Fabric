@@ -47,14 +47,8 @@ package struct VerifyOwnMembershipKind: IndependentIntentKind, ReplayableIntentK
     /// How an accepted direct invite stays direct (a guest holds it locally, DC 9.10).
     private let acceptance: DirectAcceptance
 
-    /// A full account's kind reading through `sender` for `account`, whose user is `user`, queuing follow-up edits
-    /// through `kinds` (which must hold the shared-document edit kinds).
-    package init(sender: any RequestSender, account: AccountKey, user: UserId, kinds: IntentKindRegistry) {
-        self.init(sender: sender, account: account, user: user, kinds: kinds, acceptance: .listedInAccountData)
-    }
-
-    /// A kind whose accepted direct invites stay direct as `acceptance` says.
-    package init(sender: any RequestSender, account: AccountKey, user: UserId, kinds: IntentKindRegistry, acceptance: DirectAcceptance) {
+    /// Verify the user's membership and preserve accepted direct invites according to `acceptance`.
+    package init(sender: any RequestSender, account: AccountKey, user: UserId, kinds: IntentKindRegistry, acceptance: DirectAcceptance = .listedInAccountData) {
         self.sender = sender
         scope = .account(account)
         self.user = user

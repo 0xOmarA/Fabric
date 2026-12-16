@@ -99,7 +99,7 @@ struct RoomFormsCompositionTests {
         }
         #expect(results.map(\.user) == [try UserId("@bob:fabric.test")])
         #expect(results.map(\.outcome) == [.failed(.connection(.refused(.inviteBlocked)))])
-        #expect(results.map(RoomCopy.result) == ["@bob:fabric.test: That person does not accept invitations from you."])
+        #expect(results.map { RoomCopy.result($0) } == ["@bob:fabric.test: That person does not accept invitations from you."])
         #expect(invitations == 1)
         #expect(memberships == [])
     }

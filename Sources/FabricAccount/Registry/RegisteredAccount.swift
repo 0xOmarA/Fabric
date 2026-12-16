@@ -68,16 +68,11 @@ package struct NewRegistration: Sendable {
     /// How the account signed in (DESIGN 3.24.2).
     package let signIn: SignInMethod
 
-    /// A full account's registration that replaces no guest and records no sign-in method: a store provisioned outside a
-    /// sign-in.
-    package init(key: AccountKey, userId: UserId, deviceId: DeviceId, homeserver: HomeserverURL) {
-        self.init(key: key, userId: userId, deviceId: deviceId, homeserver: homeserver, access: .member, replaces: .original, signIn: .notRecorded)
-    }
-
-    /// A registration from all its parts.
+    /// Register an account on this device. A store provisioned outside sign-in defaults to a member with no replaced guest or
+    /// recorded sign-in method.
     package init(
-        key: AccountKey, userId: UserId, deviceId: DeviceId, homeserver: HomeserverURL, access: AccountAccess, replaces: RowReplacement,
-        signIn: SignInMethod
+        key: AccountKey, userId: UserId, deviceId: DeviceId, homeserver: HomeserverURL, access: AccountAccess = .member, replaces: RowReplacement = .original,
+        signIn: SignInMethod = .notRecorded
     ) {
         self.key = key
         self.userId = userId

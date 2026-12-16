@@ -33,14 +33,9 @@ package struct VerificationRoomSends: VerificationRoomTransport {
     /// Whether a direct chat is created for a request.
     private let chats: VerificationChats
 
-    /// The transport of `account`, creating intents through `creator`.
-    package init(account: UserId, creator: IntentCreator) {
-        self.init(account: account, creator: creator, chats: .createdWhenNeeded)
-    }
-
     /// Sends whose request with a user without a joined direct chat creates one, or not, as `chats` says (a guest may
     /// not create rooms, EI 1.36).
-    package init(account: UserId, creator: IntentCreator, chats: VerificationChats) {
+    package init(account: UserId, creator: IntentCreator, chats: VerificationChats = .createdWhenNeeded) {
         self.account = account
         self.creator = creator
         self.chats = chats

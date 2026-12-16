@@ -256,18 +256,13 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     /// Whether a validated submission is waiting for confirmation.
     private var awaitingReview = false
 
-    /// A form creating rooms through `creator`, offering `offer`.
-    package init(creator: any RoomCreating, offer: RoomCreationOffer, time: TimeSource) {
+    /// Offer the room types supported by the server. Without server facts, offer only plain rooms.
+    package init(creator: any RoomCreating, offer: RoomCreationOffer = .plainRoomsOnly, time: TimeSource) {
         self.creator = creator
         self.offer = offer
         runner = AttemptRunner(time: time)
         super.init(.editing([], nil))
         settles(on: runner)
-    }
-
-    /// A form creating plain rooms through `creator`, as it did before New Room followed the server's room versions.
-    package convenience init(creator: any RoomCreating, time: TimeSource) {
-        self.init(creator: creator, offer: .plainRoomsOnly, time: time)
     }
 
     /// The number of tasks still running (tests and diagnostics).

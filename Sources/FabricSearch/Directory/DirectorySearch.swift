@@ -37,13 +37,8 @@ package struct DirectorySearch: Sendable {
     /// The account's own user, never what names an unnamed room it is a member of; nil when unknown.
     private let account: UserId?
 
-    /// A search over `readers` reporting damage to `damage`, for an account whose user is not known here.
-    package init(readers: ReaderPool, damage: any SearchDamageSink) {
-        self.init(readers: readers, damage: damage, account: nil)
-    }
-
-    /// A search over `readers` reporting damage to `damage`, for the account of `account`.
-    package init(readers: ReaderPool, damage: any SearchDamageSink, account: UserId?) {
+    /// Search the directory and report damaged rows. Supply `account` when its user is known.
+    package init(readers: ReaderPool, damage: any SearchDamageSink, account: UserId? = nil) {
         self.readers = readers
         self.damage = damage
         self.account = account

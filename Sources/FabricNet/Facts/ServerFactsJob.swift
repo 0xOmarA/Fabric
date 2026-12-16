@@ -22,13 +22,8 @@ package struct ServerFactsJob: Sendable {
     /// Which facts the account may read.
     private let reads: ServerFactReads
 
-    /// A full account's job sending through `sender`: all four documents.
-    package init(sender: any RequestSender) {
-        self.init(sender: sender, reads: .all)
-    }
-
-    /// A job sending through `sender` that reads `reads`.
-    package init(sender: any RequestSender, reads: ServerFactReads) {
+    /// Refresh the server documents selected by `reads`. A full account reads all four.
+    package init(sender: any RequestSender, reads: ServerFactReads = .all) {
         self.sender = sender
         self.reads = reads
     }

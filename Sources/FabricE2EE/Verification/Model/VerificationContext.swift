@@ -180,13 +180,8 @@ package struct PeerSnapshot: Sendable, Equatable {
     /// Whether `devices` is the server's last answer for the peer or a query that may list more is due.
     package let listing: PeerListing
 
-    /// A snapshot from its parts, its list the server's last answer.
-    package init(devices: [DeviceId: PeerDevice], masterKey: Ed25519PublicKey?, crossSigningKeys: Set<String>) {
-        self.init(devices: devices, masterKey: masterKey, crossSigningKeys: crossSigningKeys, listing: .answered)
-    }
-
     /// A snapshot from its parts.
-    package init(devices: [DeviceId: PeerDevice], masterKey: Ed25519PublicKey?, crossSigningKeys: Set<String>, listing: PeerListing) {
+    package init(devices: [DeviceId: PeerDevice], masterKey: Ed25519PublicKey?, crossSigningKeys: Set<String>, listing: PeerListing = .answered) {
         self.devices = devices
         self.masterKey = masterKey
         self.crossSigningKeys = crossSigningKeys

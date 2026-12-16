@@ -171,13 +171,8 @@ nonisolated package enum RoomCopy {
         }
     }
 
-    /// How one change ended.
-    package static func result(_ result: RoomSettingResult) -> String {
-        Self.result(result, server: "")
-    }
-
     /// How one change ended; an account limit names `server`, the account's, where the caller knows it (C-303).
-    package static func result(_ result: RoomSettingResult, server: String) -> String {
+    package static func result(_ result: RoomSettingResult, server: String = "") -> String {
         let what = change(result.change)
         switch result.outcome {
         case .applied?: return "\(what): saved."

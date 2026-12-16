@@ -30,19 +30,11 @@ nonisolated package struct AccountCapabilities: Sendable, Equatable {
     /// What the server lets the user do with their own account, from the same stored facts.
     package let policy: AccountManagementPolicy
 
-    /// The capabilities of an account of `access` on a server advertising `versions`, whose account actions follow
-    /// `policy`.
-    /// `policy`.
-    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>, policy: AccountManagementPolicy) {
+    /// Account capabilities for the advertised versions. An unread policy withholds nothing until the facts arrive.
+    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>, policy: AccountManagementPolicy = .unknown) {
         self.access = access
         self.versions = versions
         self.policy = policy
-    }
-
-    /// The capabilities of an account of `access` on a server advertising `versions` whose account-management facts
-    /// were not read: the policy withholds nothing until they are (the views of a single fact, and their tests).
-    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>) {
-        self.init(access: access, versions: versions, policy: .unknown)
     }
 
     /// The capabilities of a full account whose server's versions are not known yet: everything is offered, as for

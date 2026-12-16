@@ -206,14 +206,8 @@ package final class AttentionPublisher: FrameClient {
         changed()
     }
 
-    /// The conversation card's timeline changed: another room, the live edge, or which rows are at least half visible.
-    package func timelineChanged(_ view: TimelineView) {
-        timelineChanged(view, in: .conversation)
-    }
-
-    /// The timeline of `slot` changed; `.none` when that card is closed or shows no timeline (another tab, the photo
-    /// grid).
-    package func timelineChanged(_ view: TimelineView, in slot: TimelineSlot) {
+    /// Update the visibility of the conversation or thread timeline. Pass `.none` when its card closes.
+    package func timelineChanged(_ view: TimelineView, in slot: TimelineSlot = .conversation) {
         let shown: VisibleTimeline? =
             switch view {
             case .none: nil

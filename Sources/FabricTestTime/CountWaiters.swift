@@ -23,13 +23,8 @@ package final class CountWaiters: Sendable {
     private let state: Mutex<CountWaitersState>
 
     /// Waiters over a count that starts at `initial`.
-    package init(initial: Int) {
+    package init(initial: Int = 0) {
         state = Mutex(CountWaitersState(count: initial))
-    }
-
-    /// Waiters over a count that starts at zero.
-    package convenience init() {
-        self.init(initial: 0)
     }
 
     /// The count now.

@@ -17,6 +17,6 @@ struct AddressFailureWordingTests {
         let failures = [RoomAdminFailure(bad), RoomAdminFailure(taken)]
 
         #expect(failures == [.connection(.refused(.badAlias)), .connection(.refused(.roomInUse))])
-        #expect(failures.map(RoomAdminCopy.failure) == ["That address is not valid.", "That address is already taken."])
+        #expect(failures.map { RoomAdminCopy.failure($0) } == ["That address is not valid.", "That address is already taken."])
     }
 }

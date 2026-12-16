@@ -52,17 +52,10 @@ package struct ThreadLoader: Sendable {
     /// How gaps are filled and the list is read.
     private let route: ThreadRoute
 
-    /// A full account's loader for `account`'s store, committing on `time`'s continuous clock.
-    package init(
-        sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource
-    ) {
-        self.init(sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time, route: .relations)
-    }
-
     /// A loader for `account`'s store that fills and lists as `route` says, committing on `time`'s continuous clock.
     package init(
         sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource,
-        route: ThreadRoute
+        route: ThreadRoute = .relations
     ) {
         self.sender = sender
         scope = .account(account)

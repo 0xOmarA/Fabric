@@ -11,15 +11,8 @@ struct Deadline {
     /// Where the deadline reads the time.
     let clock: DeadlineClock
 
-    /// A deadline `milliseconds` from now on the system's continuous clock, which the driver waits on: the windows and
-    /// processes it drives answer in real time.
-    static func after(milliseconds: Int) -> Deadline {
-        after(milliseconds: milliseconds, on: .system)
-    }
-
-    /// A deadline `milliseconds` from `clock`'s reading now, read on `clock` from then on; the driver's tests pass a
-    /// clock they move by hand.
-    static func after(milliseconds: Int, on clock: DeadlineClock) -> Deadline {
+    /// A deadline in `milliseconds` measured against `clock`. Tests can supply a clock they control.
+    static func after(milliseconds: Int, on clock: DeadlineClock = .system) -> Deadline {
         Deadline(instant: clock.now() + .milliseconds(milliseconds), clock: clock)
     }
 

@@ -25,14 +25,9 @@ package struct PeopleSearch: Sendable {
     /// Which local people may be listed as the account's own.
     private let contacts: PeopleContacts
 
-    /// A search over the local directory and the server, every local person listed.
-    package init(directory: DirectorySearch, server: any PeopleDirectorySource) {
-        self.init(directory: directory, server: server, contacts: .everyone)
-    }
-
     /// A search over the local directory and the server, listing as the account's own only the local people `contacts`
     /// keeps (a program's grant: agent access 4.10); the server's answers are listed whatever it says.
-    package init(directory: DirectorySearch, server: any PeopleDirectorySource, contacts: PeopleContacts) {
+    package init(directory: DirectorySearch, server: any PeopleDirectorySource, contacts: PeopleContacts = .everyone) {
         self.directory = directory
         self.server = server
         self.contacts = contacts
