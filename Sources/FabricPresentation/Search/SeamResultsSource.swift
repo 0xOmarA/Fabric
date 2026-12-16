@@ -630,7 +630,7 @@ nonisolated enum SeamPageCursor {
     /// The page's cursor of `cursor`, made for `request`.
     static func encode(_ cursor: MessagePageCursor, for request: SearchPageRequest) -> SearchPageCursor {
         let parts = [
-            cursor.engineName, hex(cursor.snapshot.file), String(cursor.snapshot.mark), hex(cursor.token), "\(request.kind)", "\(request.sort)",
+            cursor.engineName, Hexadecimal.encode(cursor.snapshot.file), String(cursor.snapshot.mark), Hexadecimal.encode(cursor.token), "\(request.kind)", "\(request.sort)",
             request.text,
         ]
         return SearchPageCursor(parts.joined(separator: "|"))
@@ -639,37 +639,12 @@ nonisolated enum SeamPageCursor {
     /// The seam's cursor `cursor` holds, when it was made for `request`'s kind, order and text.
     static func decode(_ cursor: SearchPageCursor, for request: SearchPageRequest) -> MessagePageCursor? {
         let parts = cursor.token.split(separator: "|", maxSplits: 6, omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 7, let file = bytes(parts[1]), let mark = Int64(parts[2]),
-            let token = bytes(parts[3]), parts[4] == "\(request.kind)", parts[5] == "\(request.sort)", parts[6] == request.text
+        guard parts.count == 7, let file = Hexadecimal.decodeStoredPairs(parts[1]), let mark = Int64(parts[2]),
+            let token = Hexadecimal.decodeStoredPairs(parts[3]), parts[4] == "\(request.kind)", parts[5] == "\(request.sort)", parts[6] == request.text
         else {
             return nil
         }
         return MessagePageCursor(engineName: parts[0], snapshot: MessagePageMoment(file: file, mark: mark), token: token)
-    }
-
-    /// `bytes` as lowercase hexadecimal.
-    static func hex(_ bytes: [UInt8]) -> String {
-        let digits = Array("0123456789abcdef")
-        return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0f)]] })
-    }
-
-    /// The bytes of `text`, nil unless it is whole hexadecimal pairs.
-    static func bytes(_ text: String) -> [UInt8]? {
-        let units = Array(text.utf8)
-        guard units.count % 2 == 0 else {
-            return nil
-        }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(units.count / 2)
-        var index = 0
-        while index < units.count {
-            guard let byte = UInt8(String(decoding: units[index..<index + 2], as: UTF8.self), radix: 16) else {
-                return nil
-            }
-            bytes.append(byte)
-            index += 2
-        }
-        return bytes
     }
 }
 

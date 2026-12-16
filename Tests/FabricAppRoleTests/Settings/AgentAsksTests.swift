@@ -54,7 +54,7 @@ struct AgentAsksTests {
             readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue, AgentApprovalsTests.bea.rawValue], includeEncrypted: false, notAsked: [],
             understood: true)
         _ = await world.approvals.allow(AgentApprovalsTests.code, choice, accounts: [AgentApprovalsTests.ava, AgentApprovalsTests.bea])
-        let client = AgentAppsReader.hex(AgentApprovalsTests.claude.key)
+        let client = AgentApprovalsTests.claude.key.hex
         let reader = AgentAppsReader(agentStore: world.store, paths: world.paths, anchor: world.anchor, sealing: world.sealing)
 
         // Act

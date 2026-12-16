@@ -271,7 +271,7 @@ struct AgentAnswerRulesTests {
         try await world.publish(Self.sending + [
             CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], files: .noFiles, kind: .command)
         ])
-        let client = AgentAppsReader.hex(AgentApprovalsTests.claude.key)
+        let client = AgentApprovalsTests.claude.key.hex
 
         // Act
         let widened = await reader.apps(for: [AgentApprovalsTests.ava])

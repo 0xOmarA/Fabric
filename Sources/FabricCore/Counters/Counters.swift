@@ -87,22 +87,11 @@ package struct TraceID: Sendable, Hashable, PublicLogValue {
     }
 
     /// The 32 lower-case hex digits.
-    package var description: String { Hex.encode(bytes) }
+    package var description: String { Hexadecimal.encode(bytes) }
 
     /// Wraps bytes known to be valid.
     private init(validated bytes: [UInt8]) {
         self.bytes = bytes
-    }
-}
-
-/// Lower-case hexadecimal text.
-enum Hex {
-    /// The digits.
-    private static let digits = Array("0123456789abcdef".utf8)
-
-    /// Two lower-case hex digits per byte.
-    static func encode(_ bytes: [UInt8]) -> String {
-        String(decoding: bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] }, as: UTF8.self)
     }
 }
 

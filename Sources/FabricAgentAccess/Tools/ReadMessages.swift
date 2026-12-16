@@ -569,7 +569,7 @@ struct MessageCursorState: TokenState, Hashable {
         room = try json.decode(RoomId.self, at: "room")
         sequence = try json.decode(Int64.self, at: "seq")
         major = try json.decode(Int64.self, at: "major")
-        guard let bytes = HexBytes.bytes(of: try json.decode(String.self, at: "minor")) else {
+        guard let bytes = Hexadecimal.decode(try json.decode(String.self, at: "minor")) else {
             throw JSONDecodingError(.unrecognized)
         }
         minor = bytes
@@ -579,7 +579,7 @@ struct MessageCursorState: TokenState, Hashable {
     func jsonValue() -> JSONValue {
         [
             "room": .string(room.rawValue), "seq": .number(JSONNumber(sequence)), "major": .number(JSONNumber(major)),
-            "minor": .string(HexBytes.text(minor)),
+            "minor": .string(Hexadecimal.encode(minor)),
         ]
     }
 }

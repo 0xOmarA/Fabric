@@ -72,21 +72,8 @@ package struct BundleBuildReader: Sendable {
 
     /// The stamp of 32 lower-case hex digits.
     static func stamp(of text: String) throws(BuildReadError) -> BuildStamp {
-        let digits = Array(text.utf8)
-        guard digits.count == 32, LowerHex.isLowerHex(text) else {
-            throw .malformed
-        }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(16)
-        for index in stride(from: 0, to: digits.count, by: 2) {
-            bytes.append(nibble(digits[index]) << 4 | nibble(digits[index + 1]))
-        }
+        guard let bytes = Hexadecimal.decode(text, count: 16) else { throw .malformed }
         return BuildStamp(bytes: bytes)
-    }
-
-    /// The value of one lower-case hex digit.
-    private static func nibble(_ digit: UInt8) -> UInt8 {
-        digit >= UInt8(ascii: "a") ? digit - UInt8(ascii: "a") + 10 : digit - UInt8(ascii: "0")
     }
 }
 

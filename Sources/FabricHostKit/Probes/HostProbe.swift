@@ -139,7 +139,7 @@ enum HostProbe: Sendable {
         }
         var commands: [CommandID] = []
         for text in texts {
-            guard let bytes = HexText.bytes(of: text), let command = try? CommandID(bytes: bytes) else {
+            guard let bytes = Hexadecimal.decode(text, allowingUppercase: true), let command = try? CommandID(bytes: bytes) else {
                 throw .badRequest("the agentCommands probe needs command IDs of 32 hex digits")
             }
             commands.append(command)

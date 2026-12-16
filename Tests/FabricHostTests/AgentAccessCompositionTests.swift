@@ -597,7 +597,7 @@ extension CompositionWorld {
         guard case .string(let hex) = value else {
             return nil
         }
-        return GrantHex.bytes(of: hex)
+        return Hexadecimal.decode(hex)
     }
 
     /// The account's homeserver clock now, `nil` while unknown.

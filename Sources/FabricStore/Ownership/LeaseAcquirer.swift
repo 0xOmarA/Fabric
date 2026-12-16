@@ -61,7 +61,7 @@ package struct HolderIdentity: Sendable, Equatable {
 
     /// The one-line text written into the lock file.
     var encoded: String {
-        "fabric-holder 1 pid=\(pid) role=\(role.rawValue) build=\(build.value) instance=\(HexText.encode(instance.bytes))\n"
+        "fabric-holder 1 pid=\(pid) role=\(role.rawValue) build=\(build.value) instance=\(Hexadecimal.encode(instance.bytes))\n"
     }
 
     /// Parses the lock file's text; anything else is `nil`, reported as `HolderRecord.unreadable`.
@@ -108,16 +108,7 @@ package struct ProcessInstanceID: Sendable, Hashable {
 
     /// Parses 32 lower-case hex digits.
     init?(hex: String) {
-        let digits = Array(hex.utf8)
-        guard digits.count == 32 else {
-            return nil
-        }
-        let bytes = stride(from: 0, to: 32, by: 2).compactMap { offset in
-            UInt8(String(decoding: digits[offset..<offset + 2], as: UTF8.self), radix: 16)
-        }
-        guard bytes.count == 16 else {
-            return nil
-        }
+        guard hex.utf8.count == 32, let bytes = Hexadecimal.decodeStoredPairs(hex) else { return nil }
         self.bytes = bytes
     }
 }

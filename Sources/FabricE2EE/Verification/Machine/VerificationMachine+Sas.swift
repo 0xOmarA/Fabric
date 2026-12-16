@@ -234,7 +234,7 @@ extension VerificationMachine {
         let base64 = Sas.commitment(publicKey: key, canonicalStartContent: canonicalStart)
         switch mac {
         case .v2: return base64
-        case .legacy: return (try? Base64.decode(base64)).map(hex) ?? base64
+        case .legacy: return (try? Base64.decode(base64)).map(Hexadecimal.encode) ?? base64
         }
     }
 
@@ -249,12 +249,6 @@ extension VerificationMachine {
         }
         let expected = commitmentText(key: key, canonicalStart: canonicalStart, mac: .legacy)
         return ConstantTime.equal(Array(received.utf8), Array(expected.utf8)) == .equal
-    }
-
-    /// Lowercase hex of `bytes`.
-    private static func hex(_ bytes: [UInt8]) -> String {
-        let digits = Array("0123456789abcdef".utf8)
-        return String(decoding: bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] }, as: UTF8.self)
     }
 
     /// Whether `text` sorts after `other` by code point (UTF-8 byte order), the spec's lexicographic order.

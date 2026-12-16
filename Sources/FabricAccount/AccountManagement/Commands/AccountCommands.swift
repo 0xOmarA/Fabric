@@ -210,12 +210,7 @@ package struct InteractiveAuthCommand: CommandPayload {
 
     /// Decodes `{"intent": hex, "operation": kind, "reply": {...}}`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        let hex = Array(try json.decode(String.self, at: "intent").utf8)
-        let bytes = stride(from: 0, to: hex.count, by: 2).compactMap { offset -> UInt8? in
-            guard offset + 1 < hex.count else { return nil }
-            return UInt8(String(decoding: hex[offset...(offset + 1)], as: UTF8.self), radix: 16)
-        }
-        guard hex.count == 32, bytes.count == 16, let intent = try? IntentID(bytes: bytes) else {
+        guard let intent = IntentID(storedHex: try json.decode(String.self, at: "intent")) else {
             throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "account.provideInteractiveAuth.intent")))
         }
         self.intent = intent

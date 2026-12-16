@@ -504,7 +504,7 @@ private enum NoteLine {
             self = .started(try NotedOperation(line: text))
             return
         }
-        guard let operation = try? root.decode(String.self, at: "operation"), let bytes = HexText.bytes(of: operation),
+        guard let operation = try? root.decode(String.self, at: "operation"), let bytes = Hexadecimal.decode(operation, allowingUppercase: true),
             let id = try? IntentID(bytes: bytes)
         else {
             throw .hostFailure("an end note names no operation")
@@ -557,7 +557,7 @@ struct NotedOperation: Sendable {
             let root = try JSONDocument.parse(Array(line.utf8)).root
             user = try root.decode(UserId.self, at: "user")
             account = try root.decode(AccountKey.self, at: "account")
-            guard let bytes = HexText.bytes(of: try root.decode(String.self, at: "operation")) else {
+            guard let bytes = Hexadecimal.decode(try root.decode(String.self, at: "operation"), allowingUppercase: true) else {
                 throw ControlFailure.hostFailure("a noted operation ID is not hex")
             }
             operation = try IntentID(bytes: bytes)

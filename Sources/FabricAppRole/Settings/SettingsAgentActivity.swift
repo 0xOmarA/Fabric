@@ -82,7 +82,7 @@ nonisolated package struct AgentActivityReader: Sendable {
     package func page(_ request: AgentActivityRequest, accounts: [RegisteredAccount]) async -> AgentActivityPage? {
         let client: ClientKey?
         if let filter = request.filter {
-            guard let bytes = GrantHex.bytes(of: filter), let key = try? ClientKey(bytes: bytes) else {
+            guard let bytes = Hexadecimal.decode(filter), let key = try? ClientKey(bytes: bytes) else {
                 return nil
             }
             client = key
@@ -205,7 +205,7 @@ nonisolated package struct AgentActivityReader: Sendable {
         if let snapshot = try? await AgentAccessRegistry.open(paths, profile: .app).snapshot() {
             for client in snapshot.clients {
                 all[client.identity.key] = client.identity.displayName
-                decided[AgentAppsReader.hex(client.identity.key)] = client.identity.displayName
+                decided[client.identity.key.hex] = client.identity.displayName
             }
         } else {
             read = false

@@ -102,7 +102,7 @@ nonisolated package struct FileDamagedUIStateAccess: DamagedUIStateAccess {
     private static func account(of stored: [UInt8]) -> AccountKey? {
         switch stored.count {
         case 32: try? AccountKey(String(decoding: stored, as: UTF8.self))
-        case 16: try? AccountKey(stored.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined())
+        case 16: try? AccountKey(Hexadecimal.encode(stored))
         default: nil
         }
     }

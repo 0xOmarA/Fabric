@@ -72,10 +72,10 @@ extension AgentApprovals {
     /// the row's answer terms as text, so the answer names exactly the row drawn; a row whose terms do not decode is
     /// named by its step id alone, which no answer accepts.
     static func pending(_ row: OpenStepDisplay, account: AccountKey, user: String, sealing: any AccountSealingSource) -> AgentPendingStep {
-        let id = row.terms?.text ?? GrantHex.text(row.step)
+        let id = row.terms?.text ?? Hexadecimal.encode(row.step)
         let lapses = Date(timeIntervalSince1970: TimeInterval(row.expiresAt.milliseconds) / 1_000)
         let keys = AccessKeyring(account: account, source: sealing)
-        guard let sealed = row.display, let plaintext = try? keys.unseal(sealed, column: .stepDisplay, rowKey: Array(GrantHex.text(row.step).utf8)),
+        guard let sealed = row.display, let plaintext = try? keys.unseal(sealed, column: .stepDisplay, rowKey: Array(Hexadecimal.encode(row.step).utf8)),
             let document = try? JSONDocument.parse(plaintext), let display = try? StepDisplay(json: document.root)
         else {
             return AgentPendingStep(id: id, account: account.rawValue, sentence: nil, rows: [], stepLine: nil, lapses: lapses)

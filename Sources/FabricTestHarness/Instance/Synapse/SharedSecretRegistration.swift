@@ -58,6 +58,6 @@ struct SharedSecretRegistration: Sendable {
     static func mac(secret: String, parts: [String]) -> String {
         let message = Array(parts.joined(separator: "\u{0}").utf8)
         let code = Array(HMAC<Insecure.SHA1>.authenticationCode(for: message, using: SymmetricKey(data: Array(secret.utf8))))
-        return code.map { byte in (byte < 16 ? "0" : "") + String(byte, radix: 16) }.joined()
+        return Hexadecimal.encode(code)
     }
 }

@@ -89,10 +89,10 @@ package enum GrantAnchorCodec {
         for (account, entry) in entries {
             var member = JSONObject()
             if let current = entry.current {
-                member["current"] = .string(GrantHex.text(current.bytes))
+                member["current"] = .string(Hexadecimal.encode(current.bytes))
             }
             if let next = entry.next {
-                member["next"] = .string(GrantHex.text(next.bytes))
+                member["next"] = .string(Hexadecimal.encode(next.bytes))
             }
             object[JSONKey(account.rawValue)] = .object(member)
         }
@@ -104,7 +104,7 @@ package enum GrantAnchorCodec {
         guard let member = view[key] else {
             return .read(nil)
         }
-        guard let text = try? member.string(), let bytes = GrantHex.bytes(of: text), let mac = try? AccessMAC(bytes: bytes) else {
+        guard let text = try? member.string(), let bytes = Hexadecimal.decode(text), let mac = try? AccessMAC(bytes: bytes) else {
             return .malformed
         }
         return .read(mac)
@@ -139,42 +139,5 @@ package enum GrantSetDigest {
             return true
         }
         return false
-    }
-}
-
-/// Lower-case hex for agent access's stored MACs and keys.
-package enum GrantHex {
-    /// The hex text of `bytes`.
-    package static func text(_ bytes: [UInt8]) -> String {
-        let digits = Array("0123456789abcdef")
-        return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] })
-    }
-
-    /// The bytes of lower-case hex `text`, or `nil` for anything else.
-    package static func bytes(of text: String) -> [UInt8]? {
-        let digits = Array(text.utf8)
-        guard digits.count % 2 == 0 else {
-            return nil
-        }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(digits.count / 2)
-        var index = 0
-        while index < digits.count {
-            guard let high = value(of: digits[index]), let low = value(of: digits[index + 1]) else {
-                return nil
-            }
-            bytes.append(high << 4 | low)
-            index += 2
-        }
-        return bytes
-    }
-
-    /// The value of one lower-case hex digit.
-    private static func value(of digit: UInt8) -> UInt8? {
-        switch digit {
-        case 0x30...0x39: digit - 0x30
-        case 0x61...0x66: digit - 0x61 + 10
-        default: nil
-        }
     }
 }

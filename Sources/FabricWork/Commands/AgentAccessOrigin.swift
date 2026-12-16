@@ -29,16 +29,18 @@ package struct AgentAccessOrigin: Sendable, Hashable {
         [
             JSONObject.Member(key: "client", value: .string(client.hex)),
             JSONObject.Member(key: "tool", value: .string(tool.rawValue)),
-            JSONObject.Member(key: "arguments", value: .string(HexBytes.text(of: arguments.bytes))),
+            JSONObject.Member(key: "arguments", value: .string(Hexadecimal.encode(arguments.bytes))),
         ]
     }
 
     /// Decodes the members of the origin's JSON object.
     init(json: JSONView) throws(JSONDecodingError) {
         do {
-            client = try ClientKey(bytes: try HexBytes.bytes(of: try json.decode(String.self, at: "client"), count: 16))
+            guard let key = Hexadecimal.decode(try json.decode(String.self, at: "client"), count: 16) else { throw IdentifierError.invalidFormat }
+            client = try ClientKey(bytes: key)
             tool = try CommandTag(try json.decode(String.self, at: "tool"))
-            arguments = try ArgumentDigest(bytes: try HexBytes.bytes(of: try json.decode(String.self, at: "arguments"), count: 32))
+            guard let digest = Hexadecimal.decode(try json.decode(String.self, at: "arguments"), count: 32) else { throw IdentifierError.invalidFormat }
+            arguments = try ArgumentDigest(bytes: digest)
         } catch let error as JSONDecodingError {
             throw error
         } catch {
@@ -76,29 +78,5 @@ package struct ArgumentDigest: Sendable, Hashable {
             throw .invalidFormat
         }
         self.bytes = bytes
-    }
-}
-
-/// Lower-case hex of the origin's byte members.
-enum HexBytes {
-    /// The hex text of `bytes`.
-    static func text(of bytes: [UInt8]) -> String {
-        let digits = Array("0123456789abcdef")
-        return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] })
-    }
-
-    /// The `count` bytes of lower-case hex `text`, or `invalidFormat`.
-    static func bytes(of text: String, count: Int) throws(IdentifierError) -> [UInt8] {
-        let nibbles = try text.utf8.map { character throws(IdentifierError) -> UInt8 in
-            switch character {
-            case 0x30...0x39: character - 0x30
-            case 0x61...0x66: character - 0x61 + 10
-            default: throw .invalidFormat
-            }
-        }
-        guard nibbles.count == count * 2 else {
-            throw .invalidFormat
-        }
-        return stride(from: 0, to: nibbles.count, by: 2).map { nibbles[$0] << 4 | nibbles[$0 + 1] }
     }
 }

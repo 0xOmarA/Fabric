@@ -42,7 +42,7 @@ struct AgentActivityReaderTests {
         let reader = AgentActivityReader(agentStore: world.store, paths: world.paths, sealing: world.sealing) { account, room in
             account == AgentApprovalsTests.ava && room == Self.plans ? "Plans" : nil
         }
-        let app = AgentAppsReader.hex(AgentApprovalsTests.claude.key)
+        let app = AgentApprovalsTests.claude.key.hex
 
         // Act
         let first = try #require(await reader.page(AgentActivityRequest(filter: app, before: .max), accounts: world.accounts))

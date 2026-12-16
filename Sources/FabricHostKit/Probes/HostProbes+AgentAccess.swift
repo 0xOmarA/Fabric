@@ -137,7 +137,7 @@ extension HostProbes {
         let oldest: Int64
         switch try ArrivalJournalRead.epoch(in: snapshot) {
         case .open(let open, let first):
-            epoch = .string(open.bytes.map { Self.hexDigits($0) }.joined())
+            epoch = .string(Hexadecimal.encode(open.bytes))
             oldest = first
         case .notWritten:
             epoch = .null
@@ -324,12 +324,6 @@ extension HostProbes {
             "stateKey": row.stateKey.map { .string($0) } ?? .null, "settles": row.settles.map { .number(JSONNumber($0)) } ?? .null,
             "flags": .array(ArrivalFlag.allCases.filter { row.flags.contains($0) }.map { .string(String(describing: $0)) }),
         ]
-    }
-
-    /// A byte as two lowercase hex digits.
-    private static func hexDigits(_ byte: UInt8) -> String {
-        let digits = Array("0123456789abcdef")
-        return String([digits[Int(byte >> 4)], digits[Int(byte & 0x0F)]])
     }
 
     /// A status's case name.

@@ -238,7 +238,7 @@ nonisolated package struct AgentAppsReader: Sendable {
         }
         for entry in listing {
             if case .damaged(let key) = entry, !decided.contains(key) {
-                rows.append(AgentAppRow(id: Self.hex(key), name: AgentsCopy.damagedRequest, status: AgentsCopy.damagedRequestStatus))
+                rows.append(AgentAppRow(id: key.hex, name: AgentsCopy.damagedRequest, status: AgentsCopy.damagedRequestStatus))
             }
         }
         var declared: [ClientKey: String] = [:]
@@ -253,12 +253,12 @@ nonisolated package struct AgentAppsReader: Sendable {
             if Self.hasNewAbilities(client, grants: grants, catalog: catalog) {
                 rows.append(
                     AgentAppRow(
-                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: AgentsCopy.newAbilities, newAbilities: true, detail: detail,
+                        id: client.identity.key.hex, name: client.identity.displayName, status: AgentsCopy.newAbilities, newAbilities: true, detail: detail,
                         origin: origin))
             } else {
                 rows.append(
                     AgentAppRow(
-                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: Self.status(of: client, grants: grants), detail: detail,
+                        id: client.identity.key.hex, name: client.identity.displayName, status: Self.status(of: client, grants: grants), detail: detail,
                         origin: origin))
             }
         }
@@ -353,11 +353,6 @@ nonisolated package struct AgentAppsReader: Sendable {
             return AgentsCopy.approvalDamaged
         }
         return set.keyUnavailable.isEmpty ? AgentsCopy.noAccess : AgentsCopy.cantCheck
-    }
-
-    /// A client key in lowercase hexadecimal, the card's row identity.
-    static func hex(_ key: ClientKey) -> String {
-        key.bytes.map { byte in (byte < 16 ? "0" : "") + String(byte, radix: 16) }.joined()
     }
 }
 
@@ -614,7 +609,7 @@ nonisolated package struct AgentApprovals: Sendable {
     /// The decided client whose key is `client`, as the registry holds it.
     private func record(of client: String) async -> AccessClientRecord? {
         do throws(StoreFailure) {
-            return try await AgentAccessRegistry.open(paths, profile: .app).snapshot().clients.first { AgentAppsReader.hex($0.identity.key) == client }
+            return try await AgentAccessRegistry.open(paths, profile: .app).snapshot().clients.first { $0.identity.key.hex == client }
         } catch {
             Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
@@ -631,7 +626,7 @@ nonisolated package struct AgentApprovals: Sendable {
             Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
         }
-        guard let record = snapshot.clients.first(where: { AgentAppsReader.hex($0.identity.key) == client }), case .approved = record.decision else {
+        guard let record = snapshot.clients.first(where: { $0.identity.key.hex == client }), case .approved = record.decision else {
             return nil
         }
         let anchored: Result<GrantAnchorContents, GrantAnchorFailure>
@@ -709,7 +704,7 @@ nonisolated package struct AgentApprovals: Sendable {
             Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
         }
-        guard let record = snapshot.clients.first(where: { AgentAppsReader.hex($0.identity.key) == client }) else {
+        guard let record = snapshot.clients.first(where: { $0.identity.key.hex == client }) else {
             return nil
         }
         let anchored: Result<GrantAnchorContents, GrantAnchorFailure>
@@ -775,7 +770,7 @@ nonisolated package struct AgentApprovals: Sendable {
             readAndSend: grants.contains { $0.body.scope == .readAndSend }, accounts: Set(accounts.map(\.id)), includeEncrypted: options.encrypted == .included,
             notAsked: AgentAsks.notAsked(options.asks), understood: false, askFiles: options.files == .ask)
         return AgentApproval(
-            code: AgentAppsReader.hex(client.identity.key), subject: .newAbilities, icon: sheet.icon, title: sheet.title, lines: sheet.lines,
+            code: client.identity.key.hex, subject: .newAbilities, icon: sheet.icon, title: sheet.title, lines: sheet.lines,
             warning: sheet.warning, needsAcknowledgement: sheet.needsAcknowledgement, accounts: accounts, readOnlySentence: summary.sentence(for: .read),
             readAndSendSentence: summary.sentence(for: .readAndSend), readOnlyTakesFiles: summary.takesFiles(at: .read) == .takesFiles,
             readAndSendTakesFiles: summary.takesFiles(at: .readAndSend) == .takesFiles, reviewing: current)

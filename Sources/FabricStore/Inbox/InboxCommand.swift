@@ -118,7 +118,7 @@ package struct CommandID: Sendable, Hashable, PublicLogValue {
     }
 
     /// The 32 lower-case hex digits.
-    package var description: String { HexText.encode(bytes) }
+    package var description: String { Hexadecimal.encode(bytes) }
 
     /// Wraps bytes known to be valid.
     private init(validated bytes: [UInt8]) {

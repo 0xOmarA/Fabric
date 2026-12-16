@@ -89,37 +89,12 @@ package struct CodeDirectoryHash: Sendable, Hashable {
 
     /// Reads lower-case or upper-case hex; `nil` for anything else.
     package init?(hex: String) {
-        let digits = Array(hex.utf8)
-        guard digits.count.isMultiple(of: 2), !digits.isEmpty else {
-            return nil
-        }
-        var bytes: [UInt8] = []
-        var index = 0
-        while index < digits.count {
-            guard let high = Self.value(digits[index]), let low = Self.value(digits[index + 1]) else {
-                return nil
-            }
-            bytes.append(high << 4 | low)
-            index += 2
-        }
+        guard let bytes = Hexadecimal.decode(hex, allowingUppercase: true), !bytes.isEmpty else { return nil }
         self.bytes = bytes
     }
 
     /// Lower-case hex.
-    package var hex: String {
-        let digits = Array("0123456789abcdef")
-        return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] })
-    }
-
-    /// One hex digit's value.
-    private static func value(_ digit: UInt8) -> UInt8? {
-        switch digit {
-        case 0x30...0x39: digit - 0x30
-        case 0x61...0x66: digit - 0x61 + 10
-        case 0x41...0x46: digit - 0x41 + 10
-        default: nil
-        }
-    }
+    package var hex: String { Hexadecimal.encode(bytes) }
 }
 
 /// The main executable path of measured code.

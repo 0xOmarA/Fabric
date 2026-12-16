@@ -205,7 +205,7 @@ struct HostAgentAccessAnswerTests {
 
         // Act
         let swapped = await world.send(
-            "swapStepBodies", ["first": .string(HexText.text(of: first.id.bytes)), "second": .string(HexText.text(of: second.id.bytes))])
+            "swapStepBodies", ["first": .string(Hexadecimal.encode(first.id.bytes)), "second": .string(Hexadecimal.encode(second.id.bytes))])
         let firstAfter = try await store.accessStep(first.id)
         let secondAfter = try await store.accessStep(second.id)
         await world.stopRuntime()
@@ -309,7 +309,7 @@ struct HostAgentAccessAnswerTests {
         let command = try Command(
             AccountOperationCommand(DeleteDevicesOperation(devices: [try DeviceId("OLDDEV")])), lane: .serial(.accountSecurity), origin: .ui)
         _ = try await world.controller.submitToInbox(command, of: world.account)
-        return HexText.text(of: command.id.bytes)
+        return Hexadecimal.encode(command.id.bytes)
     }
 
     /// The JSON body of `exchange`'s request, `.null` without one.

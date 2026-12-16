@@ -237,18 +237,8 @@ enum OperationJSON {
 
     /// An intent ID from its 32 lower-case hex digits.
     static func intentID(_ json: JSONView) throws(JSONDecodingError) -> IntentID {
-        let digits = Array(try json.string().utf8)
-        guard digits.count == 32 else {
-            throw violation("intentID")
-        }
-        let bytes = stride(from: 0, to: 32, by: 2).compactMap { offset in
-            UInt8(String(decoding: digits[offset..<offset + 2], as: UTF8.self), radix: 16)
-        }
-        do {
-            return try IntentID(bytes: bytes)
-        } catch {
-            throw violation("intentID")
-        }
+        guard let id = IntentID(storedHex: try json.string()) else { throw violation("intentID") }
+        return id
     }
 
     /// An optional member: absent or `null` is `nil`.

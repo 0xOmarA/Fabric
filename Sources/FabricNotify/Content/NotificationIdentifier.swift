@@ -139,7 +139,7 @@ package struct StoreTag: Sendable, Hashable {
 
     /// Validates eight lower-case hex digits.
     package init(_ rawValue: String) throws(NotificationIdentifierError) {
-        guard rawValue.utf8.count == 8, rawValue.utf8.allSatisfy(Self.isLowerHex) else {
+        guard Hexadecimal.isLowercase(rawValue, digits: 8) else {
             throw .malformed
         }
         self.rawValue = rawValue
@@ -147,12 +147,7 @@ package struct StoreTag: Sendable, Hashable {
 
     /// The tag of a store whose `store_id` bytes are `storeID`.
     package init(storeID: [UInt8]) {
-        rawValue = String(HexDigits.lower(Array(storeID.prefix(4))))
-    }
-
-    /// Whether a byte is a lower-case hex digit.
-    private static func isLowerHex(_ byte: UInt8) -> Bool {
-        (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains(byte)
+        rawValue = Hexadecimal.encode(Array(storeID.prefix(4)))
     }
 }
 
@@ -169,24 +164,15 @@ package struct AlertKeyDigest: Sendable, Hashable {
     package init(of key: AlertKey) {
         var digester = ProjectionDigester()
         digester.add(key.bytes)
-        hex = String(HexDigits.lower(Array(digester.finish().bytes.prefix(8))))
+        hex = Hexadecimal.encode(Array(digester.finish().bytes.prefix(8)))
     }
 
     /// Validates sixteen lower-case hex digits.
     init(hex: String) throws(NotificationIdentifierError) {
-        guard hex.utf8.count == 16, (try? StoreTag(String(hex.prefix(8)))) != nil, (try? StoreTag(String(hex.suffix(8)))) != nil else {
+        guard Hexadecimal.isLowercase(hex, digits: 16) else {
             throw .malformed
         }
         self.hex = hex
-    }
-}
-
-/// Lower-case hexadecimal text.
-enum HexDigits {
-    /// The digits of `bytes`.
-    static func lower(_ bytes: [UInt8]) -> String {
-        let digits = Array("0123456789abcdef".utf8)
-        return String(decoding: bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] }, as: UTF8.self)
     }
 }
 

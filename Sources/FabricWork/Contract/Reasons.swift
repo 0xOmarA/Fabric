@@ -227,18 +227,10 @@ enum StoredReasonText {
 
     /// An intent ID from its 32 hex digits.
     static func intentID(_ json: JSONView) throws(JSONDecodingError) -> IntentID {
-        let digits = Array(try json.string().utf8)
-        guard digits.count == 32 else {
-            throw violation("work.intentID.length")
-        }
-        let bytes = stride(from: 0, to: 32, by: 2).compactMap { offset in
-            UInt8(String(decoding: digits[offset..<offset + 2], as: UTF8.self), radix: 16)
-        }
-        do {
-            return try IntentID(bytes: bytes)
-        } catch {
-            throw violation("work.intentID.hex")
-        }
+        let text = try json.string()
+        guard text.utf8.count == 32 else { throw violation("work.intentID.length") }
+        guard let id = IntentID(storedHex: text) else { throw violation("work.intentID.hex") }
+        return id
     }
 
     /// The compact text of a JSON value.

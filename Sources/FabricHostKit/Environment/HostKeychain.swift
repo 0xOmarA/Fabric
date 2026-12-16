@@ -291,7 +291,7 @@ private enum KeychainFile {
         var items: [ItemKey: [UInt8]] = [:]
         for entry in entries {
             guard let service = try? entry.decode(String.self, at: "service"), let account = try? entry.decode(String.self, at: "account"),
-                let hex = try? entry.decode(String.self, at: "value"), let value = HexText.bytes(of: hex)
+                let hex = try? entry.decode(String.self, at: "value"), let value = Hexadecimal.decode(hex, allowingUppercase: true)
             else {
                 return nil
             }
@@ -303,7 +303,7 @@ private enum KeychainFile {
     /// Replaces `file` with `items` through a rename; `false` when it cannot be written.
     static func write(_ items: [ItemKey: [UInt8]], to file: URL) -> Bool {
         let entries: [JSONValue] = items.sorted { ($0.key.service, $0.key.account) < ($1.key.service, $1.key.account) }.map { entry in
-            ["service": .string(entry.key.service), "account": .string(entry.key.account), "value": .string(HexText.text(of: entry.value))]
+            ["service": .string(entry.key.service), "account": .string(entry.key.account), "value": .string(Hexadecimal.encode(entry.value))]
         }
         let document: JSONValue = ["items": .array(entries)]
         let staged = file.appendingPathExtension("writing")

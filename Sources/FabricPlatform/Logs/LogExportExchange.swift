@@ -125,7 +125,7 @@ package struct LogExportRequestID: Sendable, Hashable {
     package static func random() -> LogExportRequestID {
         var generator = SystemRandomNumberGenerator()
         let bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
-        return LogExportRequestID(checked: LowerHex.encode(bytes))
+        return LogExportRequestID(checked: Hexadecimal.encode(bytes))
     }
 
     /// The ID `text` spells, if it is 32 lower-case hex digits (file names are made from it).

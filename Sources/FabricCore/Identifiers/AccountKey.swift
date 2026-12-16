@@ -9,10 +9,7 @@ package struct AccountKey: ByteIdentified, JSONCodable {
 
     /// Validates 32 lower-case hex digits.
     package init(_ rawValue: String) throws(IdentifierError) {
-        let bytes = Array(rawValue.utf8)
-        guard bytes.count == 32,
-            bytes.allSatisfy({ ServerNameGrammar.isDigit($0) || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains($0) })
-        else {
+        guard Hexadecimal.isLowercase(rawValue, digits: 32) else {
             throw .invalidFormat
         }
         self.rawValue = rawValue

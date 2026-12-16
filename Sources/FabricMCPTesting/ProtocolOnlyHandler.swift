@@ -66,8 +66,7 @@ package struct ProtocolOnlyHandler: MCPHandler {
                     meta: ["app.fabric/error": ["code": "invalid_argument", "retryable": false]]))
         }
         let bytes = Data(payload.utf8)
-        let digits = Array("0123456789abcdef")
-        let digest = String(SHA256.hash(data: bytes).flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] })
+        let digest = Hexadecimal.encode(Array(SHA256.hash(data: bytes)))
         let structured: JSONValue = ["bytes": .number(JSONNumber(bytes.count)), "sha256": .string(digest)]
         return .complete(
             ToolResultBody(content: [.text(String(decoding: structured.encoded(), as: UTF8.self))], structured: structured, status: .success, meta: [:]))

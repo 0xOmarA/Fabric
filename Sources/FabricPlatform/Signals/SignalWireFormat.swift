@@ -137,12 +137,12 @@ package struct SignalSender: Sendable, Hashable {
 
     /// A fresh random sender.
     package static func random() -> SignalSender {
-        SignalSender(validated: LowerHex.encode((0..<8).map { _ in UInt8.random(in: .min ... .max) }))
+        SignalSender(validated: Hexadecimal.encode((0..<8).map { _ in UInt8.random(in: .min ... .max) }))
     }
 
     /// Validates sixteen lower-case hex digits.
     package init(token: String) throws(SignalWireError) {
-        guard token.utf8.count == 16, LowerHex.isLowerHex(token) else {
+        guard Hexadecimal.isLowercase(token, digits: 16) else {
             throw .malformedSender
         }
         self.token = token
@@ -181,22 +181,6 @@ enum SignalKind: String, CaseIterable, Sendable {
     case logExportWritten
     /// `quitRequested`.
     case quitRequested
-}
-
-/// Lower-case hex text of bytes, for the random tokens of this module.
-enum LowerHex {
-    /// The digits.
-    private static let digits = Array("0123456789abcdef".utf8)
-
-    /// Two lower-case hex digits per byte.
-    static func encode(_ bytes: [UInt8]) -> String {
-        String(decoding: bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] }, as: UTF8.self)
-    }
-
-    /// Whether every character of `text` is a lower-case hex digit.
-    static func isLowerHex(_ text: String) -> Bool {
-        text.utf8.allSatisfy { digits.contains($0) }
-    }
 }
 
 /// Why a wire value did not parse.

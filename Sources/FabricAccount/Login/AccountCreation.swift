@@ -207,7 +207,7 @@ private struct NewAccountIdentifiers {
         var generator = SystemRandomNumberGenerator()
         let keyBytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
         let storeBytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
-        let hex = keyBytes.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        let hex = Hexadecimal.encode(keyBytes)
         do {
             return NewAccountIdentifiers(account: try AccountKey(hex), store: try StoreID(bytes: storeBytes))
         } catch {

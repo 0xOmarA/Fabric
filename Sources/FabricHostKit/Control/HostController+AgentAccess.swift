@@ -180,7 +180,7 @@ extension HostController {
     /// answers it.
     private func answerAgentStep(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let text = try arguments.required(String.self, "step", of: "answerAgentStep")
-        guard let bytes = GrantHex.bytes(of: text), let step = try? StepID(bytes: bytes) else {
+        guard let bytes = Hexadecimal.decode(text), let step = try? StepID(bytes: bytes) else {
             throw .badRequest("answerAgentStep step is 16 bytes of hex")
         }
         let account = try arguments.required(AccountKey.self, "account", of: "answerAgentStep")
@@ -260,7 +260,7 @@ extension HostController {
     /// Replaces the anchor item's bytes through the test Keychain, as another process would (AA-S4).
     private func writeGrantAnchor(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
         let text = try arguments.required(String.self, "value", of: "writeGrantAnchor")
-        guard let bytes = GrantHex.bytes(of: text) else {
+        guard let bytes = Hexadecimal.decode(text) else {
             throw .badRequest("writeGrantAnchor value is hex")
         }
         let item = environment.namespace.grantAnchorItem

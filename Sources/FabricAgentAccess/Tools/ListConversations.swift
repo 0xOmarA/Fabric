@@ -230,7 +230,7 @@ struct ConversationListPosition: TokenState, Hashable {
     /// Decodes `{"key"}`, the sort key in lower-case hex.
     init(json: JSONView) throws(JSONDecodingError) {
         let text = try json.decode(String.self, at: "key")
-        guard let bytes = HexBytes.bytes(of: text) else {
+        guard let bytes = Hexadecimal.decode(text) else {
             throw JSONDecodingError(.unrecognized)
         }
         sortKey = bytes
@@ -238,6 +238,6 @@ struct ConversationListPosition: TokenState, Hashable {
 
     /// Encodes `{"key"}`.
     func jsonValue() -> JSONValue {
-        ["key": .string(HexBytes.text(sortKey))]
+        ["key": .string(Hexadecimal.encode(sortKey))]
     }
 }

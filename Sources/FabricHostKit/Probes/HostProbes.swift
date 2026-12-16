@@ -239,7 +239,7 @@ enum HostProbes {
     /// The import tombstones: their count and command IDs (hex, as `submit` names commands).
     private static func imported(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let ids = try snapshot.query(ImportedProbe.ids, NoBindings())
-        return ["count": .number(JSONNumber(ids.count)), "commands": .array(ids.map { .string(HexText.text(of: $0)) })]
+        return ["count": .number(JSONNumber(ids.count)), "commands": .array(ids.map { .string(Hexadecimal.encode($0)) })]
     }
 
     /// The placements and decrypted bodies of `events`.

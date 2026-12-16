@@ -4,6 +4,26 @@ import Testing
 
 /// Identifier grammar and byte identity (backbone 8.5; spec appendices, "Identifier Grammar").
 struct IdentifierTests {
+    /// Accepting an old stored spelling must never make a wire identifier accept it.
+    @Test func storedPairsAndCaseInsensitiveInputDoNotWidenWireIdentifiers() {
+        // Arrange
+        let stored = "00+A-0ff"
+        let supplied = "00AF"
+
+        // Act
+        let old = Hexadecimal.decodeStoredPairs(stored)
+        let mixed = Hexadecimal.decode(supplied, allowingUppercase: true)
+        let refused = [
+            Hexadecimal.decode(stored, allowingUppercase: true), Hexadecimal.decode(supplied),
+            Hexadecimal.decode("00af", count: 1), Hexadecimal.decode("00a"),
+        ]
+
+        // Assert
+        #expect(old == [0, 10, 0, 255])
+        #expect(mixed == [0, 175])
+        #expect(refused.allSatisfy { $0 == nil })
+    }
+
     /// Weaker oracle: no counterpart observes Swift value identity, so the test pins the specification's
     /// byte-string semantics against Swift's own canonical-equivalence `String` equality.
     @Test func identifiersCompareByBytesUnderNormalisation() throws {

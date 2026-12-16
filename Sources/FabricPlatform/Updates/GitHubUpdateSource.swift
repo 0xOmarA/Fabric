@@ -113,7 +113,7 @@ enum UpdateDigest {
     static func sha256(_ bytes: Data) -> String { hex(SHA256.hash(data: bytes)) }
 
     static func hex(_ digest: SHA256.Digest) -> String {
-        "sha256:" + digest.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        "sha256:" + Hexadecimal.encode(Array(digest))
     }
 }
 

@@ -188,7 +188,7 @@ struct HostAgentAccessControlTests {
         let afterDelete = await world.grants()
         _ = await world.send("writeGrantAnchor", ["value": "00ff"])
         let afterGarbage = await world.grants()
-        let written = await world.send("writeGrantAnchor", ["value": .string(GrantHex.text(forged))])
+        let written = await world.send("writeGrantAnchor", ["value": .string(Hexadecimal.encode(forged))])
         let afterForged = await world.grants()
         await world.stop(serving)
 

@@ -158,7 +158,7 @@ struct HostProvisioner: Sendable {
         var generator = SystemRandomNumberGenerator()
         let bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
         do {
-            return try AccountKey(HexText.text(of: bytes))
+            return try AccountKey(Hexadecimal.encode(bytes))
         } catch {
             throw .hostFailure("account key: \(error)")
         }

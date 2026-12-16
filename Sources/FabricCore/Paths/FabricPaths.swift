@@ -131,7 +131,7 @@ package enum SpillFileName: Sendable, Hashable {
         switch self {
         case .sync: "sync.json"
         case .bootstrap: "bootstrap.json"
-        case .intent(let idBytes): "intent-\(Hex.encode(idBytes)).json"
+        case .intent(let idBytes): "intent-\(Hexadecimal.encode(idBytes)).json"
         }
     }
 

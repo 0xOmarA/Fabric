@@ -182,10 +182,7 @@ package struct MediaKeyDigest: Sendable, Hashable {
 
     /// Lower-case hexadecimal: the cache file's name.
     package var hex: String {
-        bytes.map { byte in
-            let digits = Array("0123456789abcdef")
-            return String([digits[Int(byte >> 4)], digits[Int(byte & 0x0F)]])
-        }.joined()
+        Hexadecimal.encode(bytes)
     }
 }
 

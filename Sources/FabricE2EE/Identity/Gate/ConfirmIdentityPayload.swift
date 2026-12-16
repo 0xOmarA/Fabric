@@ -158,8 +158,7 @@ package enum ConfirmIdentityResponse: Sendable, Equatable {
 extension MarkerStoreIdentity {
     /// Validates 32 lowercase hexadecimal digits, the only spelling `init(_:)` writes.
     init(payloadText text: String) throws(JSONDecodingError) {
-        let hex = Set("0123456789abcdef".utf8)
-        guard text.utf8.count == 32, text.utf8.allSatisfy(hex.contains) else {
+        guard Hexadecimal.isLowercase(text, digits: 32) else {
             throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "e2ee.confirmIdentity.store")))
         }
         self.init(validatedText: text)

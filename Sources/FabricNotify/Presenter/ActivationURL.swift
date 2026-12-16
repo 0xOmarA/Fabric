@@ -116,33 +116,12 @@ package struct ActivationBytes: Sendable, Hashable {
     }
 
     /// The 32 lower-case hex digits.
-    var hex: String {
-        String(decoding: bytes.flatMap { [Self.digits[Int($0 >> 4)], Self.digits[Int($0 & 0x0F)]] }, as: UTF8.self)
-    }
+    var hex: String { Hexadecimal.encode(bytes) }
 
-    /// The lower-case hex digits.
-    private static let digits = Array("0123456789abcdef".utf8)
-
-    /// Decodes 32 lower-case hex digits; anything else is `malformed`.
+    /// Decodes 32 lower-case hex digits.
     init(hex: String) throws(ActivationURLError) {
-        let values = hex.utf8.map { digit in Self.digits.firstIndex(of: digit) }
-        var bytes: [UInt8] = []
-        var high: Int?
-        for value in values {
-            guard let value else {
-                throw .malformed
-            }
-            if let first = high {
-                bytes.append(UInt8(truncatingIfNeeded: first << 4 | value))
-                high = nil
-            } else {
-                high = value
-            }
-        }
-        guard high == nil, let token = ActivationBytes(bytes: bytes) else {
-            throw .malformed
-        }
-        self = token
+        guard let bytes = Hexadecimal.decode(hex, count: 16) else { throw .malformed }
+        self.bytes = bytes
     }
 }
 

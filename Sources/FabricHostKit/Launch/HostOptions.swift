@@ -136,7 +136,7 @@ struct HostOptions: Sendable {
 
     /// A build stamp from hex digits.
     private static func build(parsing text: String) throws(HostOptionError) -> BuildStamp {
-        guard let bytes = HexText.bytes(of: text), !bytes.isEmpty else {
+        guard let bytes = Hexadecimal.decode(text, allowingUppercase: true), !bytes.isEmpty else {
             throw .malformed("--build-id", text)
         }
         return BuildStamp(bytes: bytes)
@@ -344,7 +344,7 @@ enum BootSessionChoice: Sendable, Equatable {
 
     /// The choice of 32 hex digits.
     init(parsing text: String) throws(HostOptionError) {
-        guard let bytes = HexText.bytes(of: text), bytes.count == 16 else {
+        guard let bytes = Hexadecimal.decode(text, allowingUppercase: true), bytes.count == 16 else {
             throw .malformed("--boot-session", text)
         }
         self = .fixed(bytes)

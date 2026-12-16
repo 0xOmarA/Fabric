@@ -196,7 +196,7 @@ package struct AgentStoreActivity: ActivityRecorder {
             case .counted:
                 var digest: String?
                 if let room = activity.facts.conversation, let keys {
-                    digest = GrantHex.text(Array(try keys.mac(.activity, over: Array(room.rawValue.utf8)).bytes.prefix(16)))
+                    digest = Hexadecimal.encode(Array(try keys.mac(.activity, over: Array(room.rawValue.utf8)).bytes.prefix(16)))
                 }
                 try await store.countActivity(record, aggregate: ActivityAggregate(record, conversation: digest), detail: sealer)
             }
@@ -236,7 +236,7 @@ package struct AgentStoreActivity: ActivityRecorder {
             object["conversation"] = .string(room.rawValue)
         }
         if let operation = facts.operation {
-            object["operation"] = .string(GrantHex.text(operation.bytes))
+            object["operation"] = .string(Hexadecimal.encode(operation.bytes))
         }
         if let event = facts.event {
             object["event"] = .string(event.rawValue)

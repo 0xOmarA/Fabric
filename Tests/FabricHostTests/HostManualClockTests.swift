@@ -46,7 +46,7 @@ struct HostManualClockTests {
         #expect(Self.clocks(settled) == [5_000, 0])
         #expect(Self.clocks(awake) == [65_000, 60_000])
         #expect(Self.clocks(asleep) == [95_000, 60_000])
-        let bytes = try #require(HexText.bytes(of: Self.boot))
+        let bytes = try #require(Hexadecimal.decode(Self.boot, allowingUppercase: true))
         #expect(stamp == .machine(MachineReceipt(bootSession: bytes, nanoseconds: 7_000_000_000 + 95_000_000_000)))
     }
 

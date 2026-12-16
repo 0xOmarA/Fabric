@@ -71,7 +71,7 @@ enum CommandIdentity {
         let named: String
         switch identity {
         case .request(let id): named = "request|\(id.rawValue)"
-        case .line(let line): named = "line|\(HexBytes.text(line.bytes))"
+        case .line(let line): named = "line|\(Hexadecimal.encode(line.bytes))"
         case .step(let id): return id
         }
         let message = Array("fabric.agentAccess.command|\(client.hex)|\(account.rawValue)|\(tool.rawValue)|\(named)".utf8)

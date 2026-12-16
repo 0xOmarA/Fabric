@@ -154,7 +154,7 @@ package struct HeldAct: Sendable, Hashable {
     /// The transaction its row in the conversation is known by: made from its intent, never sent.
     package var rowTransaction: TransactionId {
         // An intent ID is sixteen bytes, so its hex text is a valid transaction ID.
-        (try? TransactionId("held-act-" + intent.bytes.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined())) ?? TransactionId.generate()
+        (try? TransactionId("held-act-" + intent.description)) ?? TransactionId.generate()
     }
 }
 

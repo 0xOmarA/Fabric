@@ -16,9 +16,6 @@ package import Foundation
 /// let removed = MediaCacheFiles.remove(of: uris, in: paths.account(key).mediaCache)
 /// ```
 package enum MediaCacheFiles {
-    /// The lower-case hexadecimal digits a name is written in, as `MediaKeyDigest.hex` writes it.
-    private static let digits = Array("0123456789abcdef")
-
     /// Every name a cache file of `uri` can have, as `MediaKeyDigest.hex` writes it.
     package static func names(of uri: MxcUri) -> [String] {
         let thumbnails = ThumbnailBucket.allCases.flatMap { bucket in
@@ -29,8 +26,8 @@ package enum MediaCacheFiles {
         let variants = ["original", "sender-thumbnail"] + thumbnails
         return ["plain", "encrypted"].flatMap { kind in
             variants.map { variant in
-                SHA256Digest.hash(Array("fabric-media-key-v1\n\(kind)\n\(uri.rawValue)\n\(variant)".utf8))
-                    .map { byte in String([Self.digits[Int(byte >> 4)], Self.digits[Int(byte & 0x0F)]]) }.joined()
+                let name = "fabric-media-key-v1\n\(kind)\n\(uri.rawValue)\n\(variant)"
+                return Hexadecimal.encode(SHA256Digest.hash(Array(name.utf8)))
             }
         }
     }

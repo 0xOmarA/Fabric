@@ -29,18 +29,12 @@ package struct WithdrawCommand: CommandPayload {
 
     /// Decodes `{"target": "<32 hex>"}`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        do {
-            target = try CommandID(bytes: try HexBytes.bytes(of: try json.decode(String.self, at: "target"), count: 16))
-        } catch let error as JSONDecodingError {
-            throw error
-        } catch {
-            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "work.withdrawCommand.target")))
-        }
+        target = try CommandID(hex: json.decode(String.self, at: "target"), rule: "work.withdrawCommand.target")
     }
 
     /// Encodes `{"target": "<32 hex>"}`.
     package func jsonValue() -> JSONValue {
-        ["target": .string(HexBytes.text(of: target.bytes))]
+        ["target": target.hexValue]
     }
 }
 

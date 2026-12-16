@@ -172,7 +172,7 @@ package struct KeychainItemsFile: Sendable {
         var items: [KeychainItemName: [UInt8]] = [:]
         for entry in entries {
             guard let service = try? entry.decode(String.self, at: "service"), let account = try? entry.decode(String.self, at: "account"),
-                let hex = try? entry.decode(String.self, at: "value"), let value = ItemHex.bytes(of: hex)
+                let hex = try? entry.decode(String.self, at: "value"), let value = Hexadecimal.decode(hex, allowingUppercase: true)
             else {
                 return nil
             }
@@ -184,7 +184,7 @@ package struct KeychainItemsFile: Sendable {
     /// Replaces `file` with `items` through a rename; `false` when it cannot be written.
     private static func write(_ items: [KeychainItemName: [UInt8]], to file: URL) -> Bool {
         let entries: [JSONValue] = items.sorted { ($0.key.service, $0.key.account) < ($1.key.service, $1.key.account) }.map { entry in
-            ["service": .string(entry.key.service), "account": .string(entry.key.account), "value": .string(ItemHex.text(of: entry.value))]
+            ["service": .string(entry.key.service), "account": .string(entry.key.account), "value": .string(Hexadecimal.encode(entry.value))]
         }
         let document: JSONValue = ["items": .array(entries)]
         let staged = file.appendingPathExtension("writing")
@@ -203,46 +203,6 @@ package struct KeychainItemsFile: Sendable {
         } catch {
             try? FileManager.default.removeItem(at: staged)
             return false
-        }
-    }
-}
-
-/// Lower-case hexadecimal text of an item's value, the form the items file keeps it in.
-private enum ItemHex {
-    /// The digits of `bytes`, two per byte.
-    static func text(of bytes: [UInt8]) -> String {
-        bytes.map { byte in
-            let digits = String(byte, radix: 16)
-            return byte < 16 ? "0" + digits : digits
-        }.joined()
-    }
-
-    /// The bytes of `text`, or `nil` when it has an odd length or a character that is not a hex digit.
-    static func bytes(of text: String) -> [UInt8]? {
-        let digits = Array(text.utf8)
-        guard digits.count.isMultiple(of: 2) else {
-            return nil
-        }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(digits.count / 2)
-        var index = 0
-        while index < digits.count {
-            guard let high = value(of: digits[index]), let low = value(of: digits[index + 1]) else {
-                return nil
-            }
-            bytes.append(high << 4 | low)
-            index += 2
-        }
-        return bytes
-    }
-
-    /// The value of one hex digit.
-    private static func value(of digit: UInt8) -> UInt8? {
-        switch digit {
-        case UInt8(ascii: "0")...UInt8(ascii: "9"): digit - UInt8(ascii: "0")
-        case UInt8(ascii: "a")...UInt8(ascii: "f"): digit - UInt8(ascii: "a") + 10
-        case UInt8(ascii: "A")...UInt8(ascii: "F"): digit - UInt8(ascii: "A") + 10
-        default: nil
         }
     }
 }

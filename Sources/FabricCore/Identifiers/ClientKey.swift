@@ -15,14 +15,11 @@ package struct ClientKey: Sendable, Hashable {
 
     /// The key of a SHA-256 digest: its first 16 bytes.
     package init(sha256Digest digest: some Sequence<UInt8>) {
-        bytes = Array(Array(digest).prefix(16))
+        bytes = Array(digest.prefix(16))
     }
 
     /// Lower-case hex, the key's form in stored rows and origins.
     package var hex: String {
-        bytes.map { byte in
-            let digits = Array("0123456789abcdef")
-            return String([digits[Int(byte >> 4)], digits[Int(byte & 0x0F)]])
-        }.joined()
+        Hexadecimal.encode(bytes)
     }
 }

@@ -26,7 +26,7 @@ extension CenterEntry {
     var jsonValue: JSONValue {
         switch self {
         case .add(let request, let build, let presenter):
-            ["op": "add", "build": .string(BuildText.hex(build)), "presenter": .string(presenter), "request": RequestCodec.encode(request)]
+            ["op": "add", "build": .string(Hexadecimal.encode(build.bytes)), "presenter": .string(presenter), "request": RequestCodec.encode(request)]
         case .remove(let identifiers, let presenter):
             ["op": "remove", "presenter": .string(presenter), "identifiers": .array(identifiers.map { .string($0.rawValue) })]
         case .dismiss(let identifier):
@@ -135,39 +135,10 @@ enum RequestCodec {
 
 /// Build stamps as hex text.
 enum BuildText {
-    /// The stamp's bytes in lower-case hex.
-    static func hex(_ build: BuildStamp) -> String {
-        build.bytes.map { byte in
-            let digits = Array("0123456789abcdef")
-            return String([digits[Int(byte >> 4)], digits[Int(byte & 0x0F)]])
-        }.joined()
-    }
-
     /// The stamp of hex text.
     static func stamp(_ text: String) throws(CenterJournalError) -> BuildStamp {
-        let digits = Array(text.utf8)
-        guard digits.count.isMultiple(of: 2) else {
-            throw .malformedLine
-        }
-        var bytes: [UInt8] = []
-        var index = 0
-        while index < digits.count {
-            guard let high = nibble(digits[index]), let low = nibble(digits[index + 1]) else {
-                throw .malformedLine
-            }
-            bytes.append(high << 4 | low)
-            index += 2
-        }
+        guard let bytes = Hexadecimal.decode(text) else { throw .malformedLine }
         return BuildStamp(bytes: bytes)
-    }
-
-    /// The value of one hex digit.
-    private static func nibble(_ digit: UInt8) -> UInt8? {
-        switch digit {
-        case UInt8(ascii: "0")...UInt8(ascii: "9"): digit - UInt8(ascii: "0")
-        case UInt8(ascii: "a")...UInt8(ascii: "f"): digit - UInt8(ascii: "a") + 10
-        default: nil
-        }
     }
 }
 

@@ -30,8 +30,7 @@ package struct StepID: Sendable, Hashable {
 
     /// Lower-case hex, the step's form in associated data and URLs.
     package var hex: String {
-        let digits = Array("0123456789abcdef")
-        return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] })
+        Hexadecimal.encode(bytes)
     }
 }
 
@@ -120,12 +119,15 @@ package struct StepBody: Sendable, Hashable, JSONCodable {
     package init(json: JSONView) throws(JSONDecodingError) {
         step = try json.decode(FabricStep.self, at: "step")
         action = try json.decode(StepAction.self, at: "action")
-        activationTokenHash = try StepHex.bytes(of: try json.decode(String.self, at: "activation"), count: 32)
+        guard let hash = Hexadecimal.decode(try json.decode(String.self, at: "activation"), count: 32) else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "agentAccess.step.hex")))
+        }
+        activationTokenHash = hash
     }
 
     /// Encodes the body.
     package func jsonValue() -> JSONValue {
-        ["step": step.jsonValue(), "action": action.jsonValue(), "activation": .string(StepHex.text(activationTokenHash))]
+        ["step": step.jsonValue(), "action": action.jsonValue(), "activation": .string(Hexadecimal.encode(activationTokenHash))]
     }
 }
 
@@ -296,8 +298,8 @@ package struct StepCommand: Sendable, Hashable, JSONCodable {
 
     /// Decodes `{id, kind, version, lane?, origin, payload}`; an absent lane is the independent lane.
     package init(json: JSONView) throws(JSONDecodingError) {
+        id = try CommandID(hex: json.decode(String.self, at: "id"), rule: "agentAccess.step.hex")
         do {
-            id = try CommandID(bytes: try StepHex.bytes(of: try json.decode(String.self, at: "id"), count: 16))
             payloadVersion = try PayloadVersion(try json.decode(Int64.self, at: "version"))
         } catch let error as JSONDecodingError {
             throw error
@@ -316,7 +318,7 @@ package struct StepCommand: Sendable, Hashable, JSONCodable {
     /// Encodes the command.
     package func jsonValue() -> JSONValue {
         var object: JSONObject = [
-            "id": .string(StepHex.text(id.bytes)), "kind": .string(kind.rawValue), "version": payloadVersion.value.jsonValue(),
+            "id": id.hexValue, "kind": .string(kind.rawValue), "version": payloadVersion.value.jsonValue(),
             "origin": CommandOrigin.agentAccess(origin).jsonValue(), "payload": payload,
         ]
         if case .serial(let key) = lane {
@@ -370,16 +372,16 @@ package struct StepAnswerTerms: Sendable, Hashable {
     /// not whatever row holds the step id when the button is pressed. Every part is hex, an account key, a tool tag
     /// (`[a-z0-9_]`) or a decimal number, so `|` never occurs inside one.
     package var text: String {
-        "\(step.hex)|\(client.hex)|\(account.rawValue)|\(tool.rawValue)|\(StepHex.text(arguments.bytes))|\(expiresAt.milliseconds)"
+        "\(step.hex)|\(client.hex)|\(account.rawValue)|\(tool.rawValue)|\(Hexadecimal.encode(arguments.bytes))|\(expiresAt.milliseconds)"
     }
 
     /// The terms `text` names, `nil` for any other text.
     package init?(text: String) {
         let parts = text.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 6, let stepBytes = try? StepHex.bytes(of: parts[0], count: 16), let step = try? StepID(bytes: stepBytes),
-            let clientBytes = GrantHex.bytes(of: parts[1]), let client = try? ClientKey(bytes: clientBytes),
+        guard parts.count == 6, let stepBytes = Hexadecimal.decode(parts[0], count: 16), let step = try? StepID(bytes: stepBytes),
+            let clientBytes = Hexadecimal.decode(parts[1]), let client = try? ClientKey(bytes: clientBytes),
             let account = try? AccountKey(parts[2]), let tool = try? CommandTag(parts[3]),
-            let digestBytes = try? StepHex.bytes(of: parts[4], count: 32), let arguments = try? ArgumentDigest(bytes: digestBytes),
+            let digestBytes = Hexadecimal.decode(parts[4], count: 32), let arguments = try? ArgumentDigest(bytes: digestBytes),
             let expires = Int64(parts[5])
         else {
             return nil
@@ -431,41 +433,4 @@ package protocol StepAnswerReading: Sendable {
 package protocol StepAnswerRecording: Sendable {
     /// Records `answer` to the step row `terms` describe, the one the person was shown.
     func record(_ answer: StepAnswer, to terms: StepAnswerTerms) async throws(StoreFailure)
-}
-
-/// Lower-case hex for the byte members of step values.
-enum StepHex {
-    /// The hex text of `bytes`.
-    static func text(_ bytes: [UInt8]) -> String {
-        let digits = Array("0123456789abcdef")
-        return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0F)]] })
-    }
-
-    /// The bytes of hex `text`, refused unless it holds exactly `count` bytes of lower-case hex.
-    static func bytes(of text: String, count: Int) throws(JSONDecodingError) -> [UInt8] {
-        let digits = Array(text.utf8)
-        guard digits.count == count * 2 else {
-            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "agentAccess.step.hex")))
-        }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(count)
-        var index = 0
-        while index < digits.count {
-            guard let high = value(of: digits[index]), let low = value(of: digits[index + 1]) else {
-                throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "agentAccess.step.hex")))
-            }
-            bytes.append(high << 4 | low)
-            index += 2
-        }
-        return bytes
-    }
-
-    /// The value of one lower-case hex digit.
-    private static func value(of digit: UInt8) -> UInt8? {
-        switch digit {
-        case 0x30...0x39: digit - 0x30
-        case 0x61...0x66: digit - 0x61 + 10
-        default: nil
-        }
-    }
 }

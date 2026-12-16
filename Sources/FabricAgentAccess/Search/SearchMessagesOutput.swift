@@ -589,7 +589,7 @@ struct SearchMessagesPosition: TokenState, Hashable {
             let file = try json.decode(String.self, at: "file")
             let mark = try json.decode(Int64.self, at: "mark")
             let token = try json.decode(String.self, at: "token")
-            guard let choice = SearchEngineChoice(rawValue: engine), let fileBytes = HexBytes.bytes(of: file), let tokenBytes = HexBytes.bytes(of: token)
+            guard let choice = SearchEngineChoice(rawValue: engine), let fileBytes = Hexadecimal.decode(file), let tokenBytes = Hexadecimal.decode(token)
             else {
                 throw JSONDecodingError(.unrecognized)
             }
@@ -613,9 +613,9 @@ struct SearchMessagesPosition: TokenState, Hashable {
         var members: [JSONObject.Member] = []
         if let cursor {
             members.append(.init(key: "engine", value: .string(cursor.engine.rawValue)))
-            members.append(.init(key: "file", value: .string(HexBytes.text(cursor.snapshot.file))))
+            members.append(.init(key: "file", value: .string(Hexadecimal.encode(cursor.snapshot.file))))
             members.append(.init(key: "mark", value: .number(JSONNumber(cursor.snapshot.mark))))
-            members.append(.init(key: "token", value: .string(HexBytes.text(cursor.token))))
+            members.append(.init(key: "token", value: .string(Hexadecimal.encode(cursor.token))))
         }
         members.append(.init(key: "server", value: .string(server.rawValue)))
         if !correction.isEmpty {

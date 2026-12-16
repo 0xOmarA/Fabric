@@ -19,13 +19,7 @@ package struct MarkerStoreIdentity: Sendable, Hashable {
 
     /// The marker spelling of `store`.
     package init(_ store: StoreID) {
-        let digits = Array("0123456789abcdef".unicodeScalars)
-        var scalars = String.UnicodeScalarView()
-        for byte in store.bytes {
-            scalars.append(digits[Int(byte >> 4)])
-            scalars.append(digits[Int(byte & 0x0F)])
-        }
-        text = String(scalars)
+        text = Hexadecimal.encode(store.bytes)
     }
 
     /// Wraps text already checked to be 32 lowercase hexadecimal digits.

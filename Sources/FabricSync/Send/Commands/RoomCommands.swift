@@ -341,7 +341,7 @@ package struct FirstMessage: Sendable, Hashable, JSONCodable {
     /// Decodes `{"txn", "send", "content", "only"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         transaction = try json.decode(TransactionId.self, at: "txn")
-        send = try CommandID(hex: try json.member("send"), rule: "sync.openDM.message.send")
+        send = try CommandID(hex: try json.member("send").decode(String.self), rule: "sync.openDM.message.send")
         guard case .object(let object) = try json.member("content").value() else {
             throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.openDM.message.content")))
         }

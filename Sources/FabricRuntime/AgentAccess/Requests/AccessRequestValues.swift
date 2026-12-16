@@ -65,7 +65,7 @@ package struct AccessRequestFields: Sendable, Hashable {
         let code = (try? CanonicalJSON.encode(identity.code.jsonValue())) ?? identity.code.jsonValue().encoded()
         let parts: [String?] = [
             String(decoding: code, as: UTF8.self), identity.kind.rawValue, identity.displayName, teamName, identity.iconPath, declaredName, self.code.text,
-            GrantHex.text(activationHash),
+            Hexadecimal.encode(activationHash),
         ]
         let encoded = parts.map { part in part.map { "\($0.utf8.count):\($0)" } ?? "-" }
         return Array(("fabric.agentAccess.request|" + encoded.joined(separator: "|")).utf8)

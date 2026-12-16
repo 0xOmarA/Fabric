@@ -79,12 +79,12 @@ package struct ControlRequest: Sendable, Hashable {
         case .stepAnswer(let step, let answer):
             Array("fabric.agentAccess.stepAnswer.unbound|\(step.hex)|\(answer.name)".utf8)
         case .clearActivity(let file, let before):
-            Array("fabric.agentAccess.control|clear_activity_before|\(GrantHex.text(id.bytes))|\(GrantHex.text(file.bytes))|\(before)|\(generation)".utf8)
+            Array("fabric.agentAccess.control|clear_activity_before|\(Hexadecimal.encode(id.bytes))|\(Hexadecimal.encode(file.bytes))|\(before)|\(generation)".utf8)
         case .forgetAll(let file):
-            Array("fabric.agentAccess.control|forget_all|\(GrantHex.text(id.bytes))|\(GrantHex.text(file.bytes))|\(generation)".utf8)
+            Array("fabric.agentAccess.control|forget_all|\(Hexadecimal.encode(id.bytes))|\(Hexadecimal.encode(file.bytes))|\(generation)".utf8)
         case .forgetClient(let file, let client):
             Array(
-                "fabric.agentAccess.control|forget_client|\(GrantHex.text(id.bytes))|\(GrantHex.text(file.bytes))|\(client.hex)|\(generation)".utf8)
+                "fabric.agentAccess.control|forget_client|\(Hexadecimal.encode(id.bytes))|\(Hexadecimal.encode(file.bytes))|\(client.hex)|\(generation)".utf8)
         }
     }
 

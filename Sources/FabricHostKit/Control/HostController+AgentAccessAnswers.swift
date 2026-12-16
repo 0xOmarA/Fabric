@@ -167,7 +167,7 @@ extension HostController {
             }
             let command = Command(id: CommandID.random(), kind: kind, payloadVersion: version, lane: .independent, origin: .ui, payload: value, trace: TraceID.random())
             _ = try await submitToInbox(command, of: account)
-            return ["command": .string(HexText.text(of: command.id.bytes)), "kind": .string(kind.rawValue)]
+            return ["command": .string(Hexadecimal.encode(command.id.bytes)), "kind": .string(kind.rawValue)]
         }
     }
 
@@ -193,7 +193,7 @@ extension HostController {
             throw .hostFailure("the account-data edit could not be built: \(error)")
         }
         _ = try await submitToInbox(command, of: account)
-        return ["command": .string(HexText.text(of: command.id.bytes))]
+        return ["command": .string(Hexadecimal.encode(command.id.bytes))]
     }
 
     /// Swaps the sealed bodies of two `access_step` rows in `agent.sqlite`, keeping everything else of each row, as a
@@ -263,7 +263,7 @@ extension HostController {
     /// The `operation` argument: a command's 16 bytes in hex.
     private static func operation(_ arguments: JSONView, of command: String) throws(ControlFailure) -> CommandID {
         let text = try arguments.required(String.self, "operation", of: command)
-        guard let bytes = GrantHex.bytes(of: text), let id = try? CommandID(bytes: bytes) else {
+        guard let bytes = Hexadecimal.decode(text), let id = try? CommandID(bytes: bytes) else {
             throw .badRequest("\(command) operation is 16 bytes of hex")
         }
         return id
@@ -272,7 +272,7 @@ extension HostController {
     /// A step argument: 16 bytes of hex.
     private static func step(_ arguments: JSONView, _ key: String) throws(ControlFailure) -> StepID {
         let text = try arguments.required(String.self, JSONKey(key), of: "swapStepBodies")
-        guard let bytes = GrantHex.bytes(of: text), let step = try? StepID(bytes: bytes) else {
+        guard let bytes = Hexadecimal.decode(text), let step = try? StepID(bytes: bytes) else {
             throw .badRequest("swapStepBodies \(key) is 16 bytes of hex")
         }
         return step

@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricJSON
 package import FabricStore
 
@@ -6,18 +7,15 @@ package import FabricStore
 extension CommandID {
     /// The command ID a payload member carries as 32 lower-case hex digits (a direct chat's first message names its
     /// send's this way, `sync.openDM` version 2); `rule` names the payload's constraint in the error.
-    package init(hex json: JSONView, rule: String) throws(JSONDecodingError) {
-        do {
-            try self.init(bytes: try HexBytes.bytes(of: try json.decode(String.self), count: 16))
-        } catch let error as JSONDecodingError {
-            throw error
-        } catch {
+    package init(hex text: String, rule: String) throws(JSONDecodingError) {
+        guard let bytes = Hexadecimal.decode(text, count: 16), let id = try? CommandID(bytes: bytes) else {
             throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: rule)))
         }
+        self = id
     }
 
     /// The ID as a payload member: 32 lower-case hex digits.
     package var hexValue: JSONValue {
-        .string(HexBytes.text(of: bytes))
+        .string(description)
     }
 }
