@@ -115,7 +115,7 @@ struct SuiteAttentionCompositionTests {
 
     /// The receipts the server received, as `<type> <event>`, in arrival order.
     static func receipts(_ scene: AppScene) -> [String] {
-        scene.serverRequests.filter { $0.request.method == .post && $0.request.path.contains("/receipt/") }.sorted { $0.id < $1.id }.map { exchange in
+        scene.server.exchanges.filter { $0.request.method == .post && $0.request.path.contains("/receipt/") }.map { exchange in
             let parts = exchange.request.path.split(separator: "/").suffix(2).map { String($0).removingPercentEncoding ?? String($0) }
             return parts.joined(separator: " ")
         }

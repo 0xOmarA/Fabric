@@ -13,6 +13,7 @@ import FabricTestServer
 import FabricTestTime
 import FabricUI
 import Foundation
+import Synchronization
 import Testing
 
 /// The app role's launch path (ES 1.9, C83, C74): the first frame is drawn from the store before the runtime starts.
@@ -41,19 +42,25 @@ struct LaunchPathTests {
             in: account.key)
         try await scene.select(selected, of: account.key)
         let composition = scene.composition()
+        let count = Mutex<Int?>(nil)
+        scene.milestones.observe { [server = scene.server] milestone in
+            guard milestone.kind == "firstFrame" else { return }
+            let requests = server.exchanges.count
+            count.withLock { $0 = $0 ?? requests }
+        }
 
         // Act
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
-        let requestsAtFirstFrame = scene.requestsAtMilestones.requests(at: "firstFrame")
+        let requestsAtFirstFrame = count.withLock { $0 }
         let roomsAtFirstFrame = composition.window?.session?.list.displayed.count
         let encryptedRow = composition.window?.timeline.displayed.first { $0.id == .item(.event(encrypted)) }?.content
         let decryptedAtFirstFrame = try await scene.read(account.key) { snapshot throws(StoreFailure) in
             try snapshot.query(DecryptedEventCount.all, NoBindings()).first ?? -1
         }
-        await scene.settle { scene.milestones.index(of: "runtimeStarted") != nil && !scene.serverRequests.isEmpty }
+        await scene.settle { scene.milestones.index(of: "runtimeStarted") != nil && !scene.server.exchanges.isEmpty }
         let order = (scene.milestones.index(of: "firstFrame"), scene.milestones.index(of: "runtimeStarted"))
-        let requestsAfter = scene.serverRequests.count
+        let requestsAfter = scene.server.exchanges.count
         let end = await scene.quit(composition, run: run)
 
         // Assert
@@ -81,9 +88,9 @@ struct LaunchPathTests {
         let run = scene.launch(composition)
         _ = await scene.rest()
         let startedBeforeTheDeadline = scene.milestones.index(of: "runtimeStarted") != nil
-        let requestsBeforeTheDeadline = scene.serverRequests.count
+        let requestsBeforeTheDeadline = scene.server.exchanges.count
         await scene.time.advance(by: AppComposition.firstFrameDeadline)
-        await scene.settle { scene.milestones.index(of: "runtimeStarted") != nil && !scene.serverRequests.isEmpty }
+        await scene.settle { scene.milestones.index(of: "runtimeStarted") != nil && !scene.server.exchanges.isEmpty }
         let refreshes = scene.frames.sources.map(\.refreshes)
         let end = await scene.quit(composition, run: run)
 
@@ -143,7 +150,7 @@ struct LaunchPathTests {
         #expect(end == .quit)
         #expect(scene.time.continuous.now == clockBefore)
         #expect(scene.milestones.index(of: "runtimeStarted") == nil)
-        #expect(scene.serverRequests.isEmpty)
+        #expect(scene.server.exchanges.isEmpty)
         #expect(scene.frames.sources.allSatisfy { $0.refreshes == 0 })
     }
 
@@ -199,7 +206,7 @@ struct LaunchPathTests {
         #expect(progress == .stopping)
         #expect(end == .quit)
         #expect(scene.milestones.index(of: "runtimeStarted") == nil)
-        #expect(scene.serverRequests.isEmpty)
+        #expect(scene.server.exchanges.isEmpty)
         #expect(owned == nil)
         #expect(composition.phase == .ended)
     }
@@ -211,169 +218,6 @@ struct LaunchPathTests {
         }
         return true
     }
-}
-
-/// What one launch did by its first frame: the rooms its list showed, the requests that left, the decryption
-/// results in the store and the statements it ran on the account store's connections.
-struct LaunchWork: Equatable {
-    /// Rooms in the list at the first frame.
-    let roomsShown: Int
-    /// Requests at the wire by the first frame.
-    let requests: Int
-    /// Decryption results in the store at the first frame.
-    let decryptions: Int64
-    /// The runs of each statement from the launch to the first frame, by SQL text.
-    let runs: [String: Int64]
-    /// The SQLite steps of each statement but the spaces rail's (`spacesRail`), by SQL text.
-    let steps: [String: Int64]
-
-    /// Launches the app on an account of `count` cached rooms, each with a latest message, and counts its first frame.
-    @MainActor
-    static func launch(onRooms count: Int) async throws -> LaunchWork {
-        let scene = try AppScene(wire: .homeserver)
-        let account = try await scene.signIn()
-        let rooms = try (0..<count).map { SceneRoom(room: try RoomId("!work\($0):fabric.test"), name: "Room \($0)") }
-        try await scene.join(rooms, in: account.key)
-        try await scene.sync(
-            rooms.map { .text("$last-\($0.room.rawValue.dropFirst().prefix { $0 != ":" }):fabric.test", in: $0.room, body: "latest message", at: 1_700_000_100_000) },
-            in: account.key)
-        let composition = scene.composition()
-        let run = scene.launch(composition)
-        await scene.runUntilFirstFrame()
-        let statements = scene.statementRunsAtMilestones.statements(at: "firstFrame") ?? [:]
-        let work = LaunchWork(
-            roomsShown: composition.window?.session?.list.displayed.count ?? 0, requests: scene.requestsAtMilestones.requests(at: "firstFrame") ?? -1,
-            decryptions: try await scene.read(account.key) { snapshot throws(StoreFailure) in try snapshot.query(DecryptedEventCount.all, NoBindings()).first ?? -1 },
-            runs: statements.mapValues(\.runs), steps: statements.filter { $0.key != spacesRail }.mapValues(\.steps))
-        _ = await scene.quit(composition, run: run)
-        composition.window?.close()
-        return work
-    }
-
-    /// The spaces rail's read of the top-level spaces (`TopLevelSpacesQuery`): it reads the room list in order until it
-    /// has its page of spaces, so on an account with fewer spaces than a page its steps grow with the rooms.
-    static let spacesRail = """
-        SELECT r.room_id, e.room_nid
-        FROM room_list_entry AS e
-        JOIN room_summary AS s ON s.room_nid = e.room_nid
-        JOIN room_ref AS r ON r.room_nid = e.room_nid
-        WHERE s.kind = 2
-          AND NOT EXISTS (SELECT 1 FROM space_closure AS c WHERE c.room_nid = e.room_nid AND c.space_nid <> e.room_nid)
-        ORDER BY e.sort_key
-        LIMIT ?1
-        """
-
-    /// The statements a launch runs on the account store before its first frame, with their runs: opening the
-    /// store's four readers (their pragmas), nine read transactions (each fenced by the ownership row), the server
-    /// facts, the stored stream the freshness board is seeded from (its position and lifecycle, CR-W13-164), the
-    /// migration jobs and the newest event; the room list's page, the account's push rules (its rows' Hide Alerts
-    /// marks), the account's user tags, the Low Priority section and the server notices section (the rows the sidebar
-    /// shows past the page's end while more rows follow it, DESIGN.md 3.4.3) and the spaces rail; the account's activity
-    /// line choices (Settings' document with its pending edits, and the conversations that have choices, DESIGN 3.8.8.7),
-    /// so the first conversation opens with its hidden lines left out; and per room on the page, point reads for its
-    /// summary, latest event, sender and join rule (its row's `number` or `lock`, DESIGN.md 3.4.4).
-    @MainActor static let statements: [String: Int64] = {
-        let page = Int64(RoomListModel.pageRows)
-        return [
-            "\nPRAGMA cache_size = -16384;": 4,
-            "\nPRAGMA mmap_size = 268435456;": 4,
-            "\nPRAGMA temp_store = MEMORY;": 4,
-            "PRAGMA foreign_keys = OFF;": 4,
-            "PRAGMA query_only = 1;": 4,
-            "BEGIN": 9,
-            "COMMIT": 9,
-            "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1": 9,
-            "SELECT document FROM server_facts WHERE singleton = 1": 2,
-            "SELECT stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns FROM sync_position WHERE id = 1": 1,
-            "SELECT store_id, commit_seq, lifecycle FROM store_meta WHERE id = 1": 1,
-            "SELECT job_id, cursor, processed, total FROM migration_job ORDER BY job_id": 1,
-            "SELECT event_nid FROM event ORDER BY event_nid DESC LIMIT 1": 1,
-            """
-            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
-            FROM room_list_entry AS e
-            JOIN room_ref AS r ON r.room_nid = e.room_nid
-            JOIN room_summary AS s ON s.room_nid = e.room_nid
-            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
-            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-            ORDER BY e.sort_key
-            LIMIT ?1
-            """: 1,
-            spacesRail: 1,
-            "SELECT DISTINCT tag_name FROM room_user_tag ORDER BY tag_name": 1,
-            // The rooms expected encrypted, once for the page: a clear latest message in one is previewed as not encrypted.
-            "SELECT r.room_id FROM room_expected_encryption AS x CROSS JOIN room_ref AS r ON r.room_nid = x.room_nid": 1,
-            """
-            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
-            FROM room_list_entry AS e
-            JOIN room_ref AS r ON r.room_nid = e.room_nid
-            JOIN room_summary AS s ON s.room_nid = e.room_nid
-            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
-            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-            WHERE e.sort_key >= X'05'
-            ORDER BY e.sort_key
-            LIMIT ?1
-            """: 1,
-            """
-            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
-            FROM room_list_entry AS e
-            JOIN room_ref AS r ON r.room_nid = e.room_nid
-            JOIN room_summary AS s ON s.room_nid = e.room_nid
-            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
-            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-            WHERE e.sort_key >= X'04' AND e.sort_key < X'05'
-            ORDER BY e.sort_key
-            LIMIT ?1
-            """: 1,
-            "SELECT room_nid FROM room_ref WHERE room_id = ?": 2 * page,
-            "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1": 2,
-            """
-            SELECT p.intent_id, p.patch FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
-            WHERE p.doc_key = ?1 AND i.state IN (1, 2, 3) ORDER BY i.lane_seq, i.created_commit
-            """: 1,
-            """
-            SELECT DISTINCT p.doc_key FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
-            WHERE i.state IN (1, 2, 3)
-            """: 1,
-            "SELECT r.room_id FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = ?1": 1,
-            """
-            SELECT own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage, state_stale_reason,
-                   state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason
-            FROM room_meta WHERE room_nid = ?
-            """: page,
-            """
-            SELECT s.validity, s.event_nid, e.raw FROM room_state AS s JOIN event AS e ON e.event_nid = s.event_nid
-            WHERE s.room_nid = ? AND s.type = ? AND s.state_key = ?
-            """: page,
-            """
-            SELECT room_nid, display_name, name_source, avatar_mxc, kind, directness, encryption, latest_kind,
-                   latest_event_nid, latest_txn, preview_text, preview_state, bump_commit, bump_ts, send_queue, tags,
-                   predecessor_nid, successor_nid, health
-            FROM room_summary WHERE room_nid = ?
-            """: page,
-            "SELECT event_id FROM event_ref WHERE event_nid = ?": page,
-            "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?": page,
-            // The existing latest-event statement returns one more column, the effective edit's refusal flag.
-            """
-            SELECT e.sender_nid, e.type, json_extract(CAST(e.raw AS TEXT), '$.content.msgtype'),
-                   json_extract(CAST(e.raw AS TEXT), '$.content.to'),
-                   EXISTS (
-                     SELECT 1 FROM event_effective AS f
-                     LEFT JOIN decrypted_event AS d ON d.event_nid = f.edit_nid
-                     LEFT JOIN inbound_megolm AS m ON m.session_id = d.session_id
-                     LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
-                     WHERE f.event_nid = e.event_nid AND f.edit_nid IS NOT NULL
-                       AND (json_extract(CAST(d.sender_evidence AS TEXT), '$.owner') IS NOT NULL
-                            OR (m.provenance <> 2 AND p.state = 4)
-                            OR (d.event_nid IS NULL AND EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.event_nid = f.edit_nid)))
-                   )
-            FROM event AS e WHERE e.event_nid = ?1
-            """: page,
-            "SELECT user_id FROM user_ref WHERE user_nid = ?": page,
-        ]
-    }()
 }
 
 /// The decryption results the store holds.

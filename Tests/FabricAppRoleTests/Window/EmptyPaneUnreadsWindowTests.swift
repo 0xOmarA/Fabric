@@ -46,7 +46,7 @@ struct EmptyPaneUnreadsWindowTests {
         _ = await open.scene.rest()
         let shown = session.shownRoom
         let showsUnreads = session.listView.showsUnreads
-        let sent = open.scene.serverRequests.map(\.request).filter {
+        let sent = open.scene.server.exchanges.map(\.request).filter {
             $0.method == .post && ($0.path.contains("/receipt/") || $0.path.contains("/read_markers"))
         }.map(\.path)
         await open.quit()

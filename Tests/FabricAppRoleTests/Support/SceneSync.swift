@@ -40,11 +40,6 @@ extension AppScene {
         server.exchanges(matching: .sync).count { $0.request.queryValue("since") == since }
     }
 
-    /// Every request the server received so far, whatever its method and path.
-    var serverRequests: [ServerExchange] {
-        HTTPMethod.allCases.flatMap { server.exchanges(matching: RequestPattern($0, pathPrefix: "/")) }
-    }
-
     /// Whether a `/sync` from `since` is parked at the server now.
     func syncParked(from since: String?) -> Bool {
         server.exchanges(matching: .sync).contains { $0.request.queryValue("since") == since && $0.disposition == .parked }

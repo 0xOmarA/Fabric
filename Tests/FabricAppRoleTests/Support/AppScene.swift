@@ -142,12 +142,6 @@ final class AppScene {
     /// The requests the scene's wire holds unanswered now: the held wire's held requests, or those the homeserver
     /// received and has not answered back.
     private let heldByWire: @Sendable () -> Int
-    /// The wire's request count when each milestone was recorded, in milestone order.
-    let requestsAtMilestones = RequestsAtMilestones()
-    /// The SQLite statements the process ran since `launch(_:)` began, by SQL text with their runs and steps (the census's
-    /// `sqlite.runs` tally), when each milestone was recorded, so a test reads the statements a launch ran before its
-    /// first frame (ES-B1, CR-W13-145).
-    let statementRunsAtMilestones = StatementRunsAtMilestones()
     /// Whether `signIn()` already placed the account (a scene signs in one account).
     private var signedIn = false
 
@@ -226,19 +220,6 @@ final class AppScene {
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, appActivity: activity, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
             menuTracking: menuTracking, attention: attention, links: links, sharing: sharing)
-        let counted = self.wire
-        let requests = requestsAtMilestones
-        let statements = statementRunsAtMilestones
-        let runs = system.census.tally(CensusName("sqlite.runs"))
-        milestones.observe { milestone in
-            let count: Int =
-                switch counted {
-                case .held(let transport): transport.count
-                case .homeserver(let server): HTTPMethod.allCases.reduce(0) { $0 + server.count(matching: RequestPattern($1, pathPrefix: "/")) }
-                }
-            requests.record(milestone.kind, requests: count)
-            statements.record(milestone.kind, statements: runs.reading)
-        }
         waiter.scene = self
         announcements.clock = parts.clock
     }
@@ -338,10 +319,8 @@ final class AppScene {
     }
 
     /// Opens the stores alongside the launch window and starts the composition's run as a tracked task of
-    /// the scene's clock, so the scene sees the launch's work as the composition's. The census's `sqlite.runs` tally
-    /// starts recording first, so each milestone reads the statements the launch ran before it.
+    /// the scene's clock, so the scene sees the launch's work as the composition's.
     func launch(_ composition: AppComposition) -> Task<AppRunEnd, Never> {
-        system.census.tally(CensusName("sqlite.runs")).start()
         composition.prepareStores(system)
         composition.prepareWindow()
         let system = system
