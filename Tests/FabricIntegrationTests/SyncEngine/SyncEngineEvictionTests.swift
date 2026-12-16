@@ -82,13 +82,6 @@ struct SyncEngineEvictionTests {
         }
     }
 
-    /// Whether each of `events` is placed in the room's main sequence.
-    static func placedFlags(_ events: [EventId], in room: RoomId, owner: EngineOwner) async throws -> [Bool] {
-        try await owner.read { snapshot throws(StoreFailure) in
-            try events.map { event throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) }
-        }
-    }
-
     /// How many of `events` are placed in the room's main sequence.
     static func placed(_ events: [EventId], in room: RoomId, owner: EngineOwner) async throws -> Int {
         try await owner.read { snapshot throws(StoreFailure) in

@@ -31,9 +31,6 @@ enum StringsFixtures {
     /// The generator script.
     static let generator: URL = repositoryRoot.appending(path: "scripts/gen-strings.rb")
 
-    /// The generated Swift file checked in under `Sources/FabricStrings/Generated`.
-    static let generatedSwift: URL = repositoryRoot.appending(path: "Sources/FabricStrings/Generated/L10n.generated.swift")
-
     /// The system Ruby that runs the generator.
     static let ruby = URL(filePath: "/usr/bin/ruby")
 

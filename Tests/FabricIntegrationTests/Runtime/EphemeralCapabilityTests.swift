@@ -111,11 +111,3 @@ private enum StoredEventProbe {
         "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
     )
 }
-
-/// Whether the server acknowledged the newest presence choice: 1 when it did.
-private enum AcknowledgedPresenceProbe {
-    /// 1 or 0.
-    static let current: some StoreQuery<NoBindings, Int64> = SyncModule.query(
-        "SELECT sent_revision IS NOT NULL AND sent_revision = revision FROM presence_outbox WHERE id = 1"
-    )
-}

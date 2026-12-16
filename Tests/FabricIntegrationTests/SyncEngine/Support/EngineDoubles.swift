@@ -98,26 +98,6 @@ final class RecordingSyncObserver: SyncObserver {
         }
     }
 
-    /// The freshness values so far.
-    var freshnesses: [StreamFreshness] {
-        all.compactMap { report in
-            guard case .freshness(let freshness) = report else {
-                return nil
-            }
-            return freshness
-        }
-    }
-
-    /// The byte counts reported so far.
-    var byteReports: [Int] {
-        all.compactMap { report in
-            guard case .progress(.responseBytes(let count)) = report else {
-                return nil
-            }
-            return count
-        }
-    }
-
     /// The causes of the backoffs the engine reported, in order.
     var backoffCauses: [BackoffCause] {
         activities.compactMap { activity in

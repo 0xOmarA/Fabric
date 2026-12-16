@@ -625,11 +625,3 @@ private enum RecordedRefusals {
     /// Every row.
     static let all: some StoreQuery<NoBindings, Int64> = E2EEModule.query("SELECT count(*) FROM held_signature_refusal")
 }
-
-/// The homeserver clock of the release's share checks, which never read the time.
-private struct UnreadHomeserverClock: HomeserverClock {
-    /// Unknown: nothing here dates anything.
-    func now() -> Knowledge<ServerInstant> {
-        .unknown(.notYetLoaded)
-    }
-}

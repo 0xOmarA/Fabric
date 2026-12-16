@@ -183,11 +183,6 @@ final class ModelRuleServer: RuleServer {
     func endHeldRequests() {
         server.shutDown()
     }
-
-    /// The model account behind `account`.
-    func modelAccount(_ account: RuleAccount) throws -> ModelAccount {
-        try accounts.account(for: account.token)
-    }
 }
 
 /// The model accounts of a `ModelRuleServer` by token, and a counter for localparts.

@@ -76,14 +76,6 @@ struct WorkFixture {
         return Owner(writer: try await writer(feed: feed), readers: readers, feed: feed)
     }
 
-    /// Moves the store to `initialized` as the app's first sync would, so the agent may own it (backbone 2.6:
-    /// the agent owns only initialised stores), and releases the app's ownership.
-    func markInitialized() async throws {
-        let app = try await owner(role: .app)
-        try await app.write { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
-        await app.release()
-    }
-
     /// A commit context for tests, at the instant of a manual clock nobody advances: the work these tests check never
     /// reads the time of a test's own commit.
     static var context: CommitContext {

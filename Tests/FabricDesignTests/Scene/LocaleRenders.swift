@@ -42,9 +42,6 @@ struct LocaleRendersChild {
     /// The states of set G, in the order the child renders them.
     static let states: [LocaleState] = [.s1, .s4, .settings, .signIn, .activitySheet]
 
-    /// The words a German or Arabic table gives the rail's Home tile, which shows in S1 and S4; the report names them.
-    static let homeKey = L10nKey.railHome
-
     /// Takes the locale, then renders S1 and S4 over the corpus, Settings on Messages & Media and the sign-in server
     /// step, light, into the folder the parent named; writes the report the parent reads (`LocaleRenderReport`).
     @Test(.enabled(if: LocaleChild.isChild))

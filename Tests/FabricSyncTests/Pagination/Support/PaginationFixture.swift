@@ -158,15 +158,6 @@ final class FakeGapWork: GapFillWorkSource {
         rows.withLock { $0[intent] = FakeWorkRow(gap: gap, priority: priority, arrival: $0.count) }
     }
 
-    /// Re-points the rows of `deleted` to `survivor`, keeping their intents.
-    func repoint(_ deleted: GapID, to survivor: GapID) {
-        rows.withLock { rows in
-            for (intent, row) in rows where row.gap == deleted {
-                rows[intent] = FakeWorkRow(gap: survivor, priority: row.priority, arrival: row.arrival)
-            }
-        }
-    }
-
     /// The row of `intent`, ended when its gap is gone or `unavailable`.
     func assignment(for intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapFillAssignment {
         guard let row = rows.withLock({ $0[intent] }), let fill = try snapshot.query(GapFillProbe.byID, row.gap.value).first,

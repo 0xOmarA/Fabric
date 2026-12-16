@@ -286,11 +286,6 @@ enum RPCAnswer {
         try? answer["id"]?.int64()
     }
 
-    /// Whether the answer has an `id` member at all.
-    static func hasID(_ answer: JSONView) -> Bool {
-        answer["id"] != nil
-    }
-
     /// The error code, `nil` for a result.
     static func code(_ answer: JSONView) -> Int64? {
         try? answer["error"]?.decode(Int64.self, at: "code")

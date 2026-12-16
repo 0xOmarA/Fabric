@@ -407,9 +407,3 @@ struct SearchWindowTests {
         #expect(rooms == [room])
     }
 }
-
-/// Why a search window test could not arrange its scene.
-enum SearchWindowTestError: Error {
-    /// The timeline shows no event row.
-    case noEvent
-}

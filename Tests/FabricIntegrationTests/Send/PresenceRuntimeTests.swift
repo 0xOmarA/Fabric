@@ -63,9 +63,6 @@ struct PresenceRuntimeTests {
             #expect(server == "unavailable", "the /sync requests after the PUT carried set_presence \(syncsAfter.map { $0.query["set_presence"] ?? "none" })")
         }
     }
-
-    /// How long the proxy holds a skeleton or bootstrap chunk on its virtual clock: until the test advances it.
-    private static let held = Duration.seconds(60)
 }
 
 extension RuntimeScenario {

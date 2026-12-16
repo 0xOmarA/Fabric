@@ -270,16 +270,6 @@ final class HandFrameSource: FrameSource {
         handler?()
     }
 
-    /// Runs one refresh each time the scheduler asks for one until `done` holds, or the test is cancelled. Between
-    /// frames it suspends on the scheduler's resume signal (a real request) and never yields in a loop, so the wait ends
-    /// on the frames the window's clients asked for, not on how often other work got to run.
-    func refreshAsRequested(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            await untilRunning()
-            refresh()
-        }
-    }
-
     /// Suspends until the scheduler wants a refresh (at once when it does) or the test is cancelled.
     private func untilRunning() async {
         guard !running, !Task.isCancelled else {

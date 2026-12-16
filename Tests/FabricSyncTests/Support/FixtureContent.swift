@@ -33,8 +33,6 @@ enum FixtureContent {
         wall: 1_794_700_800_000, boot: Array(repeating: 0x0B, count: 16), continuous: 5_000_000, build: Array(repeating: 0x09, count: 16))
     /// The command of the inbox fixture.
     static let commandID = try! CommandID(bytes: Array(0..<16))
-    /// The blind token of the sample search document.
-    static let searchToken = "tokalpha"
     /// The fixtures whose `room_unread` rows are the unread counts' own, so the migration's audit counts unread for
     /// them: `sync-v5`, whose `!alpha` holds a main timeline the counts read (Bob's message after a gap that follows
     /// Alice's own message) and its rows as a version-5 build stores them, with the `gap` flag and no oldest gap

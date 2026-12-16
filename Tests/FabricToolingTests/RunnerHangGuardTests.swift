@@ -26,8 +26,6 @@ struct RunnerHangGuardTests {
         "RecorderAlphaTests.OutcomeTests/cases(value:)", "RecorderAlphaTests.OutcomeTests/crashes()",
         "RecorderAlphaTests.OutcomeTests/fails()", "RecorderAlphaTests.SharedNameTests/same()",
     ]
-    /// The Alpha bundle's tests it discovered and never started.
-    static let neverStarted = ["RecorderAlphaTests.OutcomeTests/knownIssue()", "RecorderAlphaTests.OutcomeTests/skipped()"]
 
     /// A `swift test` that never exits and ignores SIGTERM is killed with SIGKILL; each in-flight test is an
     /// unfinished hang item listing exactly the waits still pending for it (an ended wait and a line the kill cut

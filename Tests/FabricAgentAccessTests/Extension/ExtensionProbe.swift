@@ -9,18 +9,6 @@ import FabricStore
 import FabricSync
 import FabricWork
 
-/// A test-only room read model (agent access 6.0, AA-T21): conformed to `AgentRoomReadable` here and nowhere else, so
-/// no later real registration collides with it.
-struct ExtensionProbeRoomRead: AgentRoomReadable {
-    /// The room it reads.
-    let room: VisibleRoom
-
-    /// The model of `room`.
-    init(scope: AccountReadScope, room: VisibleRoom) {
-        self.room = room
-    }
-}
-
 /// A test-only command payload with its whole registration (AA-T21): its class, its status, its own success type, a
 /// failure reason and a preview, declared beside the tool that uses it and nowhere else.
 struct ExtensionProbeCommand: RegisteredCommandPayload, SingleRoomPayload {

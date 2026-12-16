@@ -86,18 +86,6 @@ enum RenderedTranscript {
         return lines
     }
 
-    /// The list pane's shown section headers' labels from the top down ("Low Priority, 1 conversation, collapsed").
-    static func listHeadersInOrder(in sidecar: RenderSidecar, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
-        sidecar.views.filter { $0.className == "FabricUI.SidebarSectionHeaderView" && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }
-            .map { spoken($0, in: sidecar, sourceLocation: sourceLocation) }
-    }
-
-    /// The list pane's shown rows' labels from the top down.
-    static func listRowsInOrder(in sidecar: RenderSidecar, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
-        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }
-            .map { spoken($0, in: sidecar, sourceLocation: sourceLocation) }
-    }
-
     /// The accessibility labels of the list pane's shown rows, one per conversation the list shows.
     static func listRows(in sidecar: RenderSidecar, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
         sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.map { spoken($0, in: sidecar, sourceLocation: sourceLocation) }

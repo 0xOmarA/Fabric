@@ -47,54 +47,6 @@ struct LintRobustnessTests {
             ])
     }
 
-    /// Builds a root with `count` documented Swift files in FabricCore and an executable entry point,
-    /// which every rule but L6 and L10's swift-format part passes.
-    private func makeLargeRoot(files count: Int) throws -> URL {
-        let scratch = try Tooling.makeScratchDirectory()
-        let root = scratch.appending(path: "root", directoryHint: .isDirectory)
-        let sources = root.appending(path: "Sources/FabricCore", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
-        try (0..<count).forEach { index in
-            let body = "/// Nothing.\nstruct File\(index) {}\n"
-            try body.write(to: sources.appending(path: "File\(index).swift"), atomically: true, encoding: .utf8)
-        }
-        let dispatch = "/// Dispatches.\nlet role = 1\n"
-        let file = root.appending(path: "Sources/Fabric/main.swift")
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try dispatch.write(to: file, atomically: true, encoding: .utf8)
-        return root
-    }
-
-    /// A `PATH` folder whose `swift` answers the engine's four calls the way SwiftPM and swift-format do on a
-    /// clean package: the package dump, the debug build (which writes, for each folder of `Sources`, a graph whose one
-    /// documented symbol lies in that folder into the root's `.build/symbolgraphs`, as Package.swift has the compiler
-    /// do), the format configuration and a lint without diagnostics.
-    private func makeSwiftStandIn() throws -> URL {
-        let folder = try Tooling.makeScratchDirectory()
-        let program = """
-            #!/bin/bash
-            case " $* " in
-                *" dump-package "*) echo '{"targets":[{"name":"Fabric","dependencies":[]},{"name":"FabricCore","dependencies":[]}]}' ;;
-                *" build "*)
-                    root="$3"
-                    mkdir -p "$root/.build/symbolgraphs" || exit 4
-                    for target in "$root"/Sources/*/; do
-                        target="$(basename "$target")"
-                        printf '{"symbols":[{"kind":{"identifier":"swift.struct"},"pathComponents":["%s"],"docComment":{"lines":[]},"location":{"uri":"file://%s/Sources/%s/File.swift","position":{"line":0,"character":7}}}]}' \\
-                            "$target" "$root" "$target" > "$root/.build/symbolgraphs/$target.symbols.json" || exit 4
-                    done ;;
-                *" dump-configuration "*) echo '{"rules":{"NeverForceUnwrap":true}}' ;;
-                *" lint "*) ;;
-                *) exit 3 ;;
-            esac
-
-            """
-        let stand = folder.appending(path: "swift")
-        try program.write(to: stand, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stand.path())
-        return folder
-    }
-
     /// A folder holding a `PATH` stand-in for `tool` that exits with status 2.
     private func makeBrokenToolFolder(_ tool: String) throws -> URL {
         let folder = try Tooling.makeScratchDirectory()

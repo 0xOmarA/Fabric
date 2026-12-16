@@ -616,38 +616,18 @@ extension DirectoryReaderTests {
 
 /// What a scripted handler saw, shared with the test.
 final class AskedUsers: Sendable {
-    /// The users and kinds seen.
-    private let seen = Mutex(AskedState())
+    /// The users seen.
+    private let seen = Mutex<[UserId]>([])
 
     /// The users the requests named.
     var users: [UserId] {
-        seen.withLock { $0.users }
-    }
-
-    /// The registration kinds the requests carried.
-    var registerKinds: [RegisterKind] {
-        seen.withLock { $0.kinds }
+        seen.withLock { $0 }
     }
 
     /// Notes a user.
     func record(_ user: UserId) {
-        seen.withLock { $0.users.append(user) }
+        seen.withLock { $0.append(user) }
     }
-
-    /// Notes a registration kind.
-    func recordKind(_ kind: RegisterKind?) {
-        if let kind {
-            seen.withLock { $0.kinds.append(kind) }
-        }
-    }
-}
-
-/// The users and kinds a handler saw.
-private struct AskedState: Sendable {
-    /// Users.
-    var users: [UserId] = []
-    /// Kinds.
-    var kinds: [RegisterKind] = []
 }
 
 /// One server's `/versions` answer and the summary requests it should get.

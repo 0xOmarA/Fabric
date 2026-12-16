@@ -1,7 +1,6 @@
 import AppKit
 import FabricTestViews
 import Foundation
-import ImageIO
 
 /// A drawing of an `NSMenu` as macOS 26 draws it open, for a render to show what a menu holds beside the window it opens
 /// from: an open menu is the system's own window and cannot be rendered offscreen (DESIGN.md 5.4), so this draws the
@@ -235,47 +234,4 @@ final class MenuPicture: NSView {
             return true
         }
     }
-}
-
-/// Puts menu pictures over a window render, where the menus open, and writes the result beside the render.
-@MainActor
-enum MenuComposite {
-    /// Draws `pictures` (each with its top-left corner in the window's points, from its top-left) over the window render
-    /// at `png` (at `scale`) in `appearance`, and writes the composite to `destination`.
-    static func write(over png: URL, scale: CGFloat, pictures: [(MenuPicture, NSPoint)], appearance: NSAppearance, to destination: URL) throws {
-        guard let source = CGImageSourceCreateWithURL(png as CFURL, nil), let window = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw MenuCompositeFailure.unreadable(png)
-        }
-        let size = CGSize(width: window.width, height: window.height)
-        guard let context = ViewTreeIsland.bitmapContext(width: window.width, height: window.height) else {
-            throw MenuCompositeFailure.unwritable(destination)
-        }
-        context.draw(window, in: CGRect(origin: .zero, size: size))
-        for (picture, origin) in pictures {
-            guard let image = picture.image(scale: scale, appearance: appearance) else {
-                continue
-            }
-            let rect = CGRect(
-                x: origin.x * scale, y: size.height - origin.y * scale - CGFloat(image.height), width: CGFloat(image.width), height: CGFloat(image.height))
-            context.saveGState()
-            context.setShadow(offset: CGSize(width: 0, height: -8 * scale), blur: 24 * scale, color: CGColor(gray: 0, alpha: 0.28))
-            context.addPath(NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), xRadius: MenuPicture.radius * scale, yRadius: MenuPicture.radius * scale).cgPath)
-            context.setFillColor(CGColor(gray: 0, alpha: 1))
-            context.fillPath()
-            context.restoreGState()
-            context.draw(image, in: rect)
-        }
-        guard let composite = context.makeImage(), let data = NSBitmapImageRep(cgImage: composite).representation(using: .png, properties: [:]) else {
-            throw MenuCompositeFailure.unwritable(destination)
-        }
-        try data.write(to: destination, options: .atomic)
-    }
-}
-
-/// Why a menu composite could not be written.
-enum MenuCompositeFailure: Error {
-    /// The window render did not read.
-    case unreadable(URL)
-    /// The composite did not encode or write.
-    case unwritable(URL)
 }

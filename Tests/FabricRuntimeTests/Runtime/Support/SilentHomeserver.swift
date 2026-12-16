@@ -32,10 +32,6 @@ final class SilentHomeserver: SingleAttemptRequestSender, TransferSender, Respon
     private let state = Mutex(SilentState())
     /// Woken when a request starts waiting.
     private let arrived = WakeSignal()
-    /// Woken when a request stops waiting.
-    private let left = WakeSignal()
-    /// Woken by every `/versions` request.
-    private let versionsAsked = WakeSignal()
     /// Woken by every backup version read.
     private let backupVersionAsked = WakeSignal()
     /// What the server answers to the server facts reads.
@@ -81,17 +77,6 @@ final class SilentHomeserver: SingleAttemptRequestSender, TransferSender, Respon
     /// The `/versions` requests answered so far.
     var versionRequests: Int {
         state.withLock { $0.versionRequests }
-    }
-
-    /// Returns once at least `count` `/versions` requests were answered, or the calling task is cancelled.
-    func waitForVersionRequests(_ count: Int) async {
-        while !Task.isCancelled {
-            let generation = versionsAsked.generation
-            if versionRequests >= count {
-                return
-            }
-            await versionsAsked.wait(since: generation)
-        }
     }
 
     /// The backup version reads (`GET /room_keys/version`) asked so far; each waits like any other request.
@@ -145,20 +130,6 @@ final class SilentHomeserver: SingleAttemptRequestSender, TransferSender, Respon
         }
     }
 
-    /// Returns once no request waits.
-    func waitUntilNoneWaiting() async {
-        while waiting > 0 {
-            let generation = left.generation
-            if waiting == 0 {
-                return
-            }
-            await left.wait(since: generation)
-            if Task.isCancelled {
-                return
-            }
-        }
-    }
-
     /// Answers a server facts read when the server is scripted to; waits for cancellation otherwise. The request is the
     /// unit's own process's.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
@@ -189,7 +160,6 @@ final class SilentHomeserver: SingleAttemptRequestSender, TransferSender, Respon
             state.versionRequests += 1
             return state.versionRequests == 1 ? first : later
         }
-        versionsAsked.notify()
         let body = Array(#"{"versions":[\#(versions.map { "\"\($0)\"" }.joined(separator: ","))]}"#.utf8)
         do throws(ResponseDecodingError) {
             let value = try E.decode(HTTPResponse(status: 200, body: .memory(body)))
@@ -293,7 +263,6 @@ final class SilentHomeserver: SingleAttemptRequestSender, TransferSender, Respon
             return matching.map(\.value.resumer)
         }
         cancelled.forEach { $0.resume(returning: ()) }
-        left.notify()
         return cancelled.count
     }
 
@@ -331,7 +300,6 @@ final class SilentHomeserver: SingleAttemptRequestSender, TransferSender, Respon
                 state.ended(request.kind)
                 return request.resumer
             }?.resume(returning: ())
-            left.notify()
         }
         throw .cancelled
     }

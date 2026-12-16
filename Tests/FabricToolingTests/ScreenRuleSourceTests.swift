@@ -649,14 +649,6 @@ struct FocusSourceTests {
         #expect(start?.body.contains(#/guard ProbeFocus\.mayActivate else \{\s*return\s*\}/#) == true)
     }
 
-    /// The name of the type the suite attributes `attributes` of `text` mark.
-    static func suiteType(after attributes: String, in text: String) -> String? {
-        guard let range = text.range(of: attributes) else {
-            return nil
-        }
-        return text[range.upperBound...].firstMatch(of: #/^\s*(?:struct|final class|class|enum|actor)\s+(\w+)/#).map { String($0.1) }
-    }
-
     /// An opt-in keychain suite, whose tests would read and write the login keychain, skips whenever the run asks for
     /// the built-in display, as the platform suite's custody checks do: a Keychain dialog comes forward. The signed
     /// bundle's keychain self-tests are gone (nothing in the app dispatched them, and a test copy may not use the login

@@ -98,36 +98,6 @@ enum SidebarLook {
         return needed.height.rounded(.up) > run.frame.height + 1
     }
 
-    /// The text runs drawn inside the list pane outside its list header, its scrolling list (rows and section headers),
-    /// the "Unread mentions" capsule and the footer lines: what a status line of the pane's own would draw.
-    static func strayPaneText(in sidecar: RenderSidecar) -> [String] {
-        let views = sidecar.views
-        guard let pane = views.first(where: { $0.className == listPaneClass && $0.visibility == .shown }) else {
-            return []
-        }
-        var parents: [Int: Int] = [:]
-        for view in views {
-            parents[view.id] = view.parent
-        }
-        let owners: Set<String> = [footerRowClass, "FabricUI.ListHeaderView", "FabricComponents.UnreadMentionsCapsuleHost"]
-        let ownerIDs = Set(views.filter { owners.contains($0.className) || $0.className.hasSuffix("ListScrollView") }.map(\.id))
-        func owned(_ id: Int) -> Bool {
-            var current: Int? = id
-            while let at = current {
-                if ownerIDs.contains(at) {
-                    return true
-                }
-                current = parents[at]
-            }
-            return false
-        }
-        let inside = { (frame: DesignRect) in
-            frame.x >= pane.frame.x && frame.x + frame.width <= pane.frame.x + pane.frame.width + 0.5 && frame.y >= pane.frame.y
-                && frame.y + frame.height <= pane.frame.y + pane.frame.height + 0.5
-        }
-        return views.filter { $0.visibility == .shown && !owned($0.id) }.flatMap(\.textRuns).filter { !$0.text.isEmpty && inside($0.frame) }.map(\.text)
-    }
-
     /// The list pane's scrolling list: the pane's own `ListScrollView`, never another pane's list.
     static func listScroll(in sidecar: RenderSidecar) -> SidecarView? {
         let views = sidecar.views

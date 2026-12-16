@@ -89,17 +89,6 @@ struct SearchPageRenders {
         #expect(words["page-unresolved"] == "No person named “@nobodyatall”")
     }
 
-    /// Whether `content` is a photo.
-    static func showsPhoto(_ content: AvatarContent?) -> Bool {
-        guard case .photo = content else {
-            return false
-        }
-        return true
-    }
-
-    /// The window the result cards are rendered in.
-    static let cardsSize = DesignSize(width: 1_200, height: 800)
-
     /// Records the active facet editor and its choices through short, pending, empty and reordered results.
     @Test func compactFacetAndInvalidDateScreens() async throws {
         // Arrange

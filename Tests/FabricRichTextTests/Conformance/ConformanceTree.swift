@@ -167,14 +167,6 @@ enum ConformanceOutcome: String, CaseIterable, Comparable {
     /// The tokenizer gives different tokens.
     case tokens
 
-    /// Whether a sanitiser reading Fabric's tree could be led to show something other than the standard's tree.
-    var mattersForSafety: Bool {
-        switch self {
-        case .exact, .layout: false
-        case .scope, .content, .tokens: true
-        }
-    }
-
     private var rank: Int {
         Self.allCases.firstIndex(of: self) ?? 0
     }

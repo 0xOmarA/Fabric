@@ -33,11 +33,6 @@ struct AgentAccessBackingTests {
         AgentAccessOrigin(
             client: try! ClientKey(bytes: Array(repeating: 0xA1, count: 16)), tool: try! CommandTag("respond_to_invite"),
             arguments: try! ArgumentDigest(bytes: Array(repeating: 1, count: 32))))
-    /// The origin of client B's call.
-    private static let clientB = CommandOrigin.agentAccess(
-        AgentAccessOrigin(
-            client: try! ClientKey(bytes: Array(repeating: 0xB2, count: 16)), tool: try! CommandTag("respond_to_invite"),
-            arguments: try! ArgumentDigest(bytes: Array(repeating: 1, count: 32))))
 
     /// A command submitted through the production backing reads `queued` with its own client's origin and demands its
     /// account; after the owner imported its withdrawal it reads `cancelled` with that origin, the commit woke the
