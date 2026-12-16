@@ -60,7 +60,7 @@ struct SecuritySettingsRenders {
             for appearance in RenderSet.a.appearances {
                 let card = try Self.encryption(read, guest: state == "encryption-guest", key: key, actions: running ? actions : nil)
                 let view = SettingsColumn(title: "Privacy & security") {
-                    PrefsSection(SecurityRowCopy.sectionTitle) { card }
+                    PrefsSection(PrivacyCopy.encryption) { card }
                 }
                 let output = try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder)
                 outputs.append(output)
@@ -73,7 +73,7 @@ struct SecuritySettingsRenders {
         for appearance in RenderSet.c.appearances {
             let card = try Self.encryption(unverified, guest: false, key: key)
             let view = SettingsColumn(title: "Privacy & security") {
-                PrefsSection(SecurityRowCopy.sectionTitle) { card }
+                PrefsSection(PrivacyCopy.encryption) { card }
             }
             .environment(\.fabricContrast, .increased)
             outputs.append(

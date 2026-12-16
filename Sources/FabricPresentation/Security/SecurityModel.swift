@@ -161,13 +161,9 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             }
         let configuration = try AccountCryptoConfiguration.read(for: device, secretStorage: load, in: snapshot)
         let backup = try BackupStateStore.current(in: snapshot)
-        let running = KeyBackupActivity(backup, pendingUploads: 0)
-        let activity: KeyBackupActivity =
-            switch running {
-            case .notBackingUp: .notBackingUp
-            case .upToDate, .backingUp:
-                KeyBackupActivity(backup, pendingUploads: Int(try BackupEligibility.count(generation: backup.generation, in: snapshot)))
-            }
+        let activity = try KeyBackupActivity(backup) { () throws(StoreFailure) in
+            Int(try BackupEligibility.count(generation: backup.generation, in: snapshot))
+        }
         let choice = KeyBackupChoice(backup.preference, disabledBy: try backupWriter(in: snapshot))
         return SecurityOverview(
             identity: try TrustReader(device: device).ownIdentity(secretStorage: recovery, in: snapshot), recovery: recovery,
@@ -343,21 +339,6 @@ nonisolated package enum ServerKeyBackup: Sendable, Equatable {
         case .absent: self = .absent
         case .version, .unusable: self = .present
         }
-    }
-}
-
-/// The account's key backup as the Key backup row reads it: the stored `m.key_backup` choice with who turned it off,
-/// and what Fabric's backup does now (DESIGN.md 3.14.12).
-nonisolated package struct KeyBackupFacts: Sendable, Equatable {
-    /// The stored choice.
-    package let choice: KeyBackupChoice
-    /// What the backup does.
-    package let activity: KeyBackupActivity
-
-    /// The facts from their parts.
-    package init(choice: KeyBackupChoice, activity: KeyBackupActivity) {
-        self.choice = choice
-        self.activity = activity
     }
 }
 

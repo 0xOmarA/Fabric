@@ -273,12 +273,15 @@ struct SettingsPaneRowsTests {
 
     /// Recovery that is set up offers Change Recovery Key… and Enter Recovery Key…, and a key storage that misses secrets
     /// offers the repair's recovery key; every control is gated by the account action its work is.
-    @Test func recoveryRowOffersTheRecoveryKeyAndTheRepair() {
+    @Test func recoveryRowOffersTheRecoveryKeyAndTheRepair() throws {
         // Arrange
         let configured = Self.overview(.verified)
         let missing = Self.overview(.verified, keyStorage: .crossSigningMissingFromSecretStorage)
+        let stale = try [SecretStorageKeyId("previous"), SecretStorageKeyId("older")]
+        let copies = Self.overview(.verified, keyStorage: .secretAlsoEncryptedUnderOtherKeys(.crossSigningMaster, stale))
 
         // Act
+        let removal = EncryptionRows.recovery(copies)
         let row = EncryptionRows.recovery(configured)
         let repair = EncryptionRows.recovery(missing)
 
@@ -286,6 +289,7 @@ struct SettingsPaneRowsTests {
         #expect(row.button == .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey))
         #expect(row.link == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
         #expect(repair.button == .sheet(SecurityCopy.enterRecovery, .repair(.storeHeldSecrets)))
+        #expect(removal.button == .action(PrivacyCopy.removeOldCopies, .removeOtherCopies(.crossSigningMaster, stale)))
         #expect(row.link?.accountAction == .recoveryAndBackup)
         #expect(EncryptionRows.messageKeys.map(\.accountAction) == [.exportKeys, .importKeys])
     }
