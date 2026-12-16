@@ -69,13 +69,6 @@ def room_row(app: kit.App, name: str) -> str:
     return max(rows, key=len, default="")
 
 
-def conversation_texts(app: kit.App) -> List[str]:
-    """Everything the windows show outside the room list (the open conversation, its header and banners)."""
-    tree = app.tree()
-    base = room_list_path(tree)
-    return [label(n) for n in tree if label(n).strip() and not (base and (n["path"] == base or n["path"].startswith(base + "/")))]
-
-
 def transcript_nodes(app: kit.App, room: Optional[str] = None) -> List[Dict[str, Any]]:
     """The elements inside the open conversation's transcript, in one read. If given, `room` must be open."""
     tree = app.tree()

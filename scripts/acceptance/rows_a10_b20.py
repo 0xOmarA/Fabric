@@ -287,11 +287,6 @@ def takeover_timing(proxy: TokenProxy, taken: List[float], refreshed: float) -> 
     return f"; the new owner took over before it: first sync answer {first} after the take-over, refresh {refreshed - since:.1f} s after it"
 
 
-def first_token_after(proxy: TokenProxy, after: float) -> Optional[str]:
-    """The access token of the first request that carried one and arrived after `after`."""
-    return next((r["token"] for r in proxy.seen(after) if r["token"]), None)
-
-
 def agent_gone(t: Any, pid: int) -> Optional[str]:
     """Words for an agent that no longer serves the account, None while it does: its job no longer loaded, or the job
     running another process than `pid`, or none (2026-11-17 21:25: another folder's tests booted the real job out in the
@@ -364,12 +359,6 @@ def synced_on_refreshed(proxy: TokenProxy, after: float) -> bool:
     """Whether a sync request that arrived after `after` was answered 200 on a token refreshed after `after`."""
     tokens = {g["access"] for g in proxy.grants("refresh", after=after)}
     return any(r["path"].endswith("/sync") and r["status"] == 200 and r["token"] in tokens for r in proxy.seen(after))
-
-
-def synced(proxy: TokenProxy, token: str, event_id: str, after: float) -> bool:
-    """Whether a sync request with `token` that arrived after `after` was answered with `event_id`."""
-    return any(r["path"].endswith("/sync") and r["token"] == token and r["status"] == 200
-               and event_id.encode() in r["body"] for r in proxy.seen(after))
 
 
 def message_reached(records: List[Dict[str, Any]], event_id: str, refreshed: List[str], replaced: str,

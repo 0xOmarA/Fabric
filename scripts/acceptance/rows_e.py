@@ -14,6 +14,7 @@ import secrets
 import time
 from datetime import datetime
 
+import matrix
 import notify
 import steps
 from kit import DEFAULT_ATTENTION, NOTIFYING, Fail, Row, Skip, row
@@ -170,7 +171,7 @@ def e7(t: Row) -> None:
         post, sent = notified(t, log, lambda: holder.setdefault("event", bob.send_text(room, text)), f"the notification ({phase})")
         t.wait(f"Notification Center to list it ({phase})", lambda: [n for n in t.delivered() if n["identifier"] == post.req], 10)
         read_at = time.time()
-        alice.call("POST", f"/_matrix/client/v3/rooms/{notify.quote(room)}/receipt/m.read/{notify.quote(holder['event'])}", {})
+        alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(holder['event'])}", {})
         removal = t.wait(f"the system to remove the notification after the read on another device ({phase})",
                          lambda: [r for r in log.removals(read_at) if r.req == post.req], 15)[0]
         left = [n for n in t.delivered() if n["identifier"] == post.req]
@@ -184,7 +185,7 @@ def e11(t: Row) -> None:
     tag = secrets.token_hex(2)
     group = joined_room(t, alice, bob, f"Group {tag}", app=app)
     direct = joined_room(t, alice, bob, f"Direct {tag}", direct=True, app=app)
-    alice.call("PUT", f"/_matrix/client/v3/user/{notify.quote(alice.user_id)}/account_data/m.direct",
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct",
                {bob.user_id: [direct]})
     badge = lambda: notify.dock_badge(t)  # noqa: E731
     steps.raise_for_dock(t, app.pid)
@@ -201,16 +202,16 @@ def e11(t: Row) -> None:
     for index in range(2):
         bob.send_text(direct, f"direct {index} {secrets.token_hex(2)}")
     expect("2", "after two direct messages")
-    mention = bob.call("PUT", f"/_matrix/client/v3/rooms/{notify.quote(group)}/send/m.room.message/{secrets.token_hex(8)}",
+    mention = bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(group)}/send/m.room.message/{secrets.token_hex(8)}",
                        {"msgtype": "m.text", "body": f"{alice.localpart}: look", "m.mentions": {"user_ids": [alice.user_id]}})
     expect("3", "after a mention in the group")
-    alice.call("PUT", f"/_matrix/client/v3/pushrules/global/override/{notify.quote(group)}",
+    alice.call("PUT", f"/_matrix/client/v3/pushrules/global/override/{matrix.quote(group)}",
                {"conditions": [{"kind": "event_match", "key": "room_id", "pattern": group}], "actions": []})
     expect("2", "after the group was muted on another device (a Matrix mute silences its mention too)")
     bob.send_text(group, f"muted chatter {secrets.token_hex(2)}")
     later = bob.send_text(direct, f"direct after the chatter {secrets.token_hex(2)}")
     expect("3", "after the muted group spoke and a third direct message came (the chatter adds nothing)")
-    alice.call("POST", f"/_matrix/client/v3/rooms/{notify.quote(direct)}/receipt/m.read/{notify.quote(later)}", {})
+    alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(direct)}/receipt/m.read/{matrix.quote(later)}", {})
     expect("", "after the direct chat was read on another device, the muted group's unread messages showing nothing")
     t.note("the Dock's tile of the row's app read, in turn: " + "; ".join(seen) + f" (mention {mention['event_id']})")
 
@@ -392,11 +393,6 @@ def e10(t: Row) -> None:
            "change the owner's own background-item record and end his session; a supervised pass with him present")
 
 
-def kit_job(label: str):
-    import kit
-    return kit.job(label)
-
-
 def t_run(command):
     import kit
     return kit.run(command, check=False).stdout
@@ -424,7 +420,7 @@ def e12(t: Row) -> None:
 
 
 def send_event(user, room: str, event_type: str, content: dict) -> str:
-    return user.call("PUT", f"/_matrix/client/v3/rooms/{notify.quote(room)}/send/{event_type}/{secrets.token_hex(8)}",
+    return user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/{event_type}/{secrets.token_hex(8)}",
                      content)["event_id"]
 
 
@@ -445,10 +441,10 @@ def e6(t: Row) -> None:
     group = bob.create_room(f"Group {tag}", invite=[alice.user_id, carol.user_id])
     alice.join(group), carol.join(group)
     direct = joined_room(t, alice, bob, f"Direct {tag}", direct=True, app=app)
-    alice.call("PUT", f"/_matrix/client/v3/user/{notify.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [direct]})
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [direct]})
     muted = bob.create_room(f"Muted {tag}", invite=[alice.user_id, carol.user_id])
     alice.join(muted), carol.join(muted)
-    alice.call("PUT", f"/_matrix/client/v3/pushrules/global/override/{notify.quote(muted)}",
+    alice.call("PUT", f"/_matrix/client/v3/pushrules/global/override/{matrix.quote(muted)}",
                {"conditions": [{"kind": "event_match", "key": "room_id", "pattern": muted}], "actions": []})
     steps.wait_shows_anywhere(t, app, f"Group {tag}", timeout=45)
     steps.wait_shows_anywhere(t, app, f"Muted {tag}", timeout=45)

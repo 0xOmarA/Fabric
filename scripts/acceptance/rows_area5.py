@@ -364,7 +364,7 @@ def e13(t: Row) -> None:
         holder: Dict[str, str] = {}
         post, sent = erows.notified(t, log, lambda: holder.setdefault(
             "event", bob.send_text(room, f"add then remove {index} {secrets.token_hex(2)}")), f"notification {index}")
-        alice.call("POST", f"/_matrix/client/v3/rooms/{notify.quote(room)}/receipt/m.read/{notify.quote(holder['event'])}",
+        alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(holder['event'])}",
                    {})
         posts.append(post)
     settled = time.monotonic()

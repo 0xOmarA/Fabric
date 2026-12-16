@@ -156,25 +156,6 @@ def explained(app: App, body) -> None:
 # MARK: B15
 
 
-def open_directory(t: Row, app: App) -> None:
-    """Opens the directory: File › Browse Public Rooms…, else the rail's Create menu through the in-app step. The menu
-    bar item has no fixed target, so a test copy that is not frontmost drops it; the Create menu is built and popped up
-    by the button's action, which the in-app step may not reach. A failure names both."""
-    app.menu("File/Browse Public Rooms…")
-    try:
-        app.wait_for("the directory pane after File › Browse Public Rooms…", 20, label="Browse Public Rooms")
-        return
-    except Fail:
-        t.note("File › Browse Public Rooms… opened nothing (a menu bar command with no fixed target, which a test "
-               "copy that is not frontmost drops)")
-    try:
-        app.in_app_built_menu("role=AXButton;exact=Create", "Browse Public Rooms…", "the rail's Create menu")
-    except Fail as failure:
-        raise Fail(f"blocked: no way to open the directory reaches it: File › Browse Public Rooms… is dropped in a test "
-                   f"copy, and the rail's Create menu answered: {failure}") from None
-    app.wait_for("the directory pane", 60, label="Browse Public Rooms")
-
-
 @row("B15", "Public room directory and a preview before joining", unlocked=True)
 def b15(t: Row) -> None:
     server = t.server()

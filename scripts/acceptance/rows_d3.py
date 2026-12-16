@@ -396,11 +396,6 @@ class PeerFlow:
         return [k for k in kinds for _ in self.unread(k)]
 
 
-def undecryptable_from(peer: NioPeer, room: str, sender: str) -> List[str]:
-    return [e["data"].get("event_id") for _, e in peer.events() if e["event"] == "undecryptable"
-            and e["data"].get("room_id") == room and e["data"].get("sender") == sender]
-
-
 def find_app_request(t: Row, peer: NioPeer, app_user: matrix.User, app_device: str, room: str,
                      timeout: float = 120, exclude: Optional[str] = None) -> Tuple[PeerFlow, Dict[str, Any]]:
     """The app's verification request at `peer`: an `m.key.verification.request` message in a room (the direct chat

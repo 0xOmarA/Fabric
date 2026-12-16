@@ -80,17 +80,6 @@ def png(width: int, height: int, rgb: Tuple[int, int, int]) -> bytes:
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
-def reactions(user: matrix.User, room: str, sender: str, target: str) -> List[str]:
-    """The keys of the reactions `sender` holds on `target` that the server still has unredacted."""
-    keys = []
-    for event in user.messages(room, 100):
-        relation = event.get("content", {}).get("m.relates_to", {})
-        if (event.get("type") == "m.reaction" and event.get("sender") == sender and relation.get("event_id") == target
-                and relation.get("rel_type") == "m.annotation"):
-            keys.append(relation.get("key"))
-    return keys
-
-
 def recent_emoji(user: matrix.User) -> List[Dict[str, Any]]:
     return (account_data(user, "m.recent_emoji") or {}).get("recent_emoji", [])
 

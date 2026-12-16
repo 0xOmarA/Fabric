@@ -287,11 +287,6 @@ def say_replies(t: Row, app: kit.App) -> None:
             t.note(f"seen: {node['path']} {node['role']} “{words.strip()[:160]}”")
 
 
-def room_row_label(app: kit.App, name: str) -> str:
-    """The room list row's label ("name, N unread, …"), found through its cell."""
-    return next((n.get("description", "") for n in app.tree() if n["role"] == "AXRow" and name in n.get("description", "")), "")
-
-
 # MARK: The row
 
 

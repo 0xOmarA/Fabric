@@ -74,11 +74,6 @@ def shown_plain(app: kit.App, room: str, texts: List[str], anchor: str) -> List[
     return [x for x in texts if any(x in found for found in plain)]
 
 
-def shows_line(app: kit.App, name: str, anchor: str, words: str) -> bool:
-    """Whether the open conversation `name`'s transcript shows a line holding `words`, in a read that shows `anchor`."""
-    return bool(steps.transcript_shown_of(app, name, [words], anchor))
-
-
 @row("B27", "A hidden activity kind leaves no trace, and showing it again asks the server for nothing", unlocked=True)
 def b27(t: Row) -> None:
     server = t.server()

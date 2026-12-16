@@ -635,11 +635,6 @@ def photo_rows(app: kit.App, sender: str) -> List[Dict[str, Any]]:
             and ", Photo" in c2.plain(n.get("description") or "")]
 
 
-def newest_photo(app: kit.App, sender: str) -> Optional[Dict[str, Any]]:
-    rows = photo_rows(app, sender)
-    return rows[-1] if rows else None
-
-
 def random_png(width: int, height: int) -> bytes:
     """An RGB PNG of `width` by `height` whose pixels are random bytes, so it does not compress: about 3 bytes a pixel
     (a picture of a known size on the wire)."""

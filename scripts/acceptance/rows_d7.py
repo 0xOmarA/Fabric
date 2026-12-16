@@ -246,10 +246,6 @@ def backup_version(user: matrix.User) -> Optional[Dict[str, Any]]:
 # MARK: The window
 
 
-def window_paths(app: kit.App) -> List[Dict[str, Any]]:
-    return [n for n in app.tree(1) if n["role"] == "AXWindow"]
-
-
 def inside(nodes: List[Dict[str, Any]], window: str) -> List[Dict[str, Any]]:
     return [n for n in nodes if window and n["path"].startswith(window + "/")]
 

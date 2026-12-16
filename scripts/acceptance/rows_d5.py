@@ -334,13 +334,6 @@ def megolm_messages(user: matrix.User, room: str, sender: str) -> List[Dict[str,
             for e in user.events_from(room, sender) if e.get("type") == "m.room.encrypted"]
 
 
-def unreadable_rows(app: kit.App) -> List[Dict[str, Any]]:
-    """Timeline messages whose label says they cannot be read (yet). A message is an AXGroup carrying the label; the
-    table's AXRow around it carries none."""
-    return [n for n in app.tree() if n["role"] != "AXRow"
-            and any(s in (n.get("description", "") + n.get("title", "")) for s in UNREADABLE)]
-
-
 def close_settings(t: Row, app: kit.App) -> None:
     """Closes the Settings window with its own close button (never the main window's)."""
     tree = app.tree()

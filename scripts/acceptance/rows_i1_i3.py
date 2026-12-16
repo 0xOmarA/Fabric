@@ -830,10 +830,6 @@ class TranscriptScroller:
     def position(self) -> Optional[float]:
         return self.snapshot()[1]
 
-    def top_row(self) -> str:
-        rows = [n for n in self.app.tree() if n["role"] == "AXCell" and n["path"].startswith(self.found["table"] + "/")]
-        return rows[0]["description"][:80] if rows else "none"
-
     def step(self, way: str) -> bool:
         parts = self.found
         if way == self.WAYS[0]:

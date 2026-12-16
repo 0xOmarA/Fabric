@@ -15,19 +15,14 @@ invite `i`, ring `c`, missed call `k`, summary `s`) or `fab1.h.<account>` for a 
 from __future__ import annotations
 
 import json
-import queue
 import re
-import subprocess
 import threading
-import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import kit
 import matrix
-from matrix import quote  # noqa: F401 - the rows quote room and event IDs through here
 
 REQ = re.compile(r'req:\\?"(fab1\.[^"\\]+)\\?"')
 CATEGORY = re.compile(r'category:\\?"([^"\\]*)\\?"')
@@ -147,10 +142,6 @@ def dock_badge(t: kit.Row) -> Optional[str]:
     if result.returncode != 0:
         return None
     return json.loads(result.stdout.strip().splitlines()[-1]).get("badge", "")
-
-
-def by_body(delivered: List[Dict[str, Any]], text: str) -> List[Dict[str, Any]]:
-    return [n for n in delivered if text in n.get("body", "")]
 
 
 def int_frontmost() -> int:

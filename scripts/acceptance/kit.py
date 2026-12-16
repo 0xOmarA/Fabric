@@ -725,11 +725,6 @@ def processes_running(prefix: str) -> List[int]:
     return [int(p) for p in out.split() if p.isdigit() and valid_pid(int(p)) and executable(int(p)).startswith(prefix)]
 
 
-def stop_processes_under(folder: Path) -> None:
-    """Stops the strays of `folder` (`stop_processes` with nothing recorded); kept for rows that call it."""
-    stop_processes(folder)
-
-
 def channel_state() -> List[Optional[float]]:
     """The modification times of the channels' data folders (None when absent), to see that no row touched them."""
     return [root.stat().st_mtime if root.exists() else None for root in CHANNEL_ROOTS]

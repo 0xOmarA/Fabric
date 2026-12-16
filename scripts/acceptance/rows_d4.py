@@ -51,10 +51,6 @@ SAS_EMOJI = [("🐶", "Dog"), ("🐱", "Cat"), ("🦁", "Lion"), ("🐎", "Horse
              ("⚓", "Anchor"), ("🎧", "Headphones"), ("📁", "Folder"), ("📌", "Pin")]
 
 
-def bare(emoji: str) -> str:
-    return emoji.replace("️", "").strip()
-
-
 class SpecSas:
     """One request-less SAS (`m.sas.v1`, hkdf-hmac-sha256.v2) the nio peer starts with one device of a user, every
     step the spec's to-device event, every value computed by vodozemac in the peer's EI driver."""
@@ -229,10 +225,6 @@ def on_fresh_paths(t: Row, what: str, find: Callable[[], Any], act: Callable[[An
             if "no element matches" not in str(failure) or time.monotonic() > deadline:
                 raise
             t.note(f"a window moved while acting on {what}; read the tree again")
-
-
-def titled(title: str) -> Pick:
-    return lambda top, kids: top.get("title") == title
 
 
 def holding(role: str = "", subrole: str = "", text: str = "") -> Pick:

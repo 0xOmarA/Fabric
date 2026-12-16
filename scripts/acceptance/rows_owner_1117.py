@@ -26,27 +26,15 @@ from __future__ import annotations
 import json
 import secrets
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import kit
 import matrix
 import nio_peers
-import rows_a10_b20 as b20
 import rows_b6 as b6
-import rows_c2 as c2
 import rows_owner_1116 as owner
 import steps
 from kit import Fail, Row, row
-
-
-def message_rows(app: kit.App) -> List[Dict[str, Any]]:
-    """The rows of the conversation's message table, in order."""
-    tree = app.tree()
-    table = next((n for n in tree if n["role"] in ("AXTable", "AXList", "AXOutline") and owner.label(n) == "Messages"), None)
-    if table is None:
-        return []
-    return [n for n in tree if n["path"].startswith(table["path"] + "/") and n["role"] == "AXRow"
-            and n["path"].count("/") == table["path"].count("/") + 1]
 
 
 def row_words(app: kit.App, node: Dict[str, Any]) -> str:

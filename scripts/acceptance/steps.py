@@ -427,10 +427,6 @@ def keys_uploaded(user: matrix.User, device: str) -> bool:
     return device in answer.get("device_keys", {}).get(user.user_id, {})
 
 
-def rows_named(app: kit.App, text: str) -> List[dict]:
-    return [n for n in app.tree() if n["role"] == "AXRow" and text in (n.get("title", "") + n.get("description", ""))]
-
-
 def wait_listed(t: kit.Row, app: kit.App, name: str, timeout: float = 60) -> Dict[str, Any]:
     """Waits until the conversation list holds a cell for the conversation `name` (an AXCell whose label holds it, as
     “Plans 22d6, bob was invited”), and returns it. `wait_shows_anywhere` is not enough before selecting it: the name

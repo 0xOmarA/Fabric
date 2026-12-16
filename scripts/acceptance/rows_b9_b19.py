@@ -75,10 +75,6 @@ class Feed:
             found = [users for _, room_id, users in self.typing if room_id == room]
         return found[-1] if found else None
 
-    def typing_since(self, room: str, start: float) -> List[Tuple[float, List[str]]]:
-        with self.lock:
-            return [(when, users) for when, room_id, users in self.typing if room_id == room and when >= start]
-
     def presence_of(self, user_id: str, start: float = 0.0) -> List[Tuple[float, Dict[str, Any]]]:
         with self.lock:
             return [(when, content) for when, sender, content in self.presence if sender == user_id and when >= start]
