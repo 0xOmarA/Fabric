@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
@@ -168,34 +169,49 @@ struct TimelineWorkTests {
         await store.release()
     }
 
-    /// ES-B13's holders: twelve rooms shown in turn through one window leave the height cache at its ten rooms, the
-    /// typeset-lines cache at its five rooms within its byte budget and the warm windows at their five rooms, while the
-    /// table holds only the room shown.
+    /// Switch through more rooms than any cache retains. The last frame releases the queries waiting on it.
+    /// Only the bounded caches may outlive the transcript, never a model or change-feed subscription (ES-B13).
     @Test func twelveRoomsShownInTurnLeaveEveryCacheAtItsRoomCap() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let rooms = try (0..<12).map { try RoomId("!cap\($0):example.org") }
+        let messagesPerRoom = 4
         for room in rooms {
             try await store.join(room, name: "Cap", members: [ListsStore.alice])
-            try await store.sync(Self.messages(4, in: room))
+            try await store.sync(Self.messages(messagesPerRoom, in: room))
         }
-        let window = TimelineWindow(store: store)
+        let work = LayoutWorkCounts()
+        let window = TimelineWindow(store: store, meter: work)
         let warm = WarmTimelines()
+        let models = NSHashTable<TimelineModel>.weakObjects()
+        let subscriptions = store.feed.subscriberCount
 
         // Act
         for room in rooms {
-            window.timeline.show(window.model(of: room, warm: warm), history: window.pagination)
+            let model = window.model(of: room, warm: warm)
+            models.add(model)
+            window.timeline.show(model, history: window.pagination)
             await window.run { !window.timeline.displayed.isEmpty && window.scheduler.state == .paused }
             await window.timeline.tasks.untilRunning(atMost: 0)
         }
+        let visible = Self.messages(in: window.timeline.displayed.map(\.id))
+        let spent = work.snapshot
+        window.close()
+        window.frames.refresh()
 
         // Assert
+        #expect(visible == messagesPerRoom)
+        #expect(spent.count(of: .rowMeasured) == rooms.count * messagesPerRoom)
+        #expect(spent.count(of: .rowPrepared) == rooms.count * messagesPerRoom)
+        #expect(models.allObjects.isEmpty)
+        #expect(store.feed.subscriberCount == subscriptions)
         #expect(window.heights.roomCount == HeightCache.rooms)
+        #expect(window.heights.entryCount == HeightCache.rooms * messagesPerRoom)
         #expect(window.prepared.roomCount == PreparedTextCache.rooms)
+        #expect(window.prepared.bytes > 0)
         #expect(window.prepared.bytes <= PreparedTextCache.byteBudget)
         #expect(warm.roomCount == WarmTimelines.rooms)
-        #expect(TimelineWorkTests.messages(in: window.timeline.displayed.map(\.id)) == 4)
-        window.close()
+        #expect(warm.itemCount <= WarmTimelines.rooms * TimelineRows.maximum.value)
         await store.release()
     }
 }
