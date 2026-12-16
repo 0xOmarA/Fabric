@@ -230,7 +230,7 @@ nonisolated package enum MenuLayout {
 /// One menu: its title, its role and its entries.
 nonisolated package struct MenuSpec: Sendable {
     /// The title's string key.
-    package let title: L10nKey
+    package let title: L10n
     /// Which menu of the bar it is, for the menus the shell updates itself.
     package let role: MenuRole
     /// The entries in order.
@@ -308,7 +308,7 @@ nonisolated package struct MenuItemSpec: Sendable {
 /// A menu item's title.
 nonisolated package enum MenuTitle: Sendable {
     /// A string of the strings table.
-    case key(L10nKey)
+    case key(L10n)
     /// One of the View menu's spaces, until the Filter menu names it.
     case space(SpaceSlot)
     /// Go to Pinned n.

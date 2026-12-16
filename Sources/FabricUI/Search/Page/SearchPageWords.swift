@@ -225,9 +225,9 @@ nonisolated package enum SearchPageWords {
     }
 
     /// Preserves the translator's integer slot and plural form while displaying the page's grouped digits.
-    private static func localizedCount(_ key: L10nKey, _ count: Int, locale: Locale) -> String {
+    private static func localizedCount(_ key: L10nFormat, _ count: Int, locale: Locale) -> String {
         let arguments = [L10nArgument.integer(count)]
-        let template = L10nResolver.main.template(for: key, arguments: arguments)
+        let template = L10nResolver.main.template(forKey: key, arguments: arguments)
         return L10nFormatter.format(template, arguments: arguments, integerText: { grouped($0, locale: locale) })
     }
 

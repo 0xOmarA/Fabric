@@ -162,7 +162,7 @@ package struct NotificationTextRenderer: Sendable {
         case .media(.audio): L10n.previewAudio(resolver: resolver)
         case .media(.sticker): L10n.previewSticker(resolver: resolver)
         case .media(.location): L10n.previewLocation(resolver: resolver)
-        case .file(let file): resolver.render(.previewFile, arguments: [.user(file.name)])
+        case .file(let file): resolver.render(key: L10nFormat.previewFile, arguments: [.user(file.name)])
         case .poll(let question): L10n.previewPoll(question: question, resolver: resolver)
         case .hidden: L10n.notificationNewMessage(resolver: resolver)
         }

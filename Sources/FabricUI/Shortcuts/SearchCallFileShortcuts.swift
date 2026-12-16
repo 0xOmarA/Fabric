@@ -798,7 +798,7 @@ nonisolated package enum ShortcutEditorRowAction: String, CaseIterable, Hashable
 
     /// This action's user-configurable command.
     package var command: ShortcutCommand {
-        let title: L10nKey = switch self {
+        let title: L10n = switch self {
         case .record: .shortcutsRecordFocused
         case .clear: .shortcutsClearFocused
         case .reset: .shortcutsResetFocused

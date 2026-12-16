@@ -173,7 +173,7 @@ nonisolated package enum NavigationShortcuts {
 
         /// The configurable command for this menu action.
         package var command: ShortcutCommand {
-            let title: L10nKey = switch self {
+            let title: L10n = switch self {
             case .details: .sidebarViewDetails
             case .copyLink: .menuCopyConversationLink
             case .favourite: .menuPin
@@ -229,7 +229,7 @@ nonisolated package enum NavigationShortcuts {
 
         /// The configurable command for this contextual action.
         package var command: ShortcutCommand {
-            let title: L10nKey = switch self {
+            let title: L10n = switch self {
             case .details: .menuSpaceDetails
             case .browse: .spaceMenuBrowse
             case .invite: .detailsInvitePeople
@@ -260,13 +260,13 @@ nonisolated package enum NavigationShortcuts {
 
     /// A window command with a name and a place in the menu bar.
     private static func command(
-        _ id: String, _ title: L10nKey, _ keys: [MenuKeyEquivalent], rows: [Int] = [], menu: MenuRole = .view
+        _ id: String, _ title: L10n, _ keys: [MenuKeyEquivalent], rows: [Int] = [], menu: MenuRole = .view
     ) -> ShortcutCommand {
         ShortcutCommand("navigation.\(id)", title: title, keys: keys, scope: .window, slackRows: rows, menu: menu)
     }
 
     /// A command scoped to the room list.
-    private static func sidebar(_ id: String, _ title: L10nKey) -> ShortcutCommand {
+    private static func sidebar(_ id: String, _ title: L10n) -> ShortcutCommand {
         ShortcutCommand("navigation.\(id)", title: title, keys: [], scope: .sidebar, menu: .view)
     }
 

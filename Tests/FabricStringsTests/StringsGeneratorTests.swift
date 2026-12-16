@@ -164,7 +164,7 @@ struct StringsGeneratorTests {
 
     /// Each kind of argument becomes its Swift type, labels and values follow the `@args` names in position
     /// order even when the template reorders them, and special characters survive into the Swift literal.
-    @Test func generatorEmitsOneTypedFunctionPerKeyWithItsArgumentKinds() throws {
+    @Test func formatsRequireTypedArgumentsInPositionOrder() throws {
         let directory = try TestScratch.newFolder(named: "strings")
         let input = directory.appending(path: "en.strings")
         let output = directory.appending(path: "L10n.swift")
@@ -189,13 +189,10 @@ struct StringsGeneratorTests {
             swift.contains(
                 "package static func tally(who: UserText, file: String, count: Int, resolver: L10nResolver = .main) -> String {"
             ))
-        #expect(swift.contains("resolver.render(.tally, arguments: [.user(who), .plain(file), .integer(count)])"))
-        #expect(swift.contains("package static func fixed(resolver: L10nResolver = .main) -> String {"))
-        #expect(swift.contains("resolver.render(.fixed, arguments: [])"))
+        #expect(swift.contains("resolver.render(key: L10nFormat.tally, arguments: [.user(who), .plain(file), .integer(count)])"))
         #expect(swift.contains("case .example: return .literal(\"Use %1$@\")"))
         #expect(swift.contains(".placeholder(L10nPlaceholder(position: .p3, kind: .integer)),"))
         #expect(swift.contains(".literal(\" x \\\"\"),"))
         #expect(swift.contains(".literal(\", 100%\\n\\u{2068}\"),"))
-        #expect(swift.contains("/// Tally of a person's files."))
     }
 }

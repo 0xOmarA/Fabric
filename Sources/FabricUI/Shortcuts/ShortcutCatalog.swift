@@ -90,7 +90,7 @@ package enum ShortcutCatalog {
     /// The localized command name displayed in Settings.
     package static func title(_ command: ShortcutCommand) -> String {
         switch command.title {
-        case .key(let key): L10nResolver.main.render(key, arguments: [])
+        case .key(let key): key()
         case .space(let slot): L10n.menuSpace(number: slot.rawValue)
         case .pinned(let place): L10n.menuGoToPinned(number: place.rawValue)
         }

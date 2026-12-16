@@ -32,7 +32,7 @@ nonisolated package enum ComposerShortcuts {
     package static let finishManagePacks = sheetCommand("finishManagePacks", .composerShortcutCloseStickerPacks)
 
     /// A sheet-specific command, independent of the text editor.
-    private static func sheetCommand(_ id: String, _ title: L10nKey) -> ShortcutCommand {
+    private static func sheetCommand(_ id: String, _ title: L10n) -> ShortcutCommand {
         ShortcutCommand("composer.\(id)", title: title, keys: [], scope: .sheet, menu: .format)
     }
 
@@ -98,7 +98,7 @@ nonisolated package enum ComposerShortcuts {
     ]
 
     /// A text command with a menu entry when a modifier key is assigned.
-    private static func editingCommand(_ id: String, _ title: L10nKey, _ key: MenuKeyEquivalent? = nil, row: Int? = nil) -> ShortcutCommand {
+    private static func editingCommand(_ id: String, _ title: L10n, _ key: MenuKeyEquivalent? = nil, row: Int? = nil) -> ShortcutCommand {
         ShortcutCommand(
             "composer.\(id)", title: title, keys: key.map { [$0] } ?? [], scope: .composer,
             slackRows: row.map { [$0] } ?? [], menu: .format)
@@ -148,7 +148,7 @@ nonisolated package enum ComposerShortcuts {
 
     /// A formatting action sent to the composer in the responder chain.
     private static func formatCommand(
-        _ id: String, _ title: L10nKey, _ action: FabricMenuAction, _ key: MenuKeyEquivalent, slackRow: Int
+        _ id: String, _ title: L10n, _ action: FabricMenuAction, _ key: MenuKeyEquivalent, slackRow: Int
     ) -> ShortcutCommand {
         ShortcutCommand(
             "composer.\(id)", title: .key(title), keys: [key], scope: .composer, slackRows: [slackRow],
@@ -224,7 +224,7 @@ nonisolated package enum ComposerControlCommand: String, CaseIterable, Sendable 
     }
 
     /// The same localized name as the control.
-    private var title: L10nKey {
+    private var title: L10n {
         switch self {
         case .toggleFormatting: .composerFormatting
         case .moreFormatting: .composerMoreFormatting
@@ -303,7 +303,7 @@ nonisolated package enum ComposerPickerCommand: String, CaseIterable, Sendable {
     }
 
     /// The visible action name.
-    private var title: L10nKey {
+    private var title: L10n {
         switch self {
         case .searchEmoji: .emojiPickerSearch
         case .emojiUp: .composerShortcutEmojiUp
@@ -333,7 +333,7 @@ nonisolated package enum ComposerPickerCommand: String, CaseIterable, Sendable {
 extension EmojiSection {
     /// The assignable keyboard command for this category tab.
     nonisolated package var shortcut: ShortcutCommand {
-        let title: L10nKey
+        let title: L10n
         switch self {
         case .smileysAndPeople: title = .emojiSectionSmileysPeople
         case .nature: title = .emojiSectionNature
@@ -351,7 +351,7 @@ extension EmojiSection {
 extension EmojiSkinTone {
     /// The assignable keyboard command for this skin tone.
     nonisolated package var shortcut: ShortcutCommand {
-        let title: L10nKey
+        let title: L10n
         switch self {
         case .none: title = .emojiToneDefault
         case .light: title = .emojiToneLight

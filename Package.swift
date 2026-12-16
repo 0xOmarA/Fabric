@@ -280,9 +280,11 @@ let buildIdentityDefines: [SwiftSetting] = {
     return channel + benchmarks
 }()
 
-/// Libraries whose tests live in another library's test target, which then depends on both: FabricSearchEngine's
-/// tests stay in FabricSearchTests beside the search fixtures they use (`Tests/FabricSearchTests/Support`).
-let testedWith: [String: String] = ["FabricSearchEngine": "FabricSearch", "FabricSearchWiring": "FabricSearch"]
+/// Test each feature in one bundle, including the smaller modules split out for incremental builds.
+let testedWith = [
+    "FabricSearchEngine": "FabricSearch", "FabricSearchWiring": "FabricSearch",
+    "FabricStringsBase": "FabricStrings",
+]
 
 /// Modules every file of a target sees without importing them. The search targets share types across the former
 /// FabricSearch boundary (G10). UI tests see the kit that supplies the members of the app's views.
@@ -344,7 +346,7 @@ func target(of node: Node) -> Target {
 /// Whether a node is a library that gets its own `<Library>Tests` target (BB 1.5).
 func hasUnitTests(_ node: Node) -> Bool {
     switch node.kind {
-    case .library, .mainActorLibrary: true
+    case .library, .mainActorLibrary: testedWith[node.name] == nil
     case .testSupport, .executable, .binary, .headers, .cLibrary, .cTestSupport: false
     }
 }
@@ -435,5 +437,5 @@ let suiteTests: [Target] = [
 let package = Package(
     name: "Fabric",
     platforms: [.macOS(.v26)],
-    targets: nodes.map(target(of:)) + unitTests.filter { !testedWith.keys.map { "\($0)Tests" }.contains($0.name) } + suiteTests
+    targets: nodes.map(target(of:)) + unitTests + suiteTests
 )

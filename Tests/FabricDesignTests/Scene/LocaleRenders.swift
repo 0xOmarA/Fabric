@@ -101,9 +101,9 @@ struct LocaleRendersChild {
             await scene.operate("scene.chooseResult") { results.choose(first) }
             try await scene.settle("the chosen result's flash on its row") { SearchRenders.flashes(first, in: window.timeline) }
             // The sort link draws its own words directly, so the sidecar has no text runs for it.
-            let sortKey = L10nKey.searchPageSortNewest
-            let order = L10nResolver.main.render(sortKey, arguments: [])
-            try #require(order != L10nResolver(translations: [:]).render(sortKey, arguments: []))
+            let sortKey = L10n.searchPageSortNewest
+            let order = sortKey()
+            try #require(order != sortKey(resolver: L10nResolver(translations: [:])))
             try #require(results.sortButton.shownWords == order)
             try #require(!results.sortButton.isHiddenOrHasHiddenAncestor)
             renders.append(try await render(.s4, locale, in: scene, window: try #require(scene.window), into: folder))
@@ -156,8 +156,8 @@ struct LocaleRendersChild {
     static func untranslated(_ render: LocaleRender) -> [String] {
         let english = L10nResolver(translations: [:])
         return render.state.keys.compactMap { key in
-            let word = L10nResolver.main.render(key, arguments: [])
-            if word == english.render(key, arguments: []) {
+            let word = key()
+            if word == key(resolver: english) {
                 return "\(render.state.name): \(key.rawValue) has no translation, \"\(word)\""
             }
             return RenderedText.contains(word, in: render.output.sidecar) ? nil : "\(render.state.name): \(key.rawValue) \"\(word)\" is not drawn"
@@ -192,7 +192,7 @@ enum LocaleState: String, Sendable, CaseIterable {
     /// Keys of `Localization/en.strings` whose words the state draws: the rail, the header's tabs and the list in S1,
     /// the results card in S4, the window's frame, pane list and Messages & Media in Settings, and every word of the
     /// sign-in server step.
-    var keys: [L10nKey] {
+    var keys: [L10n] {
         switch self {
         // The header draws the tabs the window serves (Messages and Threads; Threads is the same word in German).
         case .s1: [.railHome, .activityInboxTitle, .listSectionDirectMessages, .headerTabMessages]

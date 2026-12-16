@@ -60,7 +60,8 @@ struct NotificationRenderingTests {
         var translated: [String: String] = [:]
         var broken: [String: String] = [:]
         var blank: [String: String] = [:]
-        for key in L10nKey.allCases {
+        let keys: [any L10nKeyed] = L10n.allCases + L10nFormat.allCases
+        for key in keys {
             translated[key.rawValue] = key.base.segments.map { segment in
                 switch segment {
                 case .literal(let text): "⟦\(text)⟧"

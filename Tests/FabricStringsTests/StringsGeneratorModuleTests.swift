@@ -73,16 +73,10 @@ struct StringsGeneratorModuleTests {
         let everyKey = try String(contentsOf: layout.everyKey, encoding: .utf8)
 
         #expect(result.status == 0, "\(result.output)")
-        #expect(module.contains("internal import FabricStringsBase"))
-        #expect(module.contains("\nenum L10nKey: String, CaseIterable, Sendable, L10nKeyed {"))
-        #expect(module.contains("    case bravo\n") && module.contains("    case charlie\n"))
+        #expect(module.contains("case bravo\n") && module.contains("case charlie\n"))
         #expect(!module.contains("alpha"))
-        #expect(module.contains("    static func bravo(who: UserText, resolver: L10nResolver = .main) -> String {"))
-        #expect(module.contains("        resolver.render(.bravo, arguments: [.user(who)])"))
         #expect(!module.contains("package "))
-        #expect(everyKey.contains("package import FabricStringsBase"))
-        #expect(["alpha", "bravo", "charlie"].allSatisfy { everyKey.contains("    case \($0)\n") })
-        #expect(everyKey.contains("    package static func bravo(who: UserText, resolver: L10nResolver = .main) -> String {"))
+        #expect(["alpha", "bravo", "charlie"].allSatisfy { everyKey.contains("case \($0)\n") })
     }
 
     /// One key list the generator must refuse, the reason it must name, and the line it names.

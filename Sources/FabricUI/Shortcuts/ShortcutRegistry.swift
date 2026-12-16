@@ -104,7 +104,7 @@ nonisolated package struct ShortcutCommand: Sendable {
 
     /// A command with a registered handler in its owning window.
     package init(
-        _ id: String, title: L10nKey, keys: [MenuKeyEquivalent], alternates: [MenuKeyEquivalent] = [], scope: ShortcutScope,
+        _ id: String, title: L10n, keys: [MenuKeyEquivalent], alternates: [MenuKeyEquivalent] = [], scope: ShortcutScope,
         slackRows: [Int] = [], menu: MenuRole? = nil, pointerDefault: ShortcutPointerGesture? = nil
     ) {
         self.init(

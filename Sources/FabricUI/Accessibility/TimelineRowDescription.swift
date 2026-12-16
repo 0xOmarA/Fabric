@@ -509,11 +509,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
-        L10nResolver.main.render(titleKey, arguments: [])
+        titleKey()
     }
 
     /// The localized action identity shared by menus and shortcut settings.
-    var titleKey: L10nKey {
+    var titleKey: L10n {
         switch self {
         case .reply: .actionReply
         case .react: .actionReact

@@ -15,7 +15,7 @@ struct L10nPluralFormsTests {
     /// The base strings that take a count but read the same for every count in English, so they have no plural forms.
     /// A new string with a count argument fails `everyCountStringHasFormsOrReadsTheSameForEveryCount` until it has its
     /// forms in `Localization/en.stringsdict` or is listed here.
-    private static let readTheSameForEveryCount: Set<L10nKey> = [
+    private static let readTheSameForEveryCount: Set<L10nFormat> = [
         .a11yMentionCountAtLeast,  // "2+ mentions": at least, never singular
         .a11yReaction,  // "Party Popper, 2": the reaction and its count
         .pollChooseUpTo,  // "Choose up to 3": a limit of at least two, never singular
@@ -138,7 +138,7 @@ struct L10nPluralFormsTests {
     /// Every base string with a count argument either has its forms or is known to read the same for every count, and
     /// a string's `one` form really differs from its `other` form.
     @Test func everyCountStringHasFormsOrReadsTheSameForEveryCount() {
-        let counted = L10nKey.allCases.filter { key in key.base.placeholders.contains { $0.kind == .integer } }
+        let counted = L10nFormat.allCases.filter { key in key.base.placeholders.contains { $0.kind == .integer } }
 
         let withForms = Set(counted.filter { $0.pluralForms != nil })
         let undecided = Set(counted).subtracting(withForms).subtracting(Self.readTheSameForEveryCount)
@@ -151,11 +151,11 @@ struct L10nPluralFormsTests {
 
     /// A key with plural forms renders its `other` form, the base, for any count but one.
     @Test func countsOtherThanOneRenderTheBaseTemplate() {
-        let keys = L10nKey.allCases.filter { $0.pluralForms != nil }
+        let keys = L10nFormat.allCases.filter { $0.pluralForms != nil }
 
         let mismatched = keys.filter { key in
             let arguments = StringsFixtures.sampleArguments(for: key)
-            return base.render(key, arguments: arguments) != L10nFormatter.format(key.base, arguments: arguments)
+            return base.render(key: key, arguments: arguments) != L10nFormatter.format(key.base, arguments: arguments)
         }
 
         #expect(keys.count >= 30)

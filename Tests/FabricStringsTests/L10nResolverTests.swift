@@ -46,14 +46,12 @@ struct L10nResolverTests {
                 "Your reply was not sent. Open Fabric to send it again.",
                 "Photo (fr)",
             ])
-        #expect(
-            resolver.rejections == [
-                L10nRejection(key: .inviteBody, reason: .unparsable(.unsupportedSpecifier("1$s vo"))),
-                L10nRejection(key: .previewEmote, reason: .placeholdersDiffer),
-                L10nRejection(key: .responseNotSent, reason: .blank),
-                L10nRejection(key: .roomSummary, reason: .placeholdersDiffer),
-                L10nRejection(key: .verificationRequestUser, reason: .placeholdersDiffer),
-            ])
+        #expect(resolver.rejection(of: L10nFormat.inviteBody) == .unparsable(.unsupportedSpecifier("1$s vo")))
+        #expect(resolver.rejection(of: L10nFormat.previewEmote) == .placeholdersDiffer)
+        #expect(resolver.rejection(of: L10n.responseNotSent) == .blank)
+        #expect(resolver.rejection(of: L10nFormat.roomSummary) == .placeholdersDiffer)
+        #expect(resolver.rejection(of: L10nFormat.verificationRequestUser) == .placeholdersDiffer)
+        #expect(resolver.rejection(of: L10n.previewImage) == nil)
     }
 
     /// A translation may move placeholders around, since they are positional.
@@ -63,7 +61,7 @@ struct L10nResolverTests {
         let text = L10n.roomSummary(room: UserText("Ops"), count: 4, resolver: resolver)
 
         #expect(text == "4 neue in \(StringsFixtures.isolated("Ops"))")
-        #expect(resolver.rejections == [])
+        #expect(resolver.rejection(of: L10nFormat.roomSummary) == nil)
     }
 
     /// A key a translation does not have renders from the base, silently.
@@ -73,7 +71,7 @@ struct L10nResolverTests {
         let text = L10n.previewVideo(resolver: resolver)
 
         #expect(text == "Video")
-        #expect(resolver.rejections == [])
+        #expect(resolver.rejection(of: L10n.previewVideo) == nil)
     }
 
     /// I18N-05: a bundle that does not offer the user's language gives the base strings, and one that

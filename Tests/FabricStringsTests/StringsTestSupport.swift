@@ -36,7 +36,7 @@ enum StringsFixtures {
 
     /// Arguments that fill every placeholder of `key`'s base template: user text for text slots and a
     /// number for integer slots, in position order.
-    static func sampleArguments(for key: L10nKey) -> [L10nArgument] {
+    static func sampleArguments(for key: some L10nKeyed) -> [L10nArgument] {
         key.base.placeholders
             .sorted { $0.position.rawValue < $1.position.rawValue }
             .map { placeholder in

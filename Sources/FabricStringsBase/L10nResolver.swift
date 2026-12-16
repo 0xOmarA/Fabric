@@ -5,10 +5,8 @@ internal import Synchronization
 
 /// A key of a generated key list: its text in the translation tables, its English template and its plural forms.
 ///
-/// The generator writes one key list for the window (`L10nKey` in FabricStrings) and a small one inside each module
-/// that shows only a few strings (FabricNotify, FabricAgentRole), each holding only the keys listed for it
-/// (`Localization/module-keys`). The resolver keys on the text, so every list resolves through the same translations
-/// and a module low in the graph needs only this one, which a new string does not change.
+/// Both plain and formatted strings use the same translation table. The notification and background
+/// modules compile only their keys so adding a window string does not rebuild them.
 package protocol L10nKeyed: Sendable {
     /// The key in the translation tables.
     var rawValue: String { get }
@@ -66,11 +64,6 @@ package struct L10nResolver: Sendable {
     /// otherwise put "1 conversations" back.
     package init(bundle: Bundle, preferredLanguages: [String]? = nil) {
         self.init(translations: Self.table(in: bundle, preferredLanguages: preferredLanguages))
-    }
-
-    /// The template `key` renders from: its accepted translation or its base.
-    package func template(forKey key: some L10nKeyed) -> L10nTemplate {
-        accepted(key) ?? key.base
     }
 
     /// The template `key` renders from with `arguments`: its accepted translation, else the base form for the count

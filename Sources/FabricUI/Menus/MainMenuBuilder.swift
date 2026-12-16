@@ -28,13 +28,13 @@ package enum MainMenuBuilder {
 
     /// One menu, registered with `bar` under its role.
     private static func menu(_ spec: MenuSpec, resolver: L10nResolver, bar: FabricMenuBar) -> NSMenu {
-        let menu = NSMenu(title: resolver.render(spec.title, arguments: []))
+        let menu = NSMenu(title: spec.title(resolver: resolver))
         for entry in spec.entries {
             switch entry {
             case .item(let item):
                 add(item, to: menu, resolver: resolver, bar: bar)
             case .submenu(let inner):
-                let holder = NSMenuItem(title: resolver.render(inner.title, arguments: []), action: nil, keyEquivalent: "")
+                let holder = NSMenuItem(title: inner.title(resolver: resolver), action: nil, keyEquivalent: "")
                 holder.submenu = self.menu(inner, resolver: resolver, bar: bar)
                 menu.addItem(holder)
             case .services:
@@ -42,12 +42,12 @@ package enum MainMenuBuilder {
                 holder.submenu = bar.servicesMenu
                 menu.addItem(holder)
             case .tags:
-                let holder = NSMenuItem(title: resolver.render(.menuTags, arguments: []), action: nil, keyEquivalent: "")
+                let holder = NSMenuItem(title: L10n.menuTags(resolver: resolver), action: nil, keyEquivalent: "")
                 holder.identifier = FabricMenuBar.tagsIdentifier
                 holder.submenu = bar.tagsMenu
                 menu.addItem(holder)
             case .accounts:
-                let holder = NSMenuItem(title: resolver.render(.menuAccount, arguments: []), action: nil, keyEquivalent: "")
+                let holder = NSMenuItem(title: L10n.menuAccount(resolver: resolver), action: nil, keyEquivalent: "")
                 holder.identifier = FabricMenuBar.accountsIdentifier
                 holder.isHidden = true
                 menu.addItem(holder)
@@ -86,7 +86,7 @@ package enum MainMenuBuilder {
     private static func item(_ spec: MenuItemSpec, resolver: L10nResolver, bar: FabricMenuBar) -> NSMenuItem {
         let title: String =
             switch spec.title {
-            case .key(let key): resolver.render(key, arguments: [])
+            case .key(let key): key(resolver: resolver)
             case .space(let space): L10n.menuSpace(number: space.rawValue, resolver: resolver)
             case .pinned(let pin): L10n.menuGoToPinned(number: pin.rawValue, resolver: resolver)
             }
@@ -149,8 +149,8 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     /// An empty bar whose titles come from `resolver`.
     init(resolver: L10nResolver, bindings: ShortcutBindings) {
         self.bindings = bindings
-        servicesMenu = NSMenu(title: resolver.render(.menuServices, arguments: []))
-        tagsMenu = NSMenu(title: resolver.render(.menuTags, arguments: []))
+        servicesMenu = NSMenu(title: L10n.menuServices(resolver: resolver))
+        tagsMenu = NSMenu(title: L10n.menuTags(resolver: resolver))
         super.init()
         tagsMenu.delegate = self
         bindings.observe(self) { [weak self] in self?.shortcutBindingsChanged() }

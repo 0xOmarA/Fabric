@@ -2,7 +2,7 @@
 ///
 /// Splitting happens once, when a template is built, so formatting is a single walk over `segments` that
 /// appends arguments and never looks at them again (C98). The base templates are built by the generated
-/// `L10nKey.base` from `Localization/en.strings`; a translation is parsed with `init(parsing:)`, which accepts
+/// `L10n.base` and `L10nFormat.base` from `Localization/en.strings`; a translation is parsed with `init(parsing:)`, which accepts
 /// only the grammar the generator accepts: `%%`, `%N$@` for text and `%N$d` for an integer, with `N` from 1
 /// to 99. Anything else in a translation, such as `%s`, `%@` without a position or a stray `%`, is an error
 /// there instead of being passed to a C formatter, so the base string is used in its place.

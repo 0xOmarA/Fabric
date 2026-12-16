@@ -11,11 +11,11 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct EmptyTabsOneHeightTests {
     /// The top of `tab`'s empty state title in the window, once its empty state shows.
-    static func titleTop(of tab: String, in open: OpenWindow) async throws -> CGFloat? {
-        try PinsTabCompositionTests.press(tab, in: open.window)
+    static func titleTop(of tab: L10n, in open: OpenWindow) async throws -> CGFloat? {
+        try PinsTabCompositionTests.press(tab(), in: open.window)
         let state: () -> TextStateView? = {
             switch tab {
-            case L10n.headerTabPins(): open.window.pinsTab?.stateView as? TextStateView
+            case .headerTabPins: open.window.pinsTab?.stateView as? TextStateView
             default: open.window.filesTab?.stateView as? TextStateView
             }
         }
@@ -32,8 +32,8 @@ struct EmptyTabsOneHeightTests {
         let window = try #require(open.window.window)
         SearchWindowTests.resize(window, to: size)
 
-        let pins = try await Self.titleTop(of: L10n.headerTabPins(), in: open)
-        let files = try await Self.titleTop(of: L10n.headerTabFiles(), in: open)
+        let pins = try await Self.titleTop(of: .headerTabPins, in: open)
+        let files = try await Self.titleTop(of: .headerTabFiles, in: open)
         await open.close()
 
         let pinsTop = try #require(pins)

@@ -9,6 +9,8 @@ import FabricStrings
 /// Every shipped language formats every key (ES 1.8.13, C104, I18N-10).
 @Suite(.scratchDirectory)
 struct LocaleCoverageTests {
+    static let keys: [any L10nKeyed] = L10n.allCases + L10nFormat.allCases
+
     /// A language under test: its code and the text of each key it translates.
     struct TestLocale: Sendable {
         /// The language code of the `.lproj` folder.
@@ -26,7 +28,7 @@ struct LocaleCoverageTests {
         /// The substituted output for every key from the same templates.
         let expected: [String: String]
         /// The translations the resolver refused.
-        let rejections: [L10nRejection]
+        let rejections: [String]
     }
 
     /// The template text spelled by `segments`, with literal percent signs doubled.
@@ -49,7 +51,7 @@ struct LocaleCoverageTests {
     private static func pseudoLocale() -> TestLocale {
         let accents: [Character: Character] = ["a": "á", "e": "é", "i": "í", "o": "ö", "u": "ü"]
         let table = Dictionary(
-            uniqueKeysWithValues: L10nKey.allCases.map { key in
+            uniqueKeysWithValues: Self.keys.map { key in
                 (key.rawValue, String(spelled(key.base.segments.reversed()).map { accents[$0] ?? $0 }))
             })
         return TestLocale(code: "qps", table: table)
@@ -72,7 +74,7 @@ struct LocaleCoverageTests {
     /// Weaker oracle: the platform's own positional formatter is variadic and unsafe, which the build forbids,
     /// so this replaces each `%N$@` and `%N$d` by plain substitution, which is exact only because the sample
     /// arguments contain no percent sign.
-    private static func substitutedRendering(of text: String, key: L10nKey) -> String {
+    private static func substitutedRendering(of text: String, key: some L10nKeyed) -> String {
         let arguments = StringsFixtures.sampleArguments(for: key).map { argument -> String in
             switch argument {
             case .user(let user): user.revealForDisplay()
@@ -93,16 +95,16 @@ struct LocaleCoverageTests {
         Outcome(
             locale: locale,
             rendered: Dictionary(
-                uniqueKeysWithValues: L10nKey.allCases.map { key in
-                    let text = resolver.render(key, arguments: StringsFixtures.sampleArguments(for: key))
+                uniqueKeysWithValues: Self.keys.map { key in
+                    let text = resolver.render(key: key, arguments: StringsFixtures.sampleArguments(for: key))
                     return (key.rawValue, StringsFixtures.withoutIsolates(text))
                 }),
             expected: Dictionary(
-                uniqueKeysWithValues: L10nKey.allCases.map { key in
+                uniqueKeysWithValues: Self.keys.map { key in
                     let text = locale.table[key.rawValue] ?? spelled(key.base.segments)
                     return (key.rawValue, substitutedRendering(of: text, key: key))
                 }),
-            rejections: resolver.rejections)
+            rejections: keys.compactMap { resolver.rejection(of: $0) == nil ? nil : $0.rawValue })
     }
 
     /// C104: in every shipped language and in a pseudo-locale that reorders every placeholder, every key
@@ -144,7 +146,7 @@ struct LocaleCoverageTests {
 
         let parsed = try table.mapValues { try L10nTemplate(parsing: $0) }
 
-        #expect(Set(table.keys) == Set(L10nKey.allCases.map(\.rawValue)))
-        #expect(L10nKey.allCases.allSatisfy { parsed[$0.rawValue] == $0.base })
+        #expect(Set(table.keys) == Set(Self.keys.map(\.rawValue)))
+        #expect(Self.keys.allSatisfy { parsed[$0.rawValue] == $0.base })
     }
 }

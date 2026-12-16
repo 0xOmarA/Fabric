@@ -76,7 +76,7 @@ nonisolated package enum MessageShortcuts {
 
     /// Builds a command that goes through the row action's availability and existing handler.
     private static func rowCommand(
-        _ action: TimelineRowAction, title: L10nKey? = nil, keys: [MenuKeyEquivalent] = [], alternates: [MenuKeyEquivalent] = [], slackRows: [Int] = []
+        _ action: TimelineRowAction, title: L10n? = nil, keys: [MenuKeyEquivalent] = [], alternates: [MenuKeyEquivalent] = [], slackRows: [Int] = []
     ) -> ShortcutCommand {
         ShortcutCommand(
             "message.\(action)", title: title ?? action.titleKey, keys: keys, alternates: alternates, scope: .message, slackRows: slackRows,
@@ -155,7 +155,7 @@ nonisolated package enum MessageListCommand: String, CaseIterable, Sendable {
 
     /// The localized command and its default keys.
     var shortcut: ShortcutCommand {
-        let title: L10nKey
+        let title: L10n
         let keys: [MenuKeyEquivalent]
         switch self {
         case .previous: (title, keys) = (.shortcutMessagePrevious, [MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [])])

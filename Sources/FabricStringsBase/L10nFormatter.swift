@@ -10,7 +10,7 @@ package import FabricCore
 /// functions and the validated translations of `L10nResolver` cannot reach (C104).
 ///
 /// ```swift
-/// let template = L10nKey.inviteBody.base
+/// let template = L10nFormat.inviteBody.base
 /// let text = L10nFormatter.format(template, arguments: [.user(UserText("Ada"))])
 /// ```
 package enum L10nFormatter {
