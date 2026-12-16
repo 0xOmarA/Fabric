@@ -5,6 +5,7 @@ package import FabricComponents
 package enum ComposerFieldPalette {
     /// The editor draws mention text and its translucent capsule in the system accent.
     nonisolated static var mentionInk: NSColor { SystemColour.controlAccent.color }
+    /// Tint behind a mention, derived from the same accent as the text.
     nonisolated static var mentionFill: NSColor { mentionInk.withAlphaComponent(0.15) }
 
     /// The glass field for a conversation or thread reply.

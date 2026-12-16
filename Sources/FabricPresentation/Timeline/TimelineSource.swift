@@ -1097,19 +1097,23 @@ extension ThreadEventColumns {
 /// One room in one snapshot. Rows, thread roots and quotes share the same member lookups.
 /// The reader stays inside the read transaction and never retains the transaction itself.
 nonisolated struct SourceEventReader {
+    /// Sender lookups shared by messages, quotes and participant labels.
     let names: RoomNames
+    /// The only room whose members these names describe.
     var room: RoomId { names.room }
     /// This device of the account, whose trust decides each decrypted event's authenticity (EI 1.23).
     let own: OwnDevice
     /// What this Mac knows of the room's encryption, which decides whether a message in clear is marked (`ClearArrival`).
     private let clear: ClearArrivalRoom
 
+    /// Reuse encryption information already fetched for a room.
     init(room: RoomId, own: OwnDevice, clear: ClearArrivalRoom) {
         names = RoomNames(room: room, account: own.user)
         self.own = own
         self.clear = clear
     }
 
+    /// Load encryption information for a room addressed by its Matrix identifier.
     init(room: RoomId, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
         try self.init(room: room, own: own, clear: ClearArrival.room(room, in: snapshot))
     }
@@ -1166,6 +1170,7 @@ nonisolated struct SourceEventReader {
         try referenced(event, depth: reactions ? .pinned : .referenced, in: snapshot)
     }
 
+    /// Resolve a reference without fetching missing content or expanding beyond the requested depth.
     private func referenced(_ event: EventId, depth: ReadDepth, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedSource {
         switch try KnownFetch.read(event, in: room, snapshot) {
         case .stored(let loaded):

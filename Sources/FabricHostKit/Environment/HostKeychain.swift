@@ -20,6 +20,7 @@ internal import Synchronization
 /// let custodian = KeyCustodian(backend: keychain, namespace: .testRun("host"), time: .system)
 /// ```
 final class HostKeychain: KeychainBackend {
+    /// Other views can read the same items while this view awaits permission.
     private let items: RunKeychain
     /// Whether this process's view answers, and the reads waiting for the user.
     private let state = Mutex(KeychainView(lock: .unlocked, waiting: []))
@@ -47,6 +48,7 @@ final class HostKeychain: KeychainBackend {
         wakeReaders()
     }
 
+    /// Detach the waiters under the lock and signal them after releasing it.
     private func wakeReaders(setting lock: KeychainLockState? = nil) {
         let released = state.withLock { view in
             if let lock { view.lock = lock }
@@ -87,18 +89,22 @@ final class HostKeychain: KeychainBackend {
         }
     }
 
+    /// Refuse duplicate names even when the two writers are different hosts.
     func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
         mutate { items.add(item, value: value) }
     }
 
+    /// An absent item stays absent.
     func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
         mutate { items.update(item, value: value) }
     }
 
+    /// Remove from the shared run if this host can write.
     func delete(_ item: KeychainItemName) -> KeychainStatus {
         mutate { items.delete(item) }
     }
 
+    /// Seed a run, replacing any previous value.
     func place(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
         mutate { items.place(item, value: value) }
     }

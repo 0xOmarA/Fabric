@@ -1,6 +1,7 @@
 /// Two lowercase ASCII digits per byte. Wire and stored identifiers require that spelling.
 /// Only readers of case-insensitive formats opt into uppercase input.
 package enum Hexadecimal {
+    /// Output alphabet, indexed by nibble.
     private static let digits = Array("0123456789abcdef".utf8)
 
     /// The canonical spelling, including leading zeros.
@@ -50,6 +51,7 @@ package enum Hexadecimal {
         return bytes
     }
 
+    /// Reject non-ASCII lookalikes even on inputs that accept both cases.
     private static func value(_ digit: UInt8, allowingUppercase: Bool) -> UInt8? {
         switch digit {
         case 0x30...0x39: digit - 0x30

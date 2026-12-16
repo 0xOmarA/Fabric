@@ -28,9 +28,12 @@ nonisolated package enum ConversationMark: Sendable, Equatable {
 /// Names and faces belong to one room and one account. A snapshot owns its lookups,
 /// including misses, and never lends them to a later page.
 nonisolated final class RoomNames {
+    /// Members can use a different name and avatar in each room.
     let room: RoomId
+    /// Identifies the current user for sender labels.
     let account: UserId
 
+    /// Begin a fresh set of lookups for this snapshot.
     init(room: RoomId, account: UserId) {
         self.room = room
         self.account = account
@@ -42,6 +45,7 @@ nonisolated final class RoomNames {
     private var asides: [UserId: PersonAside?] = [:]
     /// The pictures read so far; a member without one is remembered as `nil`.
     private var pictures: [UserId: MxcUri?] = [:]
+    /// The room summary and access mark, loaded on demand.
     private var heading: ConversationHeading?
 
     /// The same join-rule mark as Home. Only lists that draw a heading need the summary.
@@ -105,19 +109,27 @@ nonisolated final class RoomNames {
 
 /// The interned rooms of one page. A new snapshot always starts with an empty cache.
 nonisolated struct MessageRooms {
+    /// Facts shared by all rows from a single conversation.
     struct Room {
+        /// Local key for storage reads.
         let nid: RoomNid
+        /// Determines whether to present events as server notices.
         let notices: ServerNoticeRoom
+        /// Resolves messages and their senders with this room's encryption state.
         let events: SourceEventReader
     }
 
+    /// Use the same account and trust decisions throughout the page.
     private let own: OwnDevice
+    /// Resolved conversations, keyed by their Matrix identifiers.
     private var rooms: [RoomId: Room] = [:]
 
+    /// Start a new page for the signed-in device.
     init(own: OwnDevice) {
         self.own = own
     }
 
+    /// Return nil if the room is unknown without interning it during a read.
     mutating func room(_ id: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Room? {
         if let cached = rooms[id] { return cached }
         guard case .interned(let nid) = try snapshot.lookup(id) else { return nil }

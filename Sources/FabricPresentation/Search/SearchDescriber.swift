@@ -176,6 +176,7 @@ extension SearchConversation {
     }
 }
 
+/// Display a search sender even when the local profile is missing.
 extension MemberNameLookup {
     /// Use the sender's ID when the room has no name for them.
     nonisolated func displayText(for user: UserId) -> String {
@@ -189,10 +190,14 @@ extension MemberNameLookup {
 /// A search hit may outlive the stored event. Keep the conversation for the fallback card,
 /// and share the event reader across all hits in that room on this page.
 nonisolated struct SearchHitReader {
+    /// Resolves headings for this account and locale.
     let rooms: RoomReader
+    /// The device used to evaluate message trust.
     let own: OwnDevice
+    /// One pair per room in this snapshot, shared by its search hits.
     private(set) var cache: [RoomId: (conversation: SearchConversation, events: SourceEventReader)] = [:]
 
+    /// Resolve the heading even for a missing or blocked message.
     mutating func read(_ event: EventId, room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> (SearchConversation, ReferencedSource)
     {

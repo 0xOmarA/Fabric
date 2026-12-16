@@ -23,8 +23,11 @@ package final class RunKeychain: KeychainBackend {
     /// The file's name in the run's data root, the one `FabricHost` has always kept its keychain in.
     package static let fileName = "host-keychain.json"
 
+    /// Per-run items shared by all simulated processes.
     private let file: URL
+    /// The lock stays on a separate inode when an atomic save replaces the data file.
     private let lockFile: URL
+    /// Checks the caller's lifetime inside the lock.
     private let admit: @Sendable () -> Bool
 
     /// The run's keychain. Check admission after acquiring the lock as a test host can die while waiting for it.
@@ -84,8 +87,11 @@ package final class RunKeychain: KeychainBackend {
         }
     }
 
+    /// The reply and whether it depends on a successful save.
     private enum Edit<Answer> {
+        /// A read or a rejected edit leaves the data file untouched.
         case keep(Answer)
+        /// Return after the data file has been written successfully.
         case write(Answer)
     }
 
